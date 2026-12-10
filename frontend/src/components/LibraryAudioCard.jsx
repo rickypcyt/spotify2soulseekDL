@@ -32,11 +32,11 @@ function formatBitrate(bytes, durationSeconds) {
 }
 
 const TONES = {
-  neutral: 'border-[#2C303D] text-[#E9EAF0] hover:border-[#3A3F4E] hover:bg-[#1A1D28]',
-  accent: 'border-[#7FD8CC]/50 bg-[#7FD8CC]/10 text-[#7FD8CC] hover:border-[#7FD8CC] hover:bg-[#7FD8CC]/15',
-  primary: 'border-transparent bg-[#FFFFFF] text-[#161822] hover:bg-[#E9EAF0]',
-  danger: 'border-[#2C303D] text-[#8D93A6] hover:border-red-400/60 hover:text-red-300',
-  disabled: 'cursor-not-allowed border-[#2C303D] text-[#565C6E] opacity-60',
+  neutral: 'border-line text-fg hover:border-line-strong hover:bg-surface-2',
+  accent: 'border-accent/50 bg-accent/10 text-accent hover:border-accent hover:bg-accent/15',
+  primary: 'border-transparent bg-[#FFFFFF] text-surface hover:bg-fg',
+  danger: 'border-line text-muted hover:border-red-400/60 hover:text-red-300',
+  disabled: 'cursor-not-allowed border-line text-dim opacity-60',
 }
 
 function ActionButton({ icon: Icon, label, title, onClick, tone = 'neutral', disabled = false, href, wide = false }) {
@@ -131,20 +131,20 @@ export default function LibraryAudioCard({
 
 
   const renamePreviewModal = renamePreview ? (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D0F16]/80 p-4" onClick={() => setRenamePreview(null)}>
-      <div className="w-full max-w-md rounded-2xl border border-[#2C303D] bg-[#161822] p-5 shadow-[0_10px_24px_rgba(0,0,0,0.35)]" onClick={(event) => event.stopPropagation()}>
-        <h4 className="mb-4 text-base font-semibold text-[#E9EAF0]">Previsualizar renombre</h4>
-        <div className="space-y-2 rounded-lg border border-[#2C303D] bg-[#0F1117] p-4 text-sm text-[#8D93A6]">
-          <p className="break-words [overflow-wrap:anywhere]"><span className="text-[#565C6E]">Archivo:</span> {renamePreview.filename}</p>
-          <p><span className="text-[#565C6E]">Título:</span> {renamePreview.track_name}</p>
-          <p><span className="text-[#565C6E]">Artista:</span> {renamePreview.artists}</p>
-          <p><span className="text-[#565C6E]">Álbum:</span> {renamePreview.album || '—'}</p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-sunken/80 p-4" onClick={() => setRenamePreview(null)}>
+      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-[0_10px_24px_rgba(0,0,0,0.35)]" onClick={(event) => event.stopPropagation()}>
+        <h4 className="mb-4 text-base font-semibold text-fg">Previsualizar renombre</h4>
+        <div className="space-y-2 rounded-lg border border-line bg-sunken p-4 text-sm text-muted">
+          <p className="break-words [overflow-wrap:anywhere]"><span className="text-dim">Archivo:</span> {renamePreview.filename}</p>
+          <p><span className="text-dim">Título:</span> {renamePreview.track_name}</p>
+          <p><span className="text-dim">Artista:</span> {renamePreview.artists}</p>
+          <p><span className="text-dim">Álbum:</span> {renamePreview.album || '—'}</p>
         </div>
         <div className="mt-5 flex justify-end gap-3">
           <button
             type="button"
             onClick={() => setRenamePreview(null)}
-            className="rounded-lg border border-[#2C303D] px-4 py-2.5 text-sm text-[#E9EAF0] transition-colors hover:bg-[#2C303D]"
+            className="rounded-lg border border-line px-4 py-2.5 text-sm text-fg transition-colors hover:bg-line"
           >
             Cancelar
           </button>
@@ -158,7 +158,7 @@ export default function LibraryAudioCard({
                 toast.error('No se pudo renombrar: ' + err.message)
               }
             }}
-            className="rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0]"
+            className="rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg"
           >
             Confirmar
           </button>
@@ -168,19 +168,19 @@ export default function LibraryAudioCard({
   ) : null
 
   const metadataEditor = editingMetadata && (
-        <div className="space-y-2.5 rounded-xl border border-[#2C303D] bg-[#0F1117] p-3.5">
+        <div className="space-y-2.5 rounded-xl border border-line bg-sunken p-3.5">
           <div className="flex flex-col gap-2.5 sm:flex-row">
             <input
               value={metadataDraft.trackName}
               onChange={(event) => setMetadataDraft((current) => ({ ...current, trackName: event.target.value }))}
               placeholder="Título"
-              className="min-w-0 flex-1 rounded-lg border border-[#2C303D] bg-[#161822] px-3 py-2.5 text-sm text-[#E9EAF0] outline-none focus:border-[#7FD8CC]/70"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg outline-none focus:border-accent/70"
             />
             <input
               value={metadataDraft.artists}
               onChange={(event) => setMetadataDraft((current) => ({ ...current, artists: event.target.value }))}
               placeholder="Artista"
-              className="min-w-0 flex-1 rounded-lg border border-[#2C303D] bg-[#161822] px-3 py-2.5 text-sm text-[#E9EAF0] outline-none focus:border-[#7FD8CC]/70"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg outline-none focus:border-accent/70"
             />
           </div>
           <div className="flex gap-2">
@@ -192,14 +192,14 @@ export default function LibraryAudioCard({
                   setEditingMetadata(false)
                 }
               }}
-              className="h-10 flex-1 rounded-lg bg-[#FFFFFF] text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0]"
+              className="h-10 flex-1 rounded-lg bg-[#FFFFFF] text-sm font-medium text-surface transition-colors hover:bg-fg"
             >
               Guardar
             </button>
             <button
               type="button"
               onClick={() => setEditingMetadata(false)}
-              className="h-10 flex-1 rounded-lg border border-[#2C303D] text-sm text-[#E9EAF0] transition-colors hover:bg-[#2C303D]"
+              className="h-10 flex-1 rounded-lg border border-line text-sm text-fg transition-colors hover:bg-line"
             >
               Cancelar
             </button>
@@ -219,7 +219,7 @@ export default function LibraryAudioCard({
           }
           onMoveStart?.(event)
         }}
-        className={`flex w-full min-w-0 flex-col gap-5 ${showPlayer ? 'rounded-2xl border border-[#2C303D] bg-[#161822] p-4' : ''} ${dragDir ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`flex w-full min-w-0 flex-col gap-5 ${showPlayer ? 'rounded-2xl border border-line bg-surface p-4' : ''} ${dragDir ? 'cursor-grab active:cursor-grabbing' : ''}`}
       >
         {showPlayer && (
         <div className="flex flex-col gap-5 sm:flex-row">
@@ -239,19 +239,19 @@ export default function LibraryAudioCard({
                 onError={() => setCoverFailed(true)}
                 className="h-full w-full cursor-zoom-in object-cover"
               />
-              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#10121A]/0 text-xs font-medium text-transparent transition-colors group-hover:bg-[#10121A]/55 group-hover:text-[#E9EAF0]">
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-bg/0 text-xs font-medium text-transparent transition-colors group-hover:bg-bg/55 group-hover:text-fg">
                 Ampliar
               </span>
             </button>
           ) : (
-            <div className="flex aspect-square w-full max-w-[220px] shrink-0 flex-col items-center justify-center gap-2.5 self-center rounded-xl border border-dashed border-[#2C303D] bg-[#0F1117] p-3 text-center text-[#565C6E] sm:h-44 sm:w-44 sm:max-w-none sm:self-start">
+            <div className="flex aspect-square w-full max-w-[220px] shrink-0 flex-col items-center justify-center gap-2.5 self-center rounded-xl border border-dashed border-line bg-sunken p-3 text-center text-dim sm:h-44 sm:w-44 sm:max-w-none sm:self-start">
               <Music size={34} strokeWidth={1.5} />
               <span className="text-xs">Sin portada</span>
               {canAddCover && (
                 <button
                   type="button"
                   onClick={handleCover}
-                  className="flex items-center gap-1.5 rounded-lg bg-[#7FD8CC]/10 px-3 py-1.5 text-xs font-medium text-[#7FD8CC] transition-colors hover:bg-[#7FD8CC]/20"
+                  className="flex items-center gap-1.5 rounded-lg bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent/20"
                 >
                   <ImagePlus size={14} />
                   Añadir portada
@@ -264,7 +264,7 @@ export default function LibraryAudioCard({
             {/* 2. Título, artista, duración y peso */}
             <div className="min-w-0">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold leading-snug text-[#E9EAF0]" title={file.path}>
+                <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold leading-snug text-fg" title={file.path}>
                   {title}
                 </h3>
                 {onDelete && showPlayer && (
@@ -276,20 +276,20 @@ export default function LibraryAudioCard({
                     }}
                     title="Borrar"
                     aria-label={`Borrar ${title}`}
-                    className="btn-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-lg !p-0 text-[#8D93A6] transition-colors hover:!bg-red-400/10 hover:text-red-300"
+                    className="btn-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-lg !p-0 text-muted transition-colors hover:!bg-red-400/10 hover:text-red-300"
                   >
                     <Trash2 size={17} />
                   </button>
                 )}
               </div>
-              <p className="mt-1 break-words [overflow-wrap:anywhere] text-sm text-[#8D93A6]">{artist}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-[#E9EAF0]" style={{ fontFamily: FONT_MONO }}>
+              <p className="mt-1 break-words [overflow-wrap:anywhere] text-sm text-muted">{artist}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-fg" style={{ fontFamily: FONT_MONO }}>
                 <span>{duration ? formatDuration(duration * 1000) : '--:--'}</span>
-                <span className="text-[#565C6E]">·</span>
+                <span className="text-dim">·</span>
                 <span>{formatSize(file.size)}</span>
-                <span className="rounded-md bg-[#2C303D] px-2 py-0.5 text-xs">{extension}</span>
-                {bitrate && <span className="rounded-md border border-[#2C303D] px-2 py-0.5 text-xs text-[#8D93A6]">{bitrate}</span>}
-                {bpm ? <span className="rounded-md border border-[#2C303D] px-2 py-0.5 text-xs text-[#8D93A6]">{Math.round(Number(bpm))} BPM</span> : null}
+                <span className="rounded-md bg-line px-2 py-0.5 text-xs">{extension}</span>
+                {bitrate && <span className="rounded-md border border-line px-2 py-0.5 text-xs text-muted">{bitrate}</span>}
+                {bpm ? <span className="rounded-md border border-line px-2 py-0.5 text-xs text-muted">{Math.round(Number(bpm))} BPM</span> : null}
               </div>
             </div>
 
@@ -319,7 +319,7 @@ export default function LibraryAudioCard({
         {metadataEditor}
 
         {/* 4. Acciones con texto */}
-        <div className={`grid grid-cols-2 gap-2 ${compactActions ? '' : 'border-t border-[#2C303D] pt-4 sm:grid-cols-3 lg:grid-cols-4'}`}>
+        <div className={`grid grid-cols-2 gap-2 ${compactActions ? '' : 'border-t border-line pt-4 sm:grid-cols-3 lg:grid-cols-4'}`}>
           {quickSaveLabel && onQuickSave && (
             <ActionButton
               wide

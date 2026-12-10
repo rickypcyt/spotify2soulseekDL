@@ -12,21 +12,21 @@ export default function TransfersPanel({
   embedded = false,
 }) {
   return (
-    <div className={embedded ? 'flex w-full min-w-0 flex-col' : 'flex h-full w-full min-w-0 flex-col rounded-lg border border-[#2C303D]'}>
-      <div className={`${embedded ? 'hidden' : 'flex'} items-center justify-between border-b border-[#2C303D] px-3 py-2`}>
-        <h2 className="text-xs text-[#8D93A6]">descargas en curso y en cola</h2>
-        <span className="rounded-full border border-[#3A3F4E] px-2 py-0.5 text-[10px] text-[#E9EAF0]" style={{ fontFamily: FONT_MONO }}>
+    <div className={embedded ? 'flex w-full min-w-0 flex-col' : 'flex h-full w-full min-w-0 flex-col rounded-lg border border-line'}>
+      <div className={`${embedded ? 'hidden' : 'flex'} items-center justify-between border-b border-line px-3 py-2`}>
+        <h2 className="text-xs text-muted">descargas en curso y en cola</h2>
+        <span className="rounded-full border border-line-strong px-2 py-0.5 text-[10px] text-fg" style={{ fontFamily: FONT_MONO }}>
           {activeTransfers.length}
         </span>
       </div>
-      <div className={embedded ? 'min-h-0 flex-1 text-sm text-[#E9EAF0]' : 'min-h-0 flex-1 overflow-y-auto bg-[#0D0F16] p-3 text-[11px] text-[#E9EAF0]'}>
+      <div className={embedded ? 'min-h-0 flex-1 text-sm text-fg' : 'min-h-0 flex-1 overflow-y-auto bg-sunken p-3 text-[11px] text-fg'}>
         {!diagnostics ? (
-          <p className="text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>cargando…</p>
+          <p className="text-muted" style={{ fontFamily: FONT_MONO }}>cargando…</p>
         ) : (
           <div className="space-y-3">
             {activeTransfers.length > 0 && (
               <div>
-                <p className="mb-1 text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>slskd · activos</p>
+                <p className="mb-1 text-muted" style={{ fontFamily: FONT_MONO }}>slskd · activos</p>
                 <div className="space-y-1">
                   {activeTransfers.map((transfer, index) => (
                     <TransferRow key={`${transfer.username}-${transfer.filename}-${index}`} transfer={transfer} index={index} onCancel={onCancelTransfer} />
@@ -38,17 +38,17 @@ export default function TransfersPanel({
               <details
                 open={completedTransfersOpen}
                 onToggle={(event) => onToggleCompletedTransfers(event.currentTarget.open)}
-                className="group rounded border border-[#2C303D] bg-[#161822]"
+                className="group rounded border border-line bg-surface"
               >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2 py-1.5 text-[#8D93A6] [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2 py-1.5 text-muted [&::-webkit-details-marker]:hidden">
                   <span className="flex items-center gap-2" style={{ fontFamily: FONT_MONO }}>
                     <span>slskd · finalizados</span>
-                    <span className="rounded-full border border-[#3A3F4E] px-1.5 py-0.5 text-[10px] text-[#E9EAF0]">{completedTransfers.length}</span>
+                    <span className="rounded-full border border-line-strong px-1.5 py-0.5 text-[10px] text-fg">{completedTransfers.length}</span>
                   </span>
                   <ChevronDown size={13} className="transition-transform duration-150 group-open:rotate-180" />
                 </summary>
                 {completedTransfersOpen && (
-                  <div className="space-y-1 border-t border-[#2C303D] px-2 py-1.5">
+                  <div className="space-y-1 border-t border-line px-2 py-1.5">
                     {completedTransfers.map((transfer, index) => (
                       <TransferRow key={`${transfer.username}-${transfer.filename}-${index}`} transfer={transfer} index={index} completed onCancel={onCancelTransfer} />
                     ))}
@@ -57,7 +57,7 @@ export default function TransfersPanel({
               </details>
             )}
             {activeTransfers.length === 0 && completedTransfers.length === 0 && (
-              <p className="text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>sin descargas en curso</p>
+              <p className="text-muted" style={{ fontFamily: FONT_MONO }}>sin descargas en curso</p>
             )}
           </div>
         )}

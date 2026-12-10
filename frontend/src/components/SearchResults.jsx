@@ -26,15 +26,15 @@ function qualityTier(res) {
     const depth = res.bitDepth || res.bit_depth
     const rate = res.sampleRate || res.sample_rate
     const sub = depth && rate ? `${depth}/${Math.round(rate / 100) / 10}` : 'lossless'
-    return { sub, label: 'Sin pérdida', badge: 'border-[#7FD8CC]/40 bg-[#7FD8CC]/10 text-[#7FD8CC]' }
+    return { sub, label: 'Sin pérdida', badge: 'border-accent/40 bg-accent/10 text-accent' }
   }
   if (kbps && kbps >= 256) {
-    return { sub: `${kbps}k`, label: `${kbps} kbps`, badge: 'border-[#FFFFFF]/25 bg-[#FFFFFF]/[0.07] text-[#E9EAF0]' }
+    return { sub: `${kbps}k`, label: `${kbps} kbps`, badge: 'border-[#FFFFFF]/25 bg-[#FFFFFF]/[0.07] text-fg' }
   }
   if (kbps) {
     return { sub: `${kbps}k`, label: `${kbps} kbps · calidad baja`, badge: 'border-amber-400/40 bg-amber-400/10 text-amber-200' }
   }
-  return { sub: '—', label: 'Bitrate desconocido', badge: 'border-[#3A3F4E] bg-[#161822] text-[#8D93A6]' }
+  return { sub: '—', label: 'Bitrate desconocido', badge: 'border-line-strong bg-surface text-muted' }
 }
 
 function formatEta(seconds) {
@@ -122,7 +122,7 @@ export default function SearchResults({
 
   if (!s.raw) {
     return (
-      <div className="px-1 py-2 text-sm text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>
+      <div className="px-1 py-2 text-sm text-muted" style={{ fontFamily: FONT_MONO }}>
         <p>esperando resultados&hellip;</p>
         <SearchActions searchId={s.searchId} onRefresh={onRefreshSearch} onCancel={onCancelSearch} />
       </div>
@@ -155,7 +155,7 @@ export default function SearchResults({
         <Chip tone="amber">buscando resultados…</Chip>
       </div>
     ) : (
-      <p className="py-2 text-xs text-[#8D93A6]">
+      <p className="py-2 text-xs text-muted">
         sin resultados
       </p>
     )
@@ -181,16 +181,16 @@ export default function SearchResults({
         const isOpen = event.currentTarget.open
         onToggleCollapsed(s.searchId, isOpen)
       }}
-      className="group rounded-md border border-[#2C303D] bg-[#0D0F16]"
+      className="group rounded-md border border-line bg-sunken"
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-2.5 py-2 text-[11px] text-[#8D93A6] [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-2.5 py-2 text-[11px] text-muted [&::-webkit-details-marker]:hidden">
         <span style={{ fontFamily: FONT_MONO }}>
           Resultados Soulseek · {total} resultado(s)
         </span>
         <ChevronDown size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-180" />
       </summary>
-      <div className="space-y-1.5 border-t border-[#2C303D] p-2.5">
-        <p className="text-[11px] text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>
+      <div className="space-y-1.5 border-t border-line p-2.5">
+        <p className="text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
           {total} resultado(s){total > 2 ? ' · scroll para ver más' : ''}
         </p>
       <div className="max-h-[260px] space-y-1.5 overflow-y-auto pr-1">
@@ -220,10 +220,10 @@ export default function SearchResults({
         <div
           key={`${res.username || 'unknown'}|${res.filename || res.path || i}|${res.size || 0}`}
           className={`fade-in relative overflow-hidden rounded-lg border p-2.5 transition-colors ${isBest
-            ? 'border-[#7FD8CC]/45 bg-[#7FD8CC]/[0.04] hover:border-[#7FD8CC]/70'
+            ? 'border-accent/45 bg-accent/[0.04] hover:border-accent/70'
             : isThisPreview
-              ? 'border-[#3A3F4E] bg-[#12141C]'
-              : 'border-[#2C303D] bg-[#0F1117] hover:border-[#3A3F4E] hover:bg-[#12141C]'}`}
+              ? 'border-line-strong bg-surface'
+              : 'border-line bg-sunken hover:border-line-strong hover:bg-surface'}`}
           style={{ animationDelay: `${i * 60}ms` }}
         >
           <div className="flex items-start gap-2.5">
@@ -238,22 +238,22 @@ export default function SearchResults({
 
             <div className="min-w-0 flex-1">
               <div className="flex items-start gap-1.5">
-                <p className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-[13px] font-medium leading-snug text-[#E9EAF0]" title={fullName}>
+                <p className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-[13px] font-medium leading-snug text-fg" title={fullName}>
                   {base}
                 </p>
                 {isBest && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#7FD8CC] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#10121A]">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-bg">
                     <Sparkles size={9} strokeWidth={2.5} /> Top
                   </span>
                 )}
               </div>
               {folder && (
-                <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] text-[#565C6E]" style={{ fontFamily: FONT_MONO }} title={folder}>
+                <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] text-dim" style={{ fontFamily: FONT_MONO }} title={folder}>
                   <Folder size={10} className="shrink-0" />
                   <span className="truncate [direction:rtl] text-left">{folder}</span>
                 </p>
               )}
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
                 {res.username && (
                   <span className="inline-flex min-w-0 items-center gap-1.5" title={presenceTitle}>
                     <span
@@ -280,7 +280,7 @@ export default function SearchResults({
                   <span className="inline-flex items-center gap-1"><Clock3 size={11} strokeWidth={1.8} />{duration}</span>
                 )}
                 {eta && !isTransferring && (
-                  <span className="text-[#565C6E]" title="Tiempo estimado de descarga">~{eta}</span>
+                  <span className="text-dim" title="Tiempo estimado de descarga">~{eta}</span>
                 )}
               </div>
             </div>
@@ -291,8 +291,8 @@ export default function SearchResults({
                 disabled={isBusy}
                 title="Descargar y previsualizar"
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${isBest
-                  ? 'bg-[#7FD8CC] text-[#10121A] hover:bg-[#9BE3DA]'
-                  : 'bg-[#FFFFFF] text-[#161822] hover:bg-[#E9EAF0]'}`}
+                  ? 'bg-accent text-bg hover:bg-accent'
+                  : 'bg-[#FFFFFF] text-surface hover:bg-fg'}`}
               >
                 {isTransferring ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} strokeWidth={2.2} />}
                 {isTransferring ? 'Bajando' : 'Descargar'}
@@ -300,7 +300,7 @@ export default function SearchResults({
               {isThisPreview && activePreview.state !== 'completado' && activePreview.state !== 'error' && (
                 <button
                   onClick={() => onCancelPreview(res)}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-[#8D93A6] transition-colors hover:text-[#F28B82]"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-muted transition-colors hover:text-[#F28B82]"
                 >
                   <X size={11} /> Cancelar
                 </button>
@@ -313,7 +313,7 @@ export default function SearchResults({
               <p className="mb-1 text-[10.5px] text-amber-200/90" style={{ fontFamily: FONT_MONO }}>
                 {previewStatusLabel(activePreview)}
               </p>
-              <div className="h-1 overflow-hidden rounded-full bg-[#2C303D]">
+              <div className="h-1 overflow-hidden rounded-full bg-line">
                 <div
                   className="h-full rounded-full bg-amber-300 transition-[width] duration-500"
                   style={{ width: `${Math.max(previewProgress, 3)}%` }}
@@ -343,7 +343,7 @@ export default function SearchResults({
                       }}
                       title="Recargar preview"
                       aria-label="Recargar preview"
-                      className="shrink-0 rounded border border-[#2C303D] px-1.5 py-1 text-[#8D93A6] transition-colors hover:border-[#FFFFFF]/40 hover:text-[#E9EAF0]"
+                      className="shrink-0 rounded border border-line px-1.5 py-1 text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
                     >
                       <RefreshCw size={11} />
                     </button>
@@ -401,7 +401,7 @@ export default function SearchResults({
                           audioRef.current?.load()
                           onDiscardPreview(activePreview)
                         }}
-                        className="rounded border border-[#6B7280]/40 px-2 py-1 text-[11px] text-[#8D93A6] transition-colors hover:border-[#6B7280] hover:text-[#E9EAF0]"
+                        className="rounded border border-muted/40 px-2 py-1 text-[11px] text-muted transition-colors hover:border-muted hover:text-fg"
                       >
                         descartar archivo
                       </button>
@@ -410,7 +410,7 @@ export default function SearchResults({
                       href={activePreview.savedPath
                         ? storedFileUrl('downloads', activePreview.savedPath)
                         : storedFileUrl('previews', activePreview.path)}
-                      className="inline-flex rounded border border-[#2C303D] px-2 py-1 text-[11px] text-[#8D93A6] transition-colors hover:border-[#FFFFFF]/40 hover:text-[#E9EAF0]"
+                      className="inline-flex rounded border border-line px-2 py-1 text-[11px] text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
                     >
                       Descargar archivo
                     </a>

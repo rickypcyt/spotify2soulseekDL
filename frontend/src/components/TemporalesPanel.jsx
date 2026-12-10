@@ -23,12 +23,12 @@ export default function TemporalesPanel({
     return (
       <div className="w-full min-w-0">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="text-xs text-[#8D93A6]">Arrastra un archivo a una playlist o elige carpeta para guardarlo.</p>
+          <p className="text-xs text-muted">Arrastra un archivo a una playlist o elige carpeta para guardarlo.</p>
           {hasFiles && (
             <button
               type="button"
               onClick={onCleanupAll}
-              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#2C303D] px-3 py-1.5 text-xs text-[#8D93A6] transition-colors hover:border-red-400/60 hover:text-red-300"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-muted transition-colors hover:border-red-400/60 hover:text-red-300"
             >
               <Trash2 size={13} />
               Limpiar todo
@@ -36,9 +36,9 @@ export default function TemporalesPanel({
           )}
         </div>
         {!diagnostics ? (
-          <p className="text-sm text-[#8D93A6]">Cargando…</p>
+          <p className="text-sm text-muted">Cargando…</p>
         ) : !hasFiles ? (
-          <p className="rounded-lg border border-dashed border-[#2C303D] px-4 py-8 text-center text-sm text-[#8D93A6]">No hay archivos temporales.</p>
+          <p className="rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-muted">No hay archivos temporales.</p>
         ) : (
           <div className="space-y-3">
             {previewFiles.map((file) => (
@@ -64,18 +64,18 @@ export default function TemporalesPanel({
   }
 
   return (
-    <section className="flex w-full min-w-0 flex-col rounded-xl border border-[#2C303D] bg-[#161822]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2C303D] px-5 py-4">
+    <section className="flex w-full min-w-0 flex-col rounded-xl border border-line bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div>
-          <h2 className="flex items-center gap-2.5 text-lg font-semibold text-[#E9EAF0]">
+          <h2 className="flex items-center gap-2.5 text-lg font-semibold text-fg">
             Temporales
             {hasFiles && (
-              <span className="rounded-full border border-[#3A3F4E] px-2.5 py-0.5 text-xs font-normal text-[#8D93A6]">
+              <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-xs font-normal text-muted">
                 {previewFiles.length}
               </span>
             )}
           </h2>
-          <p className="mt-1 text-sm text-[#8D93A6]">
+          <p className="mt-1 text-sm text-muted">
             Archivos de prueba. Elige una carpeta y guárdalos para conservarlos; los que no guardes se pueden limpiar.
           </p>
         </div>
@@ -83,7 +83,7 @@ export default function TemporalesPanel({
           <button
             type="button"
             onClick={onCleanupAll}
-            className="flex items-center gap-2 rounded-lg border border-[#2C303D] px-4 py-2.5 text-sm text-[#8D93A6] transition-colors hover:border-red-400/60 hover:text-red-300"
+            className="flex items-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm text-muted transition-colors hover:border-red-400/60 hover:text-red-300"
           >
             <Trash2 size={15} />
             Limpiar todo
@@ -93,9 +93,9 @@ export default function TemporalesPanel({
 
       <div className="p-5">
         {!diagnostics ? (
-          <p className="text-sm text-[#8D93A6]">Cargando…</p>
+          <p className="text-sm text-muted">Cargando…</p>
         ) : !hasFiles ? (
-          <p className="rounded-lg border border-dashed border-[#2C303D] px-4 py-8 text-center text-sm text-[#8D93A6]">
+          <p className="rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
             No hay archivos temporales.
           </p>
         ) : (

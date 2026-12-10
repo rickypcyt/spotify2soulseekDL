@@ -24,7 +24,7 @@ export default function CoverLightbox({ open, src, title, artist, onClose, onRep
         type="button"
         onClick={onClose}
         aria-label="Cerrar"
-        className="btn-icon absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full bg-[#161822] !p-0 text-[#E9EAF0] transition-colors hover:bg-[#2C303D]"
+        className="btn-icon absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full bg-surface !p-0 text-fg transition-colors hover:bg-line"
       >
         <X size={20} />
       </button>
@@ -34,7 +34,7 @@ export default function CoverLightbox({ open, src, title, artist, onClose, onRep
           alt={`Portada de ${title}`}
           className="max-h-[80vh] max-w-full rounded-xl object-contain shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
         />
-        <p className="max-w-full truncate text-sm text-[#E9EAF0]">{title}{artist ? ` · ${artist}` : ''}</p>
+        <p className="max-w-full truncate text-sm text-fg">{title}{artist ? ` · ${artist}` : ''}</p>
         {onReplace && (
           <button
             type="button"
@@ -42,7 +42,7 @@ export default function CoverLightbox({ open, src, title, artist, onClose, onRep
               onClose()
               onReplace()
             }}
-            className="mt-1 flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0]"
+            className="mt-1 flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg"
           >
             <ImagePlus size={16} />
             Reemplazar portada

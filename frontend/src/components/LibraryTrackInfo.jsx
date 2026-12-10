@@ -7,7 +7,7 @@ import CoverLightbox from './CoverLightbox'
 import LibraryAudioCard from './LibraryAudioCard'
 
 function Chip({ children }) {
-  return <span className="rounded-md border border-[#2C303D] px-2 py-0.5 text-xs text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>{children}</span>
+  return <span className="rounded-md border border-line px-2 py-0.5 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>{children}</span>
 }
 
 /**
@@ -35,34 +35,34 @@ export default function LibraryTrackInfo({
 
   if (selectionCount > 1) {
     return (
-      <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-xl border border-[#2C303D] bg-[#161822] p-5">
+      <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-xl border border-line bg-surface p-5">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs uppercase tracking-wide text-[#8D93A6]">Selección</p>
-            <h3 className="mt-1 text-xl font-bold text-[#E9EAF0]">{selectionCount} canciones</h3>
+            <p className="text-xs uppercase tracking-wide text-muted">Selección</p>
+            <h3 className="mt-1 text-xl font-bold text-fg">{selectionCount} canciones</h3>
           </div>
-          {onClose && <button type="button" onClick={onClose} aria-label="Cerrar" className="btn-icon !p-1 text-[#8D93A6] hover:text-[#E9EAF0]"><X size={18} /></button>}
+          {onClose && <button type="button" onClick={onClose} aria-label="Cerrar" className="btn-icon !p-1 text-muted hover:text-fg"><X size={18} /></button>}
         </div>
-        <p className="text-sm text-[#8D93A6]">Arrástralas a una playlist de la izquierda o usa las acciones.</p>
+        <p className="text-sm text-muted">Arrástralas a una playlist de la izquierda o usa las acciones.</p>
         {!readOnly && (
           <div className="grid gap-2">
-            <button type="button" onClick={onMoveRequest} className="flex items-center justify-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-[#161822] hover:bg-[#E9EAF0]">
+            <button type="button" onClick={onMoveRequest} className="flex items-center justify-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface hover:bg-fg">
               <FolderInput size={16} /> Mover a…
             </button>
-            <button type="button" onClick={onDeleteRequest} className="flex items-center justify-center gap-2 rounded-lg border border-[#2C303D] px-4 py-2.5 text-sm text-[#E9EAF0] hover:border-red-400/60 hover:text-red-300">
+            <button type="button" onClick={onDeleteRequest} className="flex items-center justify-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm text-fg hover:border-red-400/60 hover:text-red-300">
               <Trash2 size={16} /> Borrar
             </button>
           </div>
         )}
-        <button type="button" onClick={onClearSelection} className="rounded-lg px-4 py-2 text-sm text-[#8D93A6] transition-colors hover:bg-[#2C303D] hover:text-[#E9EAF0]">Quitar selección (Esc)</button>
+        <button type="button" onClick={onClearSelection} className="rounded-lg px-4 py-2 text-sm text-muted transition-colors hover:bg-line hover:text-fg">Quitar selección (Esc)</button>
       </aside>
     )
   }
 
   if (!file) {
     return (
-      <aside className="flex min-h-0 flex-col items-center justify-center gap-3 rounded-xl border border-[#2C303D] bg-[#161822] p-6 text-center text-sm text-[#8D93A6]">
-        <Music size={32} className="text-[#565C6E]" />
+      <aside className="flex min-h-0 flex-col items-center justify-center gap-3 rounded-xl border border-line bg-surface p-6 text-center text-sm text-muted">
+        <Music size={32} className="text-dim" />
         Elige una canción para ver su portada y sus datos.
       </aside>
     )
@@ -86,10 +86,10 @@ export default function LibraryTrackInfo({
   }
 
   return (
-    <aside className="flex min-h-0 flex-col overflow-y-auto rounded-xl border border-[#2C303D] bg-[#161822]">
+    <aside className="flex min-h-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface">
       <div className="relative p-4">
         {onClose && (
-          <button type="button" onClick={onClose} aria-label="Cerrar detalles" className="btn-icon absolute right-6 top-6 z-10 rounded-full bg-[#0B0D13]/70 !p-1.5 text-[#E9EAF0]">
+          <button type="button" onClick={onClose} aria-label="Cerrar detalles" className="btn-icon absolute right-6 top-6 z-10 rounded-full bg-sunken/70 !p-1.5 text-fg">
             <X size={16} />
           </button>
         )}
@@ -104,10 +104,10 @@ export default function LibraryTrackInfo({
             />
           </button>
         ) : (
-          <div className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-[#2C303D] bg-[#0F1117] text-[#565C6E]">
+          <div className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line bg-sunken text-dim">
             <Music size={44} strokeWidth={1.4} />
             {canAddCover && (
-              <button type="button" onClick={addCover} className="flex items-center gap-1.5 rounded-lg bg-[#7FD8CC]/10 px-3 py-1.5 text-xs font-medium text-[#7FD8CC] hover:bg-[#7FD8CC]/20">
+              <button type="button" onClick={addCover} className="flex items-center gap-1.5 rounded-lg bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20">
                 <ImagePlus size={14} /> Añadir portada
               </button>
             )}
@@ -118,8 +118,8 @@ export default function LibraryTrackInfo({
       <div className="flex flex-col gap-4 px-5 pb-5">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h3 className="break-words text-lg font-bold leading-snug text-[#E9EAF0] [overflow-wrap:anywhere]" title={file.path}>{title}</h3>
-            <p className="mt-0.5 break-words text-sm text-[#8D93A6] [overflow-wrap:anywhere]">{artist}</p>
+            <h3 className="break-words text-lg font-bold leading-snug text-fg [overflow-wrap:anywhere]" title={file.path}>{title}</h3>
+            <p className="mt-0.5 break-words text-sm text-muted [overflow-wrap:anywhere]">{artist}</p>
           </div>
           {canPlay && (
             <button
@@ -144,14 +144,14 @@ export default function LibraryTrackInfo({
         <button
           type="button"
           onClick={() => onOpenPlaylist(keyOfFile(file.path))}
-          className="btn-icon flex items-center gap-2 !p-0 text-left text-xs text-[#8D93A6] hover:text-[#E9EAF0]"
+          className="btn-icon flex items-center gap-2 !p-0 text-left text-xs text-muted hover:text-fg"
         >
-          <span className="uppercase tracking-wide text-[#565C6E]">En</span>
+          <span className="uppercase tracking-wide text-dim">En</span>
           <span className="truncate underline-offset-2 hover:underline">{labelForKey(keyOfFile(file.path))}</span>
         </button>
 
         {!readOnly && (
-          <div className="border-t border-[#2C303D] pt-4">
+          <div className="border-t border-line pt-4">
             <LibraryAudioCard
               key={file.path}
               file={file}
@@ -163,17 +163,17 @@ export default function LibraryTrackInfo({
               {...cardProps}
             />
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <button type="button" onClick={onMoveRequest} className="flex items-center justify-center gap-2 rounded-lg border border-[#2C303D] px-3 py-2.5 text-sm text-[#E9EAF0] transition-colors hover:bg-[#2C303D]">
+              <button type="button" onClick={onMoveRequest} className="flex items-center justify-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm text-fg transition-colors hover:bg-line">
                 <FolderInput size={15} /> Mover
               </button>
-              <button type="button" onClick={onDeleteRequest} className="flex items-center justify-center gap-2 rounded-lg border border-[#2C303D] px-3 py-2.5 text-sm text-[#8D93A6] transition-colors hover:border-red-400/60 hover:text-red-300">
+              <button type="button" onClick={onDeleteRequest} className="flex items-center justify-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm text-muted transition-colors hover:border-red-400/60 hover:text-red-300">
                 <Trash2 size={15} /> Borrar
               </button>
             </div>
           </div>
         )}
         {readOnly && cardProps.onRevealFile === undefined && (
-          <p className="text-xs text-[#565C6E]">Carpeta externa: solo lectura.</p>
+          <p className="text-xs text-dim">Carpeta externa: solo lectura.</p>
         )}
       </div>
 

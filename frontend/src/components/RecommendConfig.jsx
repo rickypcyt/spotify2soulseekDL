@@ -20,13 +20,13 @@ const FORMAT_PREFS = [['any', 'Cualquiera'], ...FORMATS]
 function Step({ number, title, hint, children }) {
   return (
     <div className="flex gap-3.5">
-      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#2C303D] text-xs font-semibold text-[#7FD8CC]">
+      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-line text-xs font-semibold text-accent">
         {number}
       </span>
       <div className="min-w-0 flex-1">
-        <h4 className="text-sm font-semibold text-[#E9EAF0]">{title}</h4>
+        <h4 className="text-sm font-semibold text-fg">{title}</h4>
         <div className="mt-2.5 flex flex-wrap gap-2">{children}</div>
-        {hint && <p className="mt-2 text-xs text-[#8D93A6]">{hint}</p>}
+        {hint && <p className="mt-2 text-xs text-muted">{hint}</p>}
       </div>
     </div>
   )
@@ -41,11 +41,11 @@ function Chip({ active, onClick, title, children }) {
       title={title}
       className={`flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm transition-colors ${
         active
-          ? 'border-[#7FD8CC]/60 bg-[#7FD8CC]/10 font-medium text-[#E9EAF0]'
-          : 'border-[#2C303D] bg-[#0F1117] text-[#8D93A6] hover:border-[#3A3F4E] hover:text-[#E9EAF0]'
+          ? 'border-accent/60 bg-accent/10 font-medium text-fg'
+          : 'border-line bg-sunken text-muted hover:border-line-strong hover:text-fg'
       }`}
     >
-      {active && <Check size={14} className="text-[#7FD8CC]" />}
+      {active && <Check size={14} className="text-accent" />}
       {children}
     </button>
   )
@@ -73,21 +73,21 @@ export default function RecommendConfig({
   const prefLabel = FORMAT_PREFS.find(([value]) => value === formatPref)?.[1] || 'Cualquiera'
 
   return (
-    <div className="mt-5 border-t border-[#2C303D] pt-5">
+    <div className="mt-5 border-t border-line pt-5">
       <div className="mb-5 flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2C303D] text-[#7FD8CC]">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-line text-accent">
           <SlidersHorizontal size={17} />
         </span>
         <div>
-          <h3 className="text-sm font-semibold text-[#E9EAF0]">Preferencias de resultados</h3>
-          <p className="text-xs text-[#8D93A6]">
-            Para cada canción marcamos un resultado como <strong className="font-medium text-[#E9EAF0]">recomendado</strong>.
+          <h3 className="text-sm font-semibold text-fg">Preferencias de resultados</h3>
+          <p className="text-xs text-muted">
+            Para cada canción marcamos un resultado como <strong className="font-medium text-fg">recomendado</strong>.
             Estos ajustes deciden cuál. Se guardan solos.
           </p>
         </div>
       </div>
 
-      <div className="space-y-6 rounded-xl border border-[#2C303D] bg-[#0F1117] p-5">
+      <div className="space-y-6 rounded-xl border border-line bg-sunken p-5">
         <Step number="1" title="¿Qué priorizar al recomendar?" hint={mode[2]}>
           {PICK_MODES.map(([value, label]) => (
             <Chip key={value} active={pickMode === value} onClick={() => onPickModeChange(value)}>

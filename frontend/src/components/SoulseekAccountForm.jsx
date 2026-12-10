@@ -4,9 +4,9 @@ import { FONT_MONO } from '../constants'
 import SoulseekNetworkCheck from './SoulseekNetworkCheck'
 
 const STATUS_PILL = {
-  idle: { label: 'Sin verificar', className: 'border-[#3A3F4E] text-[#8D93A6]' },
+  idle: { label: 'Sin verificar', className: 'border-line-strong text-muted' },
   validating: { label: 'Verificando…', className: 'border-amber-400/40 bg-amber-400/10 text-amber-200' },
-  valid: { label: 'Verificada', className: 'border-[#7FD8CC]/40 bg-[#7FD8CC]/10 text-[#7FD8CC]' },
+  valid: { label: 'Verificada', className: 'border-accent/40 bg-accent/10 text-accent' },
   invalid: { label: 'Rechazada', className: 'border-red-400/40 bg-red-400/10 text-red-200' },
   unreachable: { label: 'Sin conexión', className: 'border-amber-400/40 bg-amber-400/10 text-amber-200' },
   error: { label: 'Error', className: 'border-red-400/40 bg-red-400/10 text-red-200' },
@@ -15,7 +15,7 @@ const STATUS_PILL = {
 const BANNERS = {
   valid: {
     icon: ShieldCheck,
-    tone: 'border-[#7FD8CC]/40 bg-[#7FD8CC]/10 text-[#CFF3EE]',
+    tone: 'border-accent/40 bg-accent/10 text-accent',
     title: 'El servidor de Soulseek aceptó tus datos',
   },
   invalid: {
@@ -37,16 +37,16 @@ const BANNERS = {
 
 function Field({ id, label, state, children }) {
   const border = state === 'valid'
-    ? 'border-[#7FD8CC]/70'
+    ? 'border-accent/70'
     : state === 'invalid'
       ? 'border-red-400/70'
-      : 'border-[#2C303D] focus-within:border-[#7FD8CC]/70'
+      : 'border-line focus-within:border-accent/70'
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium text-[#E9EAF0]">{label}</label>
-      <div className={`mt-1.5 flex items-center gap-2.5 rounded-xl border bg-[#0F1117] px-4 py-3 transition-colors ${border}`}>
+      <label htmlFor={id} className="text-sm font-medium text-fg">{label}</label>
+      <div className={`mt-1.5 flex items-center gap-2.5 rounded-xl border bg-sunken px-4 py-3 transition-colors ${border}`}>
         {children}
-        {state === 'valid' && <CheckCircle2 size={17} className="shrink-0 text-[#7FD8CC]" aria-label="Correcto" />}
+        {state === 'valid' && <CheckCircle2 size={17} className="shrink-0 text-accent" aria-label="Correcto" />}
         {state === 'invalid' && <XCircle size={17} className="shrink-0 text-red-300" aria-label="Incorrecto" />}
       </div>
     </div>
@@ -115,15 +115,15 @@ export default function SoulseekAccountForm({ config, onChange, onValidate, onSa
   const step = elapsed < 6 ? 'Reiniciando slskd con tus datos…' : elapsed < 14 ? 'Conectando con el servidor de Soulseek…' : 'Esperando el inicio de sesión…'
 
   return (
-    <section className="mb-8 rounded-xl border border-[#2C303D] bg-[#161822] p-5 sm:p-6">
+    <section className="mb-3 rounded-xl border border-line bg-surface p-4">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2C303D] text-[#7FD8CC]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-line text-accent">
             <ShieldCheck size={20} />
           </span>
           <div>
-            <h2 className="text-lg font-semibold text-[#E9EAF0]">Cuenta de Soulseek</h2>
-            <p className="text-sm text-[#8D93A6]">Se comprueba iniciando sesión en el servidor. Si es correcta, se guarda.</p>
+            <h2 className="text-lg font-semibold text-fg">Cuenta de Soulseek</h2>
+            <p className="text-sm text-muted">Se comprueba iniciando sesión en el servidor. Si es correcta, se guarda.</p>
           </div>
         </div>
         <span className={`rounded-full border px-3 py-1 text-sm ${pill.className}`}>{pill.label}</span>
@@ -139,7 +139,7 @@ export default function SoulseekAccountForm({ config, onChange, onValidate, onSa
               value={username}
               onChange={(event) => update('soulseek_username', event.target.value)}
               placeholder="tu usuario de Soulseek"
-              className="input-bare min-w-0 flex-1 bg-transparent text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none"
+              className="input-bare min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
               style={{ fontFamily: FONT_MONO }}
             />
           </Field>
@@ -151,7 +151,7 @@ export default function SoulseekAccountForm({ config, onChange, onValidate, onSa
               value={password}
               onChange={(event) => update('soulseek_password', event.target.value)}
               placeholder={passwordSaved ? 'guardada (escribe para cambiarla)' : 'tu contraseña'}
-              className="input-bare min-w-0 flex-1 bg-transparent text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none"
+              className="input-bare min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
               style={{ fontFamily: FONT_MONO }}
             />
             <button
@@ -159,7 +159,7 @@ export default function SoulseekAccountForm({ config, onChange, onValidate, onSa
               onClick={() => setShowPassword((value) => !value)}
               aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               title={showPassword ? 'Ocultar' : 'Mostrar'}
-              className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-md !p-0 text-[#8D93A6] transition-colors hover:text-[#E9EAF0]"
+              className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-md !p-0 text-muted transition-colors hover:text-fg"
             >
               {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
@@ -170,19 +170,19 @@ export default function SoulseekAccountForm({ config, onChange, onValidate, onSa
           <button
             type="submit"
             disabled={!canSubmit}
-            className="flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
           >
             {status === 'validating' ? <LoaderCircle size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
             {status === 'validating' ? 'Verificando…' : status === 'valid' ? 'Verificar de nuevo' : 'Verificar y guardar'}
           </button>
           {status === 'validating' && (
-            <p className="text-sm text-[#8D93A6]" aria-live="polite">
+            <p className="text-sm text-muted" aria-live="polite">
               {step} <span style={{ fontFamily: FONT_MONO }}>{elapsed} s</span>
               <span className="ml-2 text-xs">(puede tardar hasta ~25 s)</span>
             </p>
           )}
           {!canSubmit && status !== 'validating' && (
-            <p className="text-xs text-[#8D93A6]">Escribe tu usuario y contraseña para verificarlos.</p>
+            <p className="text-xs text-muted">Escribe tu usuario y contraseña para verificarlos.</p>
           )}
         </div>
       </form>

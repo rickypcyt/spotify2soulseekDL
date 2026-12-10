@@ -67,7 +67,7 @@ export default function TrackCard({
   const hasNoResults = Boolean(search?.raw?.isComplete && (search?.raw?.results || []).length === 0)
 
   const borderClass = downloaded
-    ? 'border-[#6B7280]/60'
+    ? 'border-muted/60'
     : hasDownloading
       ? 'border-emerald-400/60'
       : hasQueued
@@ -76,7 +76,7 @@ export default function TrackCard({
           ? 'border-red-400/60'
           : isSearching
             ? 'border-amber-400/60'
-            : 'border-[#2C303D]'
+            : 'border-line'
 
   const notifiedPercents = useRef({})
 
@@ -95,7 +95,7 @@ export default function TrackCard({
   return (
     <div
       key={i}
-      className={`group relative overflow-visible fade-in rounded-xl border bg-[#161822] p-5 ${borderClass} ${ignored ? 'opacity-70' : ''}`}
+      className={`group relative overflow-visible fade-in rounded-xl border bg-surface p-5 ${borderClass} ${ignored ? 'opacity-70' : ''}`}
       style={{ animationDelay: `${i * 40}ms` }}
     >
       <div className="flex items-start gap-4">
@@ -119,14 +119,14 @@ export default function TrackCard({
           />
         ) : null}
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-semibold leading-tight text-[#E9EAF0]">
+          <h3 className="truncate text-base font-semibold leading-tight text-fg">
             {t.track_name}
           </h3>
-          <p className="mt-0.5 truncate text-sm text-[#8D93A6]">
+          <p className="mt-0.5 truncate text-sm text-muted">
             {t.artists}
             {t.album ? ` · ${t.album}` : ''}
           </p>
-          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
             <Clock3 size={14} strokeWidth={1.8} aria-hidden="true" />
             <span>{formatDuration(t.duration_ms)}</span>
           </div>
@@ -139,8 +139,8 @@ export default function TrackCard({
           aria-label={actualDownloaded ? 'La canción ya está descargada' : manuallyDownloaded ? 'Quitar marca de descargada' : 'Marcar como descargada'}
           title={actualDownloaded ? 'Detectada en la biblioteca' : manuallyDownloaded ? 'Quitar marca de descargada' : 'Marcar como descargada'}
           className={`flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3.5 text-sm transition-colors ${downloaded
-            ? 'border-[#7FD8CC]/50 bg-[#7FD8CC]/10 text-[#7FD8CC] hover:border-[#7FD8CC]'
-            : 'border-[#2C303D] text-[#8D93A6] hover:border-[#7FD8CC]/50 hover:text-[#E9EAF0]'} disabled:cursor-default disabled:opacity-100`}
+            ? 'border-accent/50 bg-accent/10 text-accent hover:border-accent'
+            : 'border-line text-muted hover:border-accent/50 hover:text-fg'} disabled:cursor-default disabled:opacity-100`}
         >
           <CheckCircle2 size={16} strokeWidth={2} />
           <span className="hidden sm:inline">{downloaded ? 'Descargada' : 'Marcar descargada'}</span>
@@ -153,7 +153,7 @@ export default function TrackCard({
           title={ignored ? 'Restaurar pista' : 'Ignorar pista'}
           className={`flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3.5 text-sm transition-colors ${ignored
             ? 'border-amber-400/50 bg-amber-400/10 text-amber-200 hover:border-amber-400'
-            : 'border-[#2C303D] text-[#8D93A6] hover:border-[#3A3F4E] hover:text-[#E9EAF0]'}`}
+            : 'border-line text-muted hover:border-line-strong hover:text-fg'}`}
         >
           {ignored ? <Eye size={16} strokeWidth={2} /> : <EyeOff size={16} strokeWidth={2} />}
           <span className="hidden sm:inline">{ignored ? 'Restaurar' : 'Ignorar'}</span>
@@ -166,7 +166,7 @@ export default function TrackCard({
           <button
             type="button"
             onClick={() => onToggleIgnored(t, i)}
-            className="flex items-center gap-2 rounded-lg bg-amber-300 px-3.5 py-2 text-sm font-medium text-[#161822] transition-colors hover:bg-amber-200"
+            className="flex items-center gap-2 rounded-lg bg-amber-300 px-3.5 py-2 text-sm font-medium text-surface transition-colors hover:bg-amber-200"
           >
             <RotateCcw size={15} /> Restaurar
           </button>
@@ -228,20 +228,20 @@ export default function TrackCard({
             }
           }}
           placeholder="artista - canción para buscar en Soulseek"
-          className="min-w-0 flex-1 rounded-lg border border-[#2C303D] bg-[#0F1117] px-3.5 py-2.5 text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none transition-colors focus:border-[#7FD8CC]/70"
+          className="min-w-0 flex-1 rounded-lg border border-line bg-sunken px-3.5 py-2.5 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70"
           style={{ fontFamily: FONT_MONO }}
         />
         <button
           onClick={() => onCopy(t.search_query)}
           title="Copiar búsqueda"
-          className="flex shrink-0 items-center gap-2 rounded-lg border border-[#2C303D] px-3.5 py-2.5 text-sm text-[#8D93A6] transition-colors hover:border-[#3A3F4E] hover:text-[#E9EAF0]"
+          className="flex shrink-0 items-center gap-2 rounded-lg border border-line px-3.5 py-2.5 text-sm text-muted transition-colors hover:border-line-strong hover:text-fg"
         >
           <Copy size={15} />
           <span className="hidden sm:inline">Copiar</span>
         </button>
         <button
           onClick={() => onSearchTrack(i, t.search_query)}
-          className="flex shrink-0 items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0]"
+          className="flex shrink-0 items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg"
         >
           <Search size={15} />
           Buscar
@@ -249,7 +249,7 @@ export default function TrackCard({
       </div>
 
       {search && (
-        <div className="mt-3 border-t border-[#2C303D] pt-3">
+        <div className="mt-3 border-t border-line pt-3">
           <SearchResults
             search={search}
             limit={RESULTS_PER_TRACK}
@@ -279,18 +279,18 @@ export default function TrackCard({
         </div>
       )}
       {downloaded && !hasActivePreview && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#10121A]/70 p-4 text-center backdrop-blur-[2px] transition-[backdrop-filter] duration-200 group-hover:backdrop-blur-0">
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-bg/70 p-4 text-center backdrop-blur-[2px] transition-[backdrop-filter] duration-200 group-hover:backdrop-blur-0">
           <div className="flex max-w-[90%] flex-col items-center gap-1.5">
-            <p className="max-w-full truncate text-sm font-semibold text-[#E9EAF0]" title={t.track_name}>{t.track_name}</p>
-            <p className="max-w-full truncate text-xs text-[#8D93A6]" title={t.artists}>{t.artists || 'Artista desconocido'}</p>
-            <span className="mt-1 rounded-lg border border-[#8D93A6]/50 bg-[#161822]/90 px-4 py-2 text-xs font-medium uppercase tracking-[0.12em] text-[#D5D7DE]">
+            <p className="max-w-full truncate text-sm font-semibold text-fg" title={t.track_name}>{t.track_name}</p>
+            <p className="max-w-full truncate text-xs text-muted" title={t.artists}>{t.artists || 'Artista desconocido'}</p>
+            <span className="mt-1 rounded-lg border border-muted/50 bg-surface/90 px-4 py-2 text-xs font-medium uppercase tracking-[0.12em] text-fg">
               Este track ya se ha descargado
             </span>
             {manuallyDownloaded && !actualDownloaded && (
               <button
                 type="button"
                 onClick={() => onToggleManualDownloaded(t, i)}
-                className="pointer-events-auto mt-2 flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-[#161822] shadow-lg transition-colors hover:bg-[#E9EAF0]"
+                className="pointer-events-auto mt-2 flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface shadow-lg transition-colors hover:bg-fg"
               >
                 <RotateCcw size={16} /> Quitar marca de descargada
               </button>

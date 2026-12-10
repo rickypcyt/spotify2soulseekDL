@@ -43,7 +43,7 @@ export default function SpotifyEmbed({
         onClick={reloadPlayer}
         title="Recargar reproductor"
         aria-label="Recargar reproductor"
-        className="absolute right-1.5 top-1.5 rounded bg-[#10121A]/80 p-1 text-[#8D93A6] backdrop-blur-sm transition-colors hover:bg-[#2C303D] hover:text-[#FFFFFF]"
+        className="absolute right-1.5 top-1.5 rounded bg-bg/80 p-1 text-muted backdrop-blur-sm transition-colors hover:bg-line hover:text-[#FFFFFF]"
       >
         <RefreshCw size={11} />
       </button>
@@ -67,7 +67,7 @@ export default function SpotifyEmbed({
             onClick={reloadPlayer}
             title="Recargar preview"
             aria-label="Recargar preview"
-            className="shrink-0 rounded border border-[#2C303D] px-1.5 py-1 text-[#8D93A6] transition-colors hover:border-[#FFFFFF]/40 hover:text-[#E9EAF0]"
+            className="shrink-0 rounded border border-line px-1.5 py-1 text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
           >
             <RefreshCw size={11} />
           </button>
@@ -76,7 +76,7 @@ export default function SpotifyEmbed({
               type="button"
               onClick={onToggle}
               title="Abrir embed completo de Spotify"
-              className="shrink-0 rounded border border-[#2C303D] px-2 py-1 text-[10px] text-[#8D93A6] transition-colors hover:border-[#FFFFFF]/40 hover:text-[#E9EAF0]"
+              className="shrink-0 rounded border border-line px-2 py-1 text-[10px] text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
             >
               Spotify
             </button>
@@ -112,7 +112,7 @@ export default function SpotifyEmbed({
           href={spotifyUrl}
           target="_blank"
           rel="noreferrer"
-          className="mt-1 inline-block text-[10px] text-[#8D93A6] underline-offset-2 hover:text-[#E9EAF0] hover:underline"
+          className="mt-1 inline-block text-[10px] text-muted underline-offset-2 hover:text-fg hover:underline"
         >
           Abrir en Spotify
         </a>

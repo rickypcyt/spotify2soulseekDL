@@ -8,7 +8,7 @@ export function StatusDot({ ok }) {
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#FFFFFF] opacity-60" />
       )}
       <span
-        className={`relative inline-flex h-2 w-2 rounded-full ${ok ? 'bg-[#FFFFFF]' : 'bg-[#6B7280]'}`}
+        className={`relative inline-flex h-2 w-2 rounded-full ${ok ? 'bg-[#FFFFFF]' : 'bg-muted'}`}
       />
     </span>
   )
@@ -45,9 +45,9 @@ export function Checkbox({ checked, indeterminate = false, onChange, title, size
           disabled ? 'opacity-50' : ''
         } ${
           isActive
-            ? 'border-[#7FD8CC] bg-[#7FD8CC] text-[#10121A]'
-            : 'border-[#565C6E] bg-[#0F1117] text-transparent peer-hover:border-[#7FD8CC]/70'
-        } peer-focus-visible:ring-2 peer-focus-visible:ring-[#7FD8CC]/50`}
+            ? 'border-accent bg-accent text-bg'
+            : 'border-dim bg-sunken text-transparent peer-hover:border-accent/70'
+        } peer-focus-visible:ring-2 peer-focus-visible:ring-accent/50`}
       >
         {indeterminate ? (
           <Minus size={Math.round(size * 0.7)} strokeWidth={3} />
@@ -61,12 +61,12 @@ export function Checkbox({ checked, indeterminate = false, onChange, title, size
 
 export function Chip({ tone = 'neutral', children }) {
   const tones = {
-    neutral: 'bg-[#21242F] text-[#8D93A6] border-[#2C303D]',
+    neutral: 'bg-surface-2 text-muted border-line',
     queued: 'bg-blue-400/10 text-blue-200 border-blue-400/60',
     active: 'bg-emerald-400/10 text-emerald-200 border-emerald-400/60',
     amber: 'bg-[#FFFFFF]/10 text-[#FFFFFF] border-[#FFFFFF]/30',
     teal: 'bg-[#FFFFFF]/10 text-[#FFFFFF] border-[#FFFFFF]/30',
-    coral: 'bg-[#6B7280]/10 text-[#6B7280] border-[#6B7280]/30',
+    coral: 'bg-muted/10 text-muted border-muted/30',
   }
   return (
     <span
@@ -83,17 +83,17 @@ export function TrackCardSkeleton() {
     <div
       role="status"
       aria-label="Cargando canción"
-      className="animate-pulse rounded-lg border border-[#2C303D] bg-[#161822] p-4"
+      className="animate-pulse rounded-lg border border-line bg-surface p-4"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">
-          <div className="h-4 w-3/4 rounded bg-[#2C303D]" />
-          <div className="h-3 w-1/2 rounded bg-[#21242F]" />
+          <div className="h-4 w-3/4 rounded bg-line" />
+          <div className="h-3 w-1/2 rounded bg-surface-2" />
         </div>
-        <div className="h-7 w-7 shrink-0 rounded-full bg-[#2C303D]" />
+        <div className="h-7 w-7 shrink-0 rounded-full bg-line" />
       </div>
-      <div className="mt-4 h-3 w-2/5 rounded bg-[#21242F]" />
-      <div className="mt-3 h-9 rounded-md bg-[#21242F]" />
+      <div className="mt-4 h-3 w-2/5 rounded bg-surface-2" />
+      <div className="mt-3 h-9 rounded-md bg-surface-2" />
       <span className="sr-only">Cargando canción…</span>
     </div>
   )
@@ -103,11 +103,11 @@ export function Pagination({ page, total, pageSize, onChange }) {
   const pages = Math.ceil(total / pageSize)
   if (pages <= 1) return null
   return (
-    <div className="flex items-center justify-between border-t border-[#2C303D] bg-[#0D0F16] px-3 py-2 text-[10px] text-[#8D93A6]" style={{ fontFamily: "'IBM Plex Mono', 'SFMono-Regular', Menlo, monospace" }}>
+    <div className="flex items-center justify-between border-t border-line bg-sunken px-3 py-2 text-[10px] text-muted" style={{ fontFamily: "'IBM Plex Mono', 'SFMono-Regular', Menlo, monospace" }}>
       <span>página {page} de {pages} · {total} archivos</span>
       <div className="flex gap-1">
-        <button disabled={page === 1} onClick={() => onChange(page - 1)} className="rounded border border-[#2C303D] px-2 py-1 disabled:opacity-30">anterior</button>
-        <button disabled={page === pages} onClick={() => onChange(page + 1)} className="rounded border border-[#2C303D] px-2 py-1 disabled:opacity-30">siguiente</button>
+        <button disabled={page === 1} onClick={() => onChange(page - 1)} className="rounded border border-line px-2 py-1 disabled:opacity-30">anterior</button>
+        <button disabled={page === pages} onClick={() => onChange(page + 1)} className="rounded border border-line px-2 py-1 disabled:opacity-30">siguiente</button>
       </div>
     </div>
   )

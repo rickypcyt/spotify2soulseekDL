@@ -26,8 +26,8 @@ function IconButton({ title, onClick, danger = false, children }) {
       aria-label={title}
       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border !p-0 transition-colors ${
         danger
-          ? 'border-[#2C303D] text-[#8D93A6] hover:border-red-400/60 hover:text-red-300'
-          : 'border-[#2C303D] text-[#8D93A6] hover:border-[#3A3F4E] hover:text-[#E9EAF0]'
+          ? 'border-line text-muted hover:border-red-400/60 hover:text-red-300'
+          : 'border-line text-muted hover:border-line-strong hover:text-fg'
       }`}
     >
       {children}
@@ -97,7 +97,7 @@ export default function TempFileCard({
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData(FILE_DRAG_TYPE, JSON.stringify({ dir: 'previews', path: file.path }))
       }}
-      className="rounded-xl border border-[#2C303D] bg-[#161822] p-4 sm:p-5"
+      className="rounded-xl border border-line bg-surface p-4 sm:p-5"
     >
       <div className="flex items-start gap-4">
         {coverSrc && !coverFailed ? (
@@ -109,16 +109,16 @@ export default function TempFileCard({
             className="h-20 w-20 shrink-0 rounded-lg object-cover"
           />
         ) : (
-          <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-[#0F1117] text-[#565C6E]">
+          <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-sunken text-dim">
             <Music size={28} />
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <p className="break-words [overflow-wrap:anywhere] text-base font-semibold leading-snug text-[#E9EAF0]" title={file.path}>
+          <p className="break-words [overflow-wrap:anywhere] text-base font-semibold leading-snug text-fg" title={file.path}>
             {file.name}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>
-            <span className="rounded-md bg-[#2C303D] px-2 py-0.5 text-[#E9EAF0]">{extension}</span>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
+            <span className="rounded-md bg-line px-2 py-0.5 text-fg">{extension}</span>
             <span>{formatDuration(duration)}</span>
             <span>·</span>
             <span>{formatSize(file.size)}</span>
@@ -145,7 +145,7 @@ export default function TempFileCard({
           type="button"
           onClick={chooseFolder}
           disabled={saving}
-          className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0] disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-60"
         >
           <FolderInput size={16} />
           {saving ? 'Guardando…' : 'Elegir carpeta y guardar'}

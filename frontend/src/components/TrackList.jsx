@@ -61,7 +61,7 @@ export default function TrackList({
 
   if (tracks.length === 0) {
     return (
-      <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-[#2C303D] text-center text-sm text-[#565C6E]">
+      <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-line text-center text-sm text-dim">
         <p>Pegá el link de una playlist para ver sus pistas acá.</p>
       </div>
     )
@@ -146,7 +146,7 @@ export default function TrackList({
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 text-sm text-[#8D93A6]">
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
           <label className="flex cursor-pointer items-center gap-2">
             <Checkbox
               checked={selected.size === tracks.length && tracks.length > 0}
@@ -156,14 +156,14 @@ export default function TrackList({
             />
             {selected.size} de {tracks.length} seleccionada{selected.size === 1 ? '' : 's'}
           </label>
-          <span className="text-[#565C6E]">·</span>
+          <span className="text-dim">·</span>
           <span>{tracks.length} en total · {pendingTracks.length} pendientes · {downloadedCount} descargadas{ignoredCount > 0 ? ` · ${ignoredCount} ignoradas` : ''}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={onDownloadSelected}
             disabled={selected.size === 0}
-            className="rounded bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#161822] transition-colors hover:bg-[#f0b25c] disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-surface transition-colors hover:bg-[#f0b25c] disabled:cursor-not-allowed disabled:opacity-40"
           >
             descargar seleccionadas
           </button>
@@ -174,12 +174,12 @@ export default function TrackList({
             buscar todas
           </button>
           <a href={apiUrl('/api/download/csv')}>
-            <button className="rounded border border-[#2C303D] px-2.5 py-1 text-xs text-[#8D93A6] transition-colors hover:border-[#3A3F4E] hover:text-[#E9EAF0]">
+            <button className="rounded border border-line px-2.5 py-1 text-xs text-muted transition-colors hover:border-line-strong hover:text-fg">
               exportar CSV
             </button>
           </a>
           <a href={apiUrl('/api/download/soulseek')}>
-            <button className="rounded border border-[#2C303D] px-2.5 py-1 text-xs text-[#8D93A6] transition-colors hover:border-[#3A3F4E] hover:text-[#E9EAF0]">
+            <button className="rounded border border-line px-2.5 py-1 text-xs text-muted transition-colors hover:border-line-strong hover:text-fg">
               exportar búsquedas
             </button>
           </a>
@@ -188,12 +188,12 @@ export default function TrackList({
 
       {/* Descargadas (colapsable) */}
       {downloadedTracks.length > 0 && (
-        <details className="group mb-6 rounded-lg border border-[#2C303D] bg-[#0D0F16]">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-[#7FD8CC] [&::-webkit-details-marker]:hidden">
+        <details className="group mb-6 rounded-lg border border-line bg-sunken">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-accent [&::-webkit-details-marker]:hidden">
             <span>Descargadas · {downloadedCount}</span>
             <ChevronDown size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-180" />
           </summary>
-          <div className={`${gridClass} border-t border-[#2C303D] p-3`}>
+          <div className={`${gridClass} border-t border-line p-3`}>
             {downloadedTracks.map(renderCard)}
           </div>
         </details>
@@ -201,12 +201,12 @@ export default function TrackList({
 
       {/* Ignoradas (colapsable) */}
       {ignoredCount > 0 && (
-        <details className="group mb-6 rounded-lg border border-[#2C303D] bg-[#0D0F16]">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-[#8D93A6] [&::-webkit-details-marker]:hidden">
+        <details className="group mb-6 rounded-lg border border-line bg-sunken">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-muted [&::-webkit-details-marker]:hidden">
             <span>Ignoradas · {ignoredCount}</span>
             <ChevronDown size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-180" />
           </summary>
-          <div className={`${gridClass} border-t border-[#2C303D] p-3`}>
+          <div className={`${gridClass} border-t border-line p-3`}>
             {ignoredList.map(renderCard)}
           </div>
         </details>
@@ -215,7 +215,7 @@ export default function TrackList({
       {/* Pendientes */}
       {pendingTracks.length > 0 && (
         <div>
-          <h3 className="mb-3 text-xs font-medium uppercase tracking-[0.14em] text-[#8D93A6]">
+          <h3 className="mb-3 text-xs font-medium uppercase tracking-[0.14em] text-muted">
             Pendientes · {pendingTracks.length}
           </h3>
           <div className={gridClass}>

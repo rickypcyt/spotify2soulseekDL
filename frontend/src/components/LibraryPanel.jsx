@@ -1,5 +1,5 @@
 import { Clock3, DownloadCloud, FolderOpen, LoaderCircle, RefreshCw, Undo2 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiUrl, requestJson } from '../api/client'
 import { useConfirm } from './ConfirmDialog.jsx'
 import LibrarySidebar from './LibrarySidebar'
@@ -15,7 +15,6 @@ import { ALL_KEY, ROOT_KEY, childFolders, collectFiles, filesForKey, nodeAt } fr
 
 const VIEW_KEY = 'soulseek.library.view'
 const WIDE_QUERY = '(min-width: 1280px)'
-const MEDIUM_QUERY = '(min-width: 768px)'
 
 function readView() {
   try {
@@ -97,7 +96,6 @@ export default function LibraryPanel({
   const [infoOpen, setInfoOpen] = useState(false)
   const [movePaths, setMovePaths] = useState(null)
   const isWide = useMediaQuery(WIDE_QUERY)
-  const isMedium = useMediaQuery(MEDIUM_QUERY)
 
   // Cerrar la bandeja al hacer clic fuera o con Escape (no al arrastrar: debe seguir abierta).
   useEffect(() => {
@@ -300,34 +298,18 @@ export default function LibraryPanel({
     />
   )
 
-  // Alto: las tres columnas ocupan la pantalla hasta la barra del reproductor.
-  const gridRef = useRef(null)
-  const [gridHeight, setGridHeight] = useState(null)
-  const playerReserve = player.now ? 120 : 24
-  const hasGrid = Boolean(diagnostics) || isExternal // el grid aparece al cargar la biblioteca
-  useLayoutEffect(() => {
-    const measure = () => {
-      if (!gridRef.current) return
-      const top = gridRef.current.getBoundingClientRect().top + window.scrollY
-      setGridHeight(Math.max(480, window.innerHeight - top - playerReserve))
-    }
-    measure()
-    window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [playerReserve, isExternal, rootPickerOpen, scanError, hasGrid])
-
   const currentRoot = isExternal ? external.root : config.downloads_dir
   const moveCandidates = movePaths
     ? folderPaths.filter((path) => movePaths.some((file) => !file.startsWith(`${path}/`) || file.slice(path.length + 1).includes('/')))
     : []
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-3">
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
       {/* Cabecera compacta */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2C303D] bg-[#161822] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-[#E9EAF0]">Biblioteca</h2>
-          <p className="max-w-xl truncate text-xs text-[#8D93A6]" title={currentRoot} style={{ fontFamily: FONT_MONO }}>
+          <h2 className="text-base font-semibold text-fg">Biblioteca</h2>
+          <p className="max-w-xl truncate text-xs text-muted" title={currentRoot} style={{ fontFamily: FONT_MONO }}>
             {currentRoot || 'sin configurar'}
           </p>
         </div>
@@ -346,14 +328,14 @@ export default function LibraryPanel({
                   title={id === 'temporales' ? 'Archivos temporales para guardar en una playlist' : 'Descargas en curso y en cola'}
                   className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
                     trayOpen === id
-                      ? '!border-[#7FD8CC]/60 !bg-[#2C303D] text-[#E9EAF0]'
-                      : 'border-[#2C303D] text-[#8D93A6] hover:bg-[#2C303D] hover:text-[#E9EAF0]'
+                      ? '!border-accent/60 !bg-line text-fg'
+                      : 'border-line text-muted hover:bg-line hover:text-fg'
                   }`}
                 >
-                  <Icon size={15} className={count > 0 ? 'text-[#7FD8CC]' : ''} />
+                  <Icon size={15} className={count > 0 ? 'text-accent' : ''} />
                   {label}
                   <span
-                    className={`rounded-full border px-2 py-px text-xs ${count > 0 ? 'border-[#7FD8CC]/50 text-[#7FD8CC]' : 'border-[#3A3F4E] text-[#565C6E]'}`}
+                    className={`rounded-full border px-2 py-px text-xs ${count > 0 ? 'border-accent/50 text-accent' : 'border-line-strong text-dim'}`}
                     style={{ fontFamily: FONT_MONO }}
                   >
                     {count}
@@ -364,9 +346,9 @@ export default function LibraryPanel({
                 <div
                   role="dialog"
                   aria-label={trayOpen === 'temporales' ? 'Temporales' : 'Descargas'}
-                  className="absolute right-0 top-full z-30 mt-2 max-h-[min(70vh,640px)] w-[min(94vw,440px)] overflow-y-auto rounded-2xl border border-[#343949] bg-[#161822] p-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+                  className="absolute right-0 top-full z-30 mt-2 max-h-[min(70vh,640px)] w-[min(94vw,440px)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
                 >
-                  <h3 className="mb-3 text-sm font-semibold text-[#E9EAF0]">
+                  <h3 className="mb-3 text-sm font-semibold text-fg">
                     {trayOpen === 'temporales' ? 'Temporales' : 'Descargas en curso y en cola'}
                   </h3>
                   {trayOpen === 'temporales'
@@ -380,7 +362,7 @@ export default function LibraryPanel({
             <button
               type="button"
               onClick={backToMainLibrary}
-              className="flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-3 py-2 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0]"
+              className="flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-3 py-2 text-sm font-medium text-surface transition-colors hover:bg-fg"
             >
               <Undo2 size={15} /> Volver a mi biblioteca
             </button>
@@ -389,7 +371,7 @@ export default function LibraryPanel({
               type="button"
               onClick={() => setRootPickerOpen((open) => !open)}
               aria-expanded={rootPickerOpen}
-              className="flex items-center gap-2 rounded-lg border border-[#2C303D] px-3 py-2 text-sm text-[#8D93A6] transition-colors hover:bg-[#2C303D] hover:text-[#E9EAF0]"
+              className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-muted transition-colors hover:bg-line hover:text-fg"
             >
               <FolderOpen size={15} /> Ver otra carpeta…
             </button>
@@ -399,7 +381,7 @@ export default function LibraryPanel({
             onClick={isExternal ? scanRoot : onRefresh}
             title="Actualizar"
             aria-label="Actualizar biblioteca"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#2C303D] !p-0 text-[#8D93A6] transition-colors hover:bg-[#2C303D] hover:text-[#E9EAF0]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-line !p-0 text-muted transition-colors hover:bg-line hover:text-fg"
           >
             <RefreshCw size={15} />
           </button>
@@ -416,9 +398,9 @@ export default function LibraryPanel({
       )}
 
       {rootPickerOpen && !isExternal && (
-        <form onSubmit={scanRoot} className="rounded-xl border border-[#2C303D] bg-[#161822] p-4">
-          <label htmlFor="external-root" className="text-sm font-medium text-[#E9EAF0]">Ruta de la carpeta</label>
-          <p className="mt-0.5 text-xs text-[#8D93A6]">
+        <form onSubmit={scanRoot} className="rounded-xl border border-line bg-surface p-4">
+          <label htmlFor="external-root" className="text-sm font-medium text-fg">Ruta de la carpeta</label>
+          <p className="mt-0.5 text-xs text-muted">
             Pega la ruta completa (p. ej. <span style={{ fontFamily: FONT_MONO }}>D:\Música\DJ</span>). Se mostrará como solo lectura: puedes recorrerla y escuchar, pero no se cambia nada.
           </p>
           <div className="mt-3 flex flex-col gap-3 sm:flex-row">
@@ -428,13 +410,13 @@ export default function LibraryPanel({
               value={rootDraft}
               onChange={(event) => setRootDraft(event.target.value)}
               placeholder="C:\ruta\a\mi\musica"
-              className="min-w-0 flex-1 rounded-lg border border-[#2C303D] bg-[#0F1117] px-3.5 py-2.5 text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none focus:border-[#7FD8CC]/70"
+              className="min-w-0 flex-1 rounded-lg border border-line bg-sunken px-3.5 py-2.5 text-sm text-fg placeholder-dim outline-none focus:border-accent/70"
               style={{ fontFamily: FONT_MONO }}
             />
             <button
               type="submit"
               disabled={scanning || !rootDraft.trim()}
-              className="flex items-center justify-center gap-2 rounded-lg bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-lg bg-[#FFFFFF] px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
             >
               {scanning && <LoaderCircle size={15} className="animate-spin" />}
               {scanning ? 'Leyendo…' : 'Ver carpeta'}
@@ -445,12 +427,10 @@ export default function LibraryPanel({
       )}
 
       {!diagnostics && !isExternal ? (
-        <p className="text-sm text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>cargando…</p>
+        <p className="text-sm text-muted" style={{ fontFamily: FONT_MONO }}>cargando…</p>
       ) : (
         <div
-          ref={gridRef}
-          style={gridHeight && isMedium ? { height: gridHeight } : undefined}
-          className="grid grid-cols-1 gap-3 md:min-h-[30rem] [&>aside:first-child]:max-h-72 md:[&>aside:first-child]:max-h-none md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16.5rem_minmax(0,1fr)_21rem]"
+          className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,12rem)_minmax(0,1fr)] gap-2 md:grid-rows-1 md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16.5rem_minmax(0,1fr)_21rem]"
         >
           <LibrarySidebar
             tree={tree}
@@ -487,7 +467,7 @@ export default function LibraryPanel({
 
       {/* Pantallas estrechas: los detalles se abren como panel lateral. */}
       {!isWide && infoOpen && (activeFile || selection.size > 1) && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-[#0B0D13]/60" onClick={() => setInfoOpen(false)}>
+        <div className="fixed inset-0 z-40 flex justify-end bg-sunken/60" onClick={() => setInfoOpen(false)}>
           <div className="flex h-full w-[min(92vw,24rem)] flex-col p-3" onClick={(event) => event.stopPropagation()}>
             {infoPanel}
           </div>

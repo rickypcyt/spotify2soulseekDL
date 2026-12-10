@@ -4,10 +4,10 @@ import { FONT_MONO } from '../constants'
 import SoulseekNetworkCheck from './SoulseekNetworkCheck'
 
 const LEVEL_STYLES = {
-  ok: { dot: 'bg-[#7FD8CC]', pill: 'border-[#7FD8CC]/40 bg-[#7FD8CC]/10 text-[#7FD8CC]' },
+  ok: { dot: 'bg-accent', pill: 'border-accent/40 bg-accent/10 text-accent' },
   pending: { dot: 'bg-amber-400 animate-pulse', pill: 'border-amber-400/40 bg-amber-400/10 text-amber-200' },
   error: { dot: 'bg-red-400', pill: 'border-red-400/40 bg-red-400/10 text-red-200' },
-  off: { dot: 'bg-[#565C6E]', pill: 'border-[#3A3F4E] bg-transparent text-[#8D93A6]' },
+  off: { dot: 'bg-dim', pill: 'border-line-strong bg-transparent text-muted' },
 }
 
 const LEVEL_ORDER = { error: 3, pending: 2, off: 1, ok: 0 }
@@ -15,15 +15,15 @@ const LEVEL_ORDER = { error: 3, pending: 2, off: 1, ok: 0 }
 function StatusRow({ label, level, stateLabel, description, children }) {
   const style = LEVEL_STYLES[level]
   return (
-    <div className="rounded-lg border border-[#2C303D] bg-[#0F1117] p-3.5">
+    <div className="rounded-lg border border-line bg-sunken p-3.5">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${style.dot}`} />
-          <h3 className="text-sm font-semibold text-[#E9EAF0]">{label}</h3>
+          <h3 className="text-sm font-semibold text-fg">{label}</h3>
         </div>
         <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs ${style.pill}`}>{stateLabel}</span>
       </div>
-      {description && <p className="mt-2 text-xs leading-relaxed text-[#8D93A6]">{description}</p>}
+      {description && <p className="mt-2 text-xs leading-relaxed text-muted">{description}</p>}
       {children}
     </div>
   )
@@ -97,7 +97,7 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
         aria-haspopup="dialog"
         title="Estado de la configuración"
         className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm transition-colors ${
-          open ? 'border-[#3A3F4E] bg-[#2C303D] text-[#E9EAF0]' : 'border-[#2C303D] text-[#8D93A6] hover:bg-[#1A1D28] hover:text-[#E9EAF0]'
+          open ? 'border-line-strong bg-line text-fg' : 'border-line text-muted hover:bg-surface-2 hover:text-fg'
         }`}
       >
         <span className="flex items-center gap-1.5" aria-hidden="true">
@@ -113,11 +113,11 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
         <div
           role="dialog"
           aria-label="Estado de la configuración"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(28rem,calc(100vw-2.5rem))] space-y-3 rounded-xl border border-[#343949] bg-[#161822] p-4 shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
+          className="absolute right-0 top-full z-50 mt-2 w-[min(28rem,calc(100vw-2.5rem))] space-y-3 rounded-xl border border-line bg-surface p-4 shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#E9EAF0]">Estado de la configuración</h2>
-            <span className="text-[10px] uppercase tracking-[0.14em] text-[#565C6E]" style={{ fontFamily: FONT_MONO }}>estado</span>
+            <h2 className="text-sm font-semibold text-fg">Estado de la configuración</h2>
+            <span className="text-[10px] uppercase tracking-[0.14em] text-dim" style={{ fontFamily: FONT_MONO }}>estado</span>
           </div>
 
           <StatusRow
@@ -172,7 +172,7 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
                 href={spotifyAuth.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2 block break-all text-xs text-[#7FD8CC] underline"
+                className="mt-2 block break-all text-xs text-accent underline"
               >
                 Abrir link de autorización de Spotify
               </a>
@@ -181,7 +181,7 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
               type="button"
               onClick={onStartSpotifyAuth}
               disabled={spotifyStatus === 'authenticating' || !spotifyCredentials}
-              className="mt-3 rounded-lg bg-[#FFFFFF] px-3.5 py-2 text-xs font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0] disabled:cursor-not-allowed disabled:opacity-40"
+              className="mt-3 rounded-lg bg-[#FFFFFF] px-3.5 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-40"
             >
               {spotifyStatus === 'authenticated' ? 'Reautorizar Spotify' : 'Conectar Spotify'}
             </button>

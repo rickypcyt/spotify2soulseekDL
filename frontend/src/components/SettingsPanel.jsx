@@ -1,18 +1,18 @@
 import { ExternalLink, FolderOpen, KeyRound, Music2, Save, Server } from 'lucide-react'
 import { FONT_MONO } from '../constants'
 
-const INPUT = 'mt-1.5 w-full rounded-lg border border-[#2C303D] bg-[#0F1117] px-3.5 py-2.5 text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none transition-colors focus:border-[#7FD8CC]/70'
+const INPUT = 'mt-1.5 w-full rounded-lg border border-line bg-sunken px-3.5 py-2.5 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70'
 
 function Section({ icon: Icon, title, description, children }) {
   return (
-    <section className="rounded-xl border border-[#2C303D] bg-[#161822] p-5 sm:p-6">
-      <div className="mb-5 flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2C303D] text-[#7FD8CC]">
+    <section className="rounded-xl border border-line bg-surface p-4">
+      <div className="mb-4 flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-line text-accent">
           <Icon size={19} />
         </span>
         <div>
-          <h3 className="text-base font-semibold text-[#E9EAF0]">{title}</h3>
-          {description && <p className="text-sm text-[#8D93A6]">{description}</p>}
+          <h3 className="text-base font-semibold text-fg">{title}</h3>
+          {description && <p className="text-sm text-muted">{description}</p>}
         </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">{children}</div>
@@ -23,9 +23,11 @@ function Section({ icon: Icon, title, description, children }) {
 function Field({ label, hint, wide = false, children }) {
   return (
     <div className={wide ? 'sm:col-span-2' : ''}>
-      <label className="text-sm font-medium text-[#E9EAF0]">{label}</label>
-      {children}
-      {hint && <p className="mt-1.5 text-xs text-[#8D93A6]">{hint}</p>}
+      <label className="block text-sm font-medium text-fg">
+        {label}
+        {children}
+      </label>
+      {hint && <p className="mt-1.5 text-xs text-muted">{hint}</p>}
     </div>
   )
 }
@@ -35,7 +37,7 @@ export default function SettingsPanel({ config, onChange, onSave, saving }) {
 
   return (
     <form
-      className="mb-8 space-y-5"
+      className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault()
         onSave()
@@ -59,24 +61,24 @@ export default function SettingsPanel({ config, onChange, onSave, saving }) {
             className={INPUT}
           />
         </Field>
-        <details className="sm:col-span-2 rounded-lg border border-[#2C303D] bg-[#0F1117] p-4">
-          <summary className="cursor-pointer text-sm font-medium text-[#E9EAF0]">¿Cómo consigo estas credenciales?</summary>
-          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#8D93A6]">
+        <details className="sm:col-span-2 rounded-lg border border-line bg-sunken p-4">
+          <summary className="cursor-pointer text-sm font-medium text-fg">¿Cómo consigo estas credenciales?</summary>
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-muted">
             <li>
               Abre{' '}
-              <a href="https://developer.spotify.com/documentation/web-api/concepts/apps" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#7FD8CC] underline-offset-2 hover:underline">
+              <a href="https://developer.spotify.com/documentation/web-api/concepts/apps" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline">
                 developer.spotify.com <ExternalLink size={12} />
               </a>{' '}
               e inicia sesión.
             </li>
-            <li>Crea una aplicación y copia el <strong className="text-[#E9EAF0]">Client ID</strong>.</li>
-            <li>En la aplicación, abre <strong className="text-[#E9EAF0]">Settings</strong> y copia el <strong className="text-[#E9EAF0]">Client Secret</strong>.</li>
+            <li>Crea una aplicación y copia el <strong className="text-fg">Client ID</strong>.</li>
+            <li>En la aplicación, abre <strong className="text-fg">Settings</strong> y copia el <strong className="text-fg">Client Secret</strong>.</li>
             <li>Agrega esta Redirect URI exactamente como está escrita:</li>
           </ol>
-          <code className="mt-2 block rounded-lg border border-[#2C303D] bg-[#161822] px-3 py-2 text-xs text-[#E9EAF0]" style={{ fontFamily: FONT_MONO }}>
+          <code className="mt-2 block rounded-lg border border-line bg-surface px-3 py-2 text-xs text-fg" style={{ fontFamily: FONT_MONO }}>
             http://127.0.0.1:8080/callback
           </code>
-          <p className="mt-3 text-xs text-[#8D93A6]">Después de guardar, pulsa <strong className="text-[#E9EAF0]">Conectar Spotify</strong> para autorizar tus playlists.</p>
+          <p className="mt-3 text-xs text-muted">Después de guardar, pulsa <strong className="text-fg">Conectar Spotify</strong> para autorizar tus playlists.</p>
         </details>
       </Section>
 
@@ -122,15 +124,15 @@ export default function SettingsPanel({ config, onChange, onSave, saving }) {
         </Field>
       </Section>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-[#2C303D] bg-[#161822] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <p className="flex items-center gap-2 text-sm text-[#8D93A6]">
-          <KeyRound size={15} className="shrink-0 text-[#7FD8CC]" />
+      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <KeyRound size={15} className="shrink-0 text-accent" />
           Los secretos no se vuelven a mostrar una vez guardados.
         </p>
         <button
           type="submit"
           disabled={saving}
-          className="flex items-center justify-center gap-2 rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0] disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-primary px-6"
         >
           <Save size={16} />
           {saving ? 'Guardando…' : 'Guardar configuración'}

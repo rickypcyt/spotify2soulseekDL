@@ -4,7 +4,7 @@ import { request } from '../api/client'
 import { FONT_MONO } from '../constants'
 
 const VERDICT_STYLES = {
-  ok: 'border-[#7FD8CC]/40 bg-[#7FD8CC]/10 text-[#CFF3EE]',
+  ok: 'border-accent/40 bg-accent/10 text-accent',
   port_blocked: 'border-amber-400/40 bg-amber-400/10 text-amber-100',
   dns: 'border-amber-400/40 bg-amber-400/10 text-amber-100',
   no_internet: 'border-red-400/40 bg-red-400/10 text-red-200',
@@ -43,7 +43,7 @@ export default function SoulseekNetworkCheck() {
           type="button"
           onClick={runCheck}
           disabled={running}
-          className="flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0] disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-60"
         >
           {running ? <LoaderCircle size={15} className="animate-spin" /> : <Activity size={15} />}
           {running ? 'Probando…' : 'Probar conexión'}
@@ -61,7 +61,7 @@ export default function SoulseekNetworkCheck() {
             {Object.entries(result.checks).map(([key, check]) => (
               <li key={key} className="flex flex-wrap items-center gap-2 text-xs" style={{ fontFamily: FONT_MONO }}>
                 {check.ok
-                  ? <CheckCircle2 size={14} className="shrink-0 text-[#7FD8CC]" />
+                  ? <CheckCircle2 size={14} className="shrink-0 text-accent" />
                   : <XCircle size={14} className="shrink-0 text-red-300" />}
                 <span className="text-slate-200">{check.label}</span>
                 <span className="text-slate-400">· {check.detail} · {check.ms} ms</span>

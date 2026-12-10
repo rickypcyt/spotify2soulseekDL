@@ -19,7 +19,7 @@ function Thumb({ src, icon: Icon, accent }) {
     return <img src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} className="h-10 w-10 shrink-0 rounded-md object-cover" />
   }
   return (
-    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#2C303D] ${accent ? 'text-[#7FD8CC]' : 'text-[#8D93A6]'}`} aria-hidden="true">
+    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-line ${accent ? 'text-accent' : 'text-muted'}`} aria-hidden="true">
       <Icon size={18} strokeWidth={1.8} />
     </span>
   )
@@ -98,10 +98,10 @@ export default function LibrarySidebar({
     const dropping = dragOverKey === key
     return `group/item flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors ${
       dropping
-        ? 'bg-[#7FD8CC]/15 ring-2 ring-[#7FD8CC]/60'
+        ? 'bg-accent/15 ring-2 ring-accent/60'
         : active
-          ? 'bg-[#2C303D]'
-          : 'hover:bg-[#1E212D]'
+          ? 'bg-line'
+          : 'hover:bg-surface-2'
     }`
   }
 
@@ -127,15 +127,15 @@ export default function LibrarySidebar({
             onClick={() => hasChildren && toggle(path)}
             aria-label={hasChildren ? (isOpen ? `Contraer ${name}` : `Expandir ${name}`) : undefined}
             tabIndex={hasChildren ? 0 : -1}
-            className={`btn-icon flex h-6 w-5 shrink-0 items-center justify-center !p-0 text-[#8D93A6] ${hasChildren ? 'hover:text-[#E9EAF0]' : 'invisible'}`}
+            className={`btn-icon flex h-6 w-5 shrink-0 items-center justify-center !p-0 text-muted ${hasChildren ? 'hover:text-fg' : 'invisible'}`}
           >
             <ChevronRight size={15} className={`transition-transform ${isOpen ? 'rotate-90' : ''}`} />
           </button>
           <button type="button" onClick={() => onSelect(path)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
             <Thumb src={firstFile ? coverFor(firstFile.path) : ''} icon={hasChildren ? Folder : ListMusic} accent />
             <span className="min-w-0 flex-1">
-              <span className={`block truncate text-sm ${selectedKey === path ? 'font-semibold text-[#7FD8CC]' : 'text-[#E9EAF0]'}`} title={path}>{name}</span>
-              <span className="block truncate text-[11px] text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>
+              <span className={`block truncate text-sm ${selectedKey === path ? 'font-semibold text-accent' : 'text-fg'}`} title={path}>{name}</span>
+              <span className="block truncate text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
                 {hasChildren ? 'Carpeta' : 'Playlist'} · {stats.files}
               </span>
             </span>
@@ -147,7 +147,7 @@ export default function LibrarySidebar({
                 onClick={() => startCreate(path)}
                 title={`Nueva playlist dentro de ${name}`}
                 aria-label={`Nueva playlist dentro de ${name}`}
-                className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-[#8D93A6] hover:text-[#E9EAF0]"
+                className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-fg"
               >
                 <Plus size={15} />
               </button>
@@ -157,7 +157,7 @@ export default function LibrarySidebar({
                   onClick={() => onDeleteFolder(path)}
                   title="Eliminar playlist vacía"
                   aria-label={`Eliminar la playlist vacía ${name}`}
-                  className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-[#8D93A6] hover:text-red-300"
+                  className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-red-300"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -178,10 +178,10 @@ export default function LibrarySidebar({
   const totalFiles = getFolderStats(tree).files
 
   return (
-    <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[#2C303D] bg-[#161822]">
-      <div className="flex items-center justify-between gap-2 border-b border-[#2C303D] px-3 py-2.5">
-        <span className="flex items-center gap-2 text-sm font-semibold text-[#E9EAF0]">
-          <Library size={17} className="text-[#8D93A6]" /> Tu biblioteca
+    <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
+        <span className="flex items-center gap-2 text-sm font-semibold text-fg">
+          <Library size={17} className="text-muted" /> Tu biblioteca
         </span>
         {!readOnly && (
           <button
@@ -189,7 +189,7 @@ export default function LibrarySidebar({
             onClick={() => (creating ? setCreating(false) : startCreate(''))}
             title="Nueva playlist"
             aria-label="Nueva playlist"
-            className="btn-icon flex h-8 w-8 items-center justify-center rounded-full !p-0 text-[#8D93A6] transition-colors hover:bg-[#2C303D] hover:text-[#E9EAF0]"
+            className="btn-icon flex h-8 w-8 items-center justify-center rounded-full !p-0 text-muted transition-colors hover:bg-line hover:text-fg"
           >
             <FolderPlus size={17} />
           </button>
@@ -202,7 +202,7 @@ export default function LibrarySidebar({
             event.preventDefault()
             submitCreate()
           }}
-          className="flex items-center gap-2 border-b border-[#2C303D] p-2.5"
+          className="flex items-center gap-2 border-b border-line p-2.5"
         >
           <input
             autoFocus
@@ -211,12 +211,12 @@ export default function LibrarySidebar({
             onKeyDown={(event) => event.key === 'Escape' && setCreating(false)}
             placeholder="Nombre de la playlist"
             aria-label="Nombre de la nueva playlist (usa / para anidar)"
-            className="min-w-0 flex-1 rounded-md border border-[#2C303D] bg-[#0F1117] px-2.5 py-1.5 text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none focus:border-[#7FD8CC]/70"
+            className="min-w-0 flex-1 rounded-md border border-line bg-sunken px-2.5 py-1.5 text-sm text-fg placeholder-dim outline-none focus:border-accent/70"
           />
           <button
             type="submit"
             disabled={!newFolderName.trim()}
-            className="rounded-md bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#161822] disabled:opacity-50"
+            className="rounded-md bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-surface disabled:opacity-50"
           >
             Crear
           </button>
@@ -231,8 +231,8 @@ export default function LibrarySidebar({
               <button type="button" onClick={() => onSelect(ALL_KEY)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
                 <Thumb icon={Library} />
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate text-sm ${selectedKey === ALL_KEY ? 'font-semibold text-[#7FD8CC]' : 'text-[#E9EAF0]'}`}>Todas las canciones</span>
-                  <span className="block text-[11px] text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>{totalFiles}</span>
+                  <span className={`block truncate text-sm ${selectedKey === ALL_KEY ? 'font-semibold text-accent' : 'text-fg'}`}>Todas las canciones</span>
+                  <span className="block text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>{totalFiles}</span>
                 </span>
               </button>
             </div>
@@ -244,18 +244,18 @@ export default function LibrarySidebar({
                 <button type="button" onClick={() => onSelect(ROOT_KEY)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
                   <Thumb icon={Inbox} />
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-sm ${selectedKey === ROOT_KEY ? 'font-semibold text-[#7FD8CC]' : 'text-[#E9EAF0]'}`}>Sin playlist</span>
-                    <span className="block text-[11px] text-[#8D93A6]" style={{ fontFamily: FONT_MONO }}>Sueltas · {tree.files.length}</span>
+                    <span className={`block truncate text-sm ${selectedKey === ROOT_KEY ? 'font-semibold text-accent' : 'text-fg'}`}>Sin playlist</span>
+                    <span className="block text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>Sueltas · {tree.files.length}</span>
                   </span>
                 </button>
               </div>
             </li>
           )}
         </ul>
-        {topFolders.length > 0 && <div className="mx-2 my-2 border-t border-[#2C303D]" />}
+        {topFolders.length > 0 && <div className="mx-2 my-2 border-t border-line" />}
         <ul className="space-y-0.5">{topFolders.map((name) => renderFolder(name, 0))}</ul>
         {topFolders.length === 0 && !readOnly && (
-          <p className="px-3 py-4 text-xs leading-relaxed text-[#8D93A6]">
+          <p className="px-3 py-4 text-xs leading-relaxed text-muted">
             Aún no hay playlists. Crea una con <FolderPlus size={12} className="inline" /> y arrastra canciones encima.
           </p>
         )}

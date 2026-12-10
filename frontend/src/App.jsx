@@ -166,6 +166,8 @@ function App() {
 
   // ---- composed hooks ----
   const { navigate, activeTab } = useTabNavigation()
+  // Biblioteca: vista fija a pantalla completa (sin scroll de página; solo las listas por dentro).
+  const fixedView = activeTab === 'library'
   const { config, setConfig, saveConfig, savingConfig, configLoaded } = useConfig()
   // El asistente se decide UNA vez, con la configuración guardada al cargar. Si se
   // recalculara en cada tecla, desaparecería al rellenar el último campo, antes de guardar.
@@ -548,12 +550,13 @@ function App() {
 
   return (
     <div
-      className={`min-h-screen bg-[#10121A] text-[#E9EAF0] ${nowPlaying ? 'pb-28' : ''}`}
-      style={{ fontFamily: FONT_BODY }}
+      className={fixedView
+        ? 'flex h-dvh flex-col overflow-hidden bg-bg text-fg'
+        : `min-h-screen bg-bg text-fg ${nowPlaying ? 'pb-28' : ''}`}
+      style={{ fontFamily: FONT_BODY, ...(fixedView ? { paddingBottom: 'var(--player-h, 0px)' } : {}) }}
     >
-      <div className="w-full px-5 py-8 sm:px-10 sm:py-10">
-        {/* Barra superior fija: navegación + tabs de playlists siempre visibles */}
-        <div ref={topBarRef} className="sticky top-0 z-30 mb-8 bg-[#10121A] pb-2">
+        {/* Barra superior fija, de borde a borde: navegación + tabs de playlists */}
+        <div ref={topBarRef} className="sticky top-0 z-30 shrink-0 bg-bg">
           <AppNavbar
             activeTab={activeTab}
             navigate={navigate}
@@ -564,7 +567,8 @@ function App() {
             activeSearchCount={activeSearchCount}
             statusProps={{ config, diagnostics, backendOnline, spotifyAuth, onStartSpotifyAuth: startSpotifyAuth }}
           />
-          {activeTab === 'main' && (
+          {activeTab === 'main' && playlistTabs.length > 0 && (
+            <div className="border-b border-line px-3 py-2 sm:px-4">
             <PlaylistTabBar
               tabs={playlistTabs}
               activeKey={activePlaylistKey}
@@ -574,9 +578,11 @@ function App() {
               onCloseAll={closeAllPlaylistTabs}
               onRefresh={refreshPlaylistTab}
             />
+            </div>
           )}
         </div>
 
+      <div className={fixedView ? 'flex min-h-0 w-full flex-1 flex-col p-2' : 'w-full px-3 py-3 sm:px-4 sm:py-4'}>
         {activeTab === 'main' && (
           <>
             <SourceInput
@@ -640,12 +646,12 @@ function App() {
 
         {/* main grid: cards + monitor */}
         {activeTab === 'main' && (
-          <div className="mb-5">
+          <div className="mb-3">
             <h2 className="text-xl font-semibold text-slate-100">2. Revisar y descargar canciones</h2>
             <p className="mt-1 text-sm leading-relaxed text-slate-300">Selecciona pistas, busca versiones disponibles y elige escuchar o descargar cada resultado.</p>
           </div>
         )}
-        <div className={`grid grid-cols-1 gap-8 ${activeTab === 'main' ? 'lg:grid-cols-1' : 'lg:grid-cols-1'}`}>
+        <div className={fixedView ? 'flex min-h-0 flex-1 flex-col' : 'grid grid-cols-1 gap-4'}>
           {/* Las sesiones quedan montadas aunque cambies de tab para que las
               búsquedas y descargas sigan en segundo plano. */}
           <div className={`min-w-0 ${activeTab === 'main' ? '' : 'hidden'}`}>
@@ -678,8 +684,8 @@ function App() {
           </div>
 
           {/* monitor column */}
-          <div className={`${activeTab === 'main' ? 'hidden' : activeTab === 'logs' ? 'min-w-0 grid grid-cols-1 gap-4' : 'min-w-0 grid grid-cols-1 gap-4'}`}>
-            <div className={`${activeTab === 'library' ? 'min-w-0' : 'hidden'}`}>
+          <div className={activeTab === 'main' ? 'hidden' : fixedView ? 'flex min-h-0 flex-1 flex-col' : 'min-w-0 grid grid-cols-1 gap-4'}>
+            <div className={activeTab === 'library' ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
               <LibraryPanel
                 newLibraryFolderName={newLibraryFolderName}
                 onNewFolderNameChange={setNewLibraryFolderName}

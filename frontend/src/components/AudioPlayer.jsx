@@ -162,7 +162,7 @@ export default function AudioPlayer({
           : <Play size={iconSize} fill="currentColor" strokeWidth={0} className="translate-x-px" />}
       </button>
 
-      <span className="w-10 shrink-0 text-right text-xs tabular-nums text-[#E9EAF0]" style={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+      <span className="w-10 shrink-0 text-right text-xs tabular-nums text-fg" style={{ fontFamily: "'IBM Plex Mono', monospace" }}>
         {formatTime(current)}
       </span>
 
@@ -182,7 +182,7 @@ export default function AudioPlayer({
         style={{ '--fill': `${progress}%` }}
       />
 
-      <span className="w-10 shrink-0 text-xs tabular-nums text-[#8D93A6]" style={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+      <span className="w-10 shrink-0 text-xs tabular-nums text-muted" style={{ fontFamily: "'IBM Plex Mono', monospace" }}>
         {formatTime(duration)}
       </span>
 
@@ -192,7 +192,7 @@ export default function AudioPlayer({
           onClick={() => setMuted((value) => !value)}
           aria-label={effectiveVolume === 0 ? 'Activar sonido' : 'Silenciar'}
           title={effectiveVolume === 0 ? 'Activar sonido' : 'Silenciar'}
-          className="btn-icon flex h-8 w-8 items-center justify-center rounded-lg !p-0 text-[#8D93A6] transition-colors hover:text-[#E9EAF0]"
+          className="btn-icon flex h-8 w-8 items-center justify-center rounded-lg !p-0 text-muted transition-colors hover:text-fg"
         >
           <VolumeIcon size={17} />
         </button>

@@ -15,7 +15,7 @@ const secondaryButton = 'btn-secondary'
 const ghostButton = 'btn-ghost'
 
 const inputClass =
-  'mt-1 w-full rounded border border-[#2C303D] bg-[#0D0F16] px-2.5 py-2 text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none transition-colors focus:border-[#FFFFFF]/60'
+  'mt-1 w-full rounded border border-line bg-sunken px-2.5 py-2 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-[#FFFFFF]/60'
 
 export default function WelcomeWizard({
   config,
@@ -51,13 +51,13 @@ export default function WelcomeWizard({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0D13]/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-xl border border-[#2C303D] bg-[#161822] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-sunken/80 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-lg rounded-xl border border-line bg-surface shadow-2xl">
         {/* header */}
-        <div className="flex items-start justify-between border-b border-[#2C303D] px-6 py-4">
+        <div className="flex items-start justify-between border-b border-line px-6 py-4">
           <div>
-            <h2 className="text-lg font-semibold text-[#E9EAF0]">Bienvenido a Spotify → Soulseek</h2>
-            <p className="mt-0.5 text-xs text-[#8D93A6]">
+            <h2 className="text-lg font-semibold text-fg">Bienvenido a Spotify → Soulseek</h2>
+            <p className="mt-0.5 text-xs text-muted">
               Configuración inicial · paso {step + 1} de {STEPS.length}
             </p>
           </div>
@@ -65,7 +65,7 @@ export default function WelcomeWizard({
             type="button"
             onClick={onDone}
             title="Configurar más tarde"
-            className="rounded p-1 text-[#8D93A6] transition-colors hover:bg-[#FFFFFF]/10 hover:text-[#E9EAF0]"
+            className="rounded p-1 text-muted transition-colors hover:bg-[#FFFFFF]/10 hover:text-fg"
           >
             <X size={18} />
           </button>
@@ -76,7 +76,7 @@ export default function WelcomeWizard({
           {STEPS.map((s, i) => (
             <div
               key={s.id}
-              className={`h-1 flex-1 rounded-full transition-colors ${i <= step ? 'bg-[#7FD8CC]' : 'bg-[#2C303D]'}`}
+              className={`h-1 flex-1 rounded-full transition-colors ${i <= step ? 'bg-accent' : 'bg-line'}`}
             />
           ))}
         </div>
@@ -85,8 +85,8 @@ export default function WelcomeWizard({
         <div className="px-6 py-5">
           {step === 0 && (
             <div>
-              <h3 className="text-base font-medium text-[#E9EAF0]">¿Dónde guardamos tu música?</h3>
-              <p className="mt-1 text-sm leading-relaxed text-[#8D93A6]">
+              <h3 className="text-base font-medium text-fg">¿Dónde guardamos tu música?</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
                 Aquí se guardarán las canciones que descargues y los previews que conserves en la biblioteca.
               </p>
               <label className="mt-4 block text-sm font-medium text-slate-200">
@@ -98,7 +98,7 @@ export default function WelcomeWizard({
                   className={inputClass}
                 />
               </label>
-              <p className="mt-2 text-xs text-[#8D93A6]">
+              <p className="mt-2 text-xs text-muted">
                 Si la dejas vacía se usará: {defaultDownloadsDir || 'la carpeta de música por defecto'}.
               </p>
             </div>
@@ -106,8 +106,8 @@ export default function WelcomeWizard({
 
           {step === 1 && (
             <div>
-              <h3 className="text-base font-medium text-[#E9EAF0]">Tu cuenta de Soulseek</h3>
-              <p className="mt-1 text-sm leading-relaxed text-[#8D93A6]">
+              <h3 className="text-base font-medium text-fg">Tu cuenta de Soulseek</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
                 Se usa para buscar y descargar en la red. Si no tienes cuenta, elige un usuario y contraseña nuevos:
                 Soulseek la crea automáticamente en el primer inicio de sesión.
               </p>
@@ -131,7 +131,7 @@ export default function WelcomeWizard({
                   />
                 </label>
               </div>
-              <p className="mt-2 text-xs text-[#8D93A6]">
+              <p className="mt-2 text-xs text-muted">
                 La contraseña se guarda en el almacén seguro de Windows, nunca en archivos.
               </p>
             </div>
@@ -139,17 +139,17 @@ export default function WelcomeWizard({
 
           {step === 2 && (
             <div>
-              <h3 className="text-base font-medium text-[#E9EAF0]">Conecta Spotify</h3>
-              <p className="mt-1 text-sm leading-relaxed text-[#8D93A6]">
+              <h3 className="text-base font-medium text-fg">Conecta Spotify</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
                 Necesario para cargar tus playlists. Crea una app en el panel de desarrolladores de Spotify
                 y registra esta Redirect URI:
               </p>
               <div className="mt-3 flex items-stretch gap-2">
-                <code className="flex min-w-0 flex-1 items-center truncate rounded-lg border border-[#2C303D] bg-[#0D0F16] px-3 text-xs text-[#E9EAF0]">
+                <code className="flex min-w-0 flex-1 items-center truncate rounded-lg border border-line bg-sunken px-3 text-xs text-fg">
                   {REDIRECT_URI}
                 </code>
                 <button type="button" onClick={copyRedirect} className={`${secondaryButton} shrink-0`} aria-label="Copiar Redirect URI">
-                  {copied ? <Check size={15} className="text-[#7FD8CC]" /> : <Copy size={15} />}
+                  {copied ? <Check size={15} className="text-accent" /> : <Copy size={15} />}
                   {copied ? 'Copiada' : 'Copiar'}
                 </button>
               </div>
@@ -182,7 +182,7 @@ export default function WelcomeWizard({
                 </label>
               </div>
               {spotifyAuth?.status === 'authenticated' && (
-                <p className="mt-3 flex items-center gap-1.5 text-xs text-[#7FD8CC]">
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-accent">
                   <CheckCircle2 size={14} /> Spotify conectado.
                 </p>
               )}
@@ -191,7 +191,7 @@ export default function WelcomeWizard({
         </div>
 
         {/* footer */}
-        <div className="flex flex-col-reverse gap-2 border-t border-[#2C303D] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col-reverse gap-2 border-t border-line px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           {isLast ? (
             <button type="button" onClick={() => setStep(step - 1)} className={ghostButton}>
               <ChevronLeft size={16} /> Atrás
@@ -235,7 +235,7 @@ export default function WelcomeWizard({
           </div>
         </div>
         {isLast && !spotifyReady && (
-          <p className="-mt-2 px-6 pb-4 text-xs text-[#565C6E] sm:text-right">
+          <p className="-mt-2 px-6 pb-4 text-xs text-dim sm:text-right">
             Completa Client ID y Client Secret para conectar Spotify.
           </p>
         )}

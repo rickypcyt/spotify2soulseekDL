@@ -392,7 +392,7 @@ export default function PlaylistSession({
   return (
     <div className={active ? '' : 'hidden'}>
       {error && (
-        <div className="mb-6 rounded-md border border-[#6B7280]/30 bg-[#6B7280]/10 px-4 py-2.5 text-sm text-[#6B7280]">
+        <div className="mb-6 rounded-md border border-muted/30 bg-muted/10 px-4 py-2.5 text-sm text-muted">
           {error}
         </div>
       )}
@@ -448,13 +448,13 @@ export default function PlaylistSession({
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-[#2C303D] bg-[#12141D] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
+            className="w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(0,0,0,0.6)]"
             onClick={(event) => event.stopPropagation()}
           >
-            <h3 className="text-sm font-semibold text-[#E9EAF0]">
+            <h3 className="text-sm font-semibold text-fg">
               No encontré la carpeta “{missingFolder.folder}”
             </h3>
-            <p className="mt-2 text-xs leading-relaxed text-[#8D93A6]">
+            <p className="mt-2 text-xs leading-relaxed text-muted">
               La playlist “{missingFolder.playlistName}” todavía no tiene carpeta en la biblioteca.
               Podés crearla ahora o ubicar una existente — si ubicás otra, el botón
               “guardar” de esta playlist va a usar siempre esa carpeta.
@@ -463,7 +463,7 @@ export default function PlaylistSession({
               <button
                 type="button"
                 onClick={() => setMissingFolder(null)}
-                className="rounded-full border border-[#3A3F4E] px-4 py-1.5 text-xs font-medium text-[#D5D7DE] transition-colors hover:border-[#FFFFFF]/50 hover:text-[#FFFFFF]"
+                className="rounded-full border border-line-strong px-4 py-1.5 text-xs font-medium text-fg transition-colors hover:border-[#FFFFFF]/50 hover:text-[#FFFFFF]"
               >
                 cancelar
               </button>
@@ -473,7 +473,7 @@ export default function PlaylistSession({
                   setRelocateFolder({ save: missingFolder.save, playlistName: missingFolder.playlistName })
                   setMissingFolder(null)
                 }}
-                className="rounded-full border border-[#3A3F4E] px-4 py-1.5 text-xs font-medium text-[#D5D7DE] transition-colors hover:border-[#FFFFFF]/50 hover:text-[#FFFFFF]"
+                className="rounded-full border border-line-strong px-4 py-1.5 text-xs font-medium text-fg transition-colors hover:border-[#FFFFFF]/50 hover:text-[#FFFFFF]"
               >
                 elegir otra carpeta
               </button>
@@ -483,7 +483,7 @@ export default function PlaylistSession({
                   missingFolder.save(missingFolder.folder)
                   setMissingFolder(null)
                 }}
-                className="rounded-full bg-[#1DB954] px-4 py-1.5 text-xs font-semibold text-[#0D0F16] transition-colors hover:bg-[#1ed760]"
+                className="rounded-full bg-[#1DB954] px-4 py-1.5 text-xs font-semibold text-sunken transition-colors hover:bg-[#1ed760]"
               >
                 crear y guardar
               </button>

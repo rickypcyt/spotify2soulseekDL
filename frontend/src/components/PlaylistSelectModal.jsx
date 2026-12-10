@@ -54,42 +54,42 @@ export default function PlaylistSelectModal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border border-[#2C303D] bg-[#161822] shadow-[0_24px_64px_rgba(0,0,0,0.6)] sm:max-w-lg sm:rounded-2xl"
+        className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)] sm:max-w-lg sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
           <div className="min-w-0">
-            <h3 className="text-lg font-semibold text-[#E9EAF0]">{title}</h3>
+            <h3 className="text-lg font-semibold text-fg">{title}</h3>
             {subtitle && (
-              <p className="mt-1 truncate text-sm text-[#8D93A6]" title={subtitle}>{subtitle}</p>
+              <p className="mt-1 truncate text-sm text-muted" title={subtitle}>{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="btn-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-lg !p-0 text-[#8D93A6] transition-colors hover:bg-[#2C303D] hover:text-[#E9EAF0]"
+            className="btn-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-lg !p-0 text-muted transition-colors hover:bg-line hover:text-fg"
           >
             <X size={18} strokeWidth={2} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="px-6 pb-4">
-          <div className="flex items-center gap-2.5 rounded-xl border border-[#2C303D] bg-[#0F1117] px-4 py-3 transition-colors focus-within:border-[#7FD8CC]/70">
-            <Search size={16} strokeWidth={2} className="shrink-0 text-[#565C6E]" />
+          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-sunken px-4 py-3 transition-colors focus-within:border-accent/70">
+            <Search size={16} strokeWidth={2} className="shrink-0 text-dim" />
             <input
               autoFocus
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder={allowCreate ? 'Buscar o escribir una carpeta nueva…' : 'Buscar carpeta…'}
-              className="input-bare min-w-0 flex-1 bg-transparent text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none"
+              className="input-bare min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label="Borrar búsqueda"
-                className="btn-icon shrink-0 !p-0 text-[#565C6E] hover:text-[#E9EAF0]"
+                className="btn-icon shrink-0 !p-0 text-dim hover:text-fg"
               >
                 <X size={15} />
               </button>
@@ -97,21 +97,21 @@ export default function PlaylistSelectModal({
           </div>
         </form>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto border-t border-[#2C303D] p-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto border-t border-line p-3">
           {canCreate && (
             <button
               type="button"
               onClick={() => onSelect(query)}
-              className="mb-1 flex w-full items-center gap-3.5 rounded-xl border border-dashed border-[#7FD8CC]/50 bg-[#7FD8CC]/5 px-3.5 py-3 text-left transition-colors hover:bg-[#7FD8CC]/10"
+              className="mb-1 flex w-full items-center gap-3.5 rounded-xl border border-dashed border-accent/50 bg-accent/5 px-3.5 py-3 text-left transition-colors hover:bg-accent/10"
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#7FD8CC]/15 text-[#7FD8CC]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
                 <FolderPlus size={20} strokeWidth={1.8} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-[#E9EAF0]">Crear carpeta nueva</span>
-                <span className="block truncate text-xs text-[#8D93A6]">«{query}»</span>
+                <span className="block text-sm font-medium text-fg">Crear carpeta nueva</span>
+                <span className="block truncate text-xs text-muted">«{query}»</span>
               </span>
-              <ChevronRight size={18} className="shrink-0 text-[#7FD8CC]" />
+              <ChevronRight size={18} className="shrink-0 text-accent" />
             </button>
           )}
 
@@ -120,39 +120,39 @@ export default function PlaylistSelectModal({
               key={playlist}
               type="button"
               onClick={() => onSelect(playlist)}
-              className="group flex w-full items-center gap-3.5 rounded-xl px-3.5 py-3 text-left transition-colors hover:bg-[#2C303D]/60"
+              className="group flex w-full items-center gap-3.5 rounded-xl px-3.5 py-3 text-left transition-colors hover:bg-line/60"
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#2C303D] text-[#7FD8CC] transition-colors group-hover:bg-[#7FD8CC]/15">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-line text-accent transition-colors group-hover:bg-accent/15">
                 <Folder size={20} strokeWidth={1.8} />
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-[#E9EAF0]" title={playlist}>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg" title={playlist}>
                 {playlist}
               </span>
-              <ChevronRight size={18} className="shrink-0 text-[#565C6E] transition-colors group-hover:text-[#7FD8CC]" />
+              <ChevronRight size={18} className="shrink-0 text-dim transition-colors group-hover:text-accent" />
             </button>
           ))}
 
           {filtered.length === 0 && !canCreate && (
-            <p className="px-4 py-10 text-center text-sm text-[#8D93A6]">
+            <p className="px-4 py-10 text-center text-sm text-muted">
               {query ? 'Ninguna carpeta coincide con tu búsqueda.' : 'Todavía no hay carpetas.'}
             </p>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-[#2C303D] px-6 py-4">
+        <div className="flex items-center justify-between gap-3 border-t border-line px-6 py-4">
           {allowEmpty ? (
             <button
               type="button"
               onClick={() => onSelect(null)}
-              className="text-sm text-[#8D93A6] underline-offset-2 transition-colors hover:text-[#E9EAF0] hover:underline"
+              className="text-sm text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
             >
               Guardar sin carpeta
             </button>
-          ) : <span className="text-xs text-[#565C6E]">{playlists.length} carpeta{playlists.length === 1 ? '' : 's'}</span>}
+          ) : <span className="text-xs text-dim">{playlists.length} carpeta{playlists.length === 1 ? '' : 's'}</span>}
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-[#2C303D] px-5 py-2.5 text-sm font-medium text-[#E9EAF0] transition-colors hover:bg-[#2C303D]"
+            className="rounded-lg border border-line px-5 py-2.5 text-sm font-medium text-fg transition-colors hover:bg-line"
           >
             Cancelar
           </button>
