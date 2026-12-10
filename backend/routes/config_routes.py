@@ -29,6 +29,10 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 os.makedirs(downloads_dir, exist_ok=True)
                 if not os.path.isdir(downloads_dir):
                     return jsonify({"error": "No es un directorio válido"}), 400
+            # Una ruta de slskd vacía significa «automática»: no debe borrar la que
+            # la app detectó o descargó (la web puede haber cargado la config antes).
+            if not str(data.get("slskd_path") or "").strip():
+                data.pop("slskd_path", None)
             before = state.config_store.get()
             before_downloads_dir = state.current_downloads_dir
             saved = state.config_store.update(data)

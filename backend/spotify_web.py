@@ -44,6 +44,12 @@ def _setup_logging() -> None:
         return
     try:
         log_path = data_dir() / "spotify2soulseek.log"
+        # Registro acotado: al pasar de 2 MB se guarda como .old y se empieza otro.
+        try:
+            if log_path.stat().st_size > 2 * 1024 * 1024:
+                log_path.replace(log_path.with_suffix(".log.old"))
+        except OSError:
+            pass
         log_file = open(log_path, "a", encoding="utf-8")
         console = sys.stdout
         log_file.write(
@@ -72,8 +78,25 @@ def _setup_logging() -> None:
 
         sys.stdout = _TeeStream()
         sys.stderr = sys.stdout
+        _configure_frozen_loggers()
     except Exception:
         pass
+
+
+def _configure_frozen_loggers() -> None:
+    """Exe sin consola: werkzeug crea su handler con el sys.stderr del momento y,
+    si era None, cada petición deja un «Logging error» en el registro. Se le da un
+    handler propio hacia el registro y solo avisos: la web consulta la API varias
+    veces por segundo y cada acceso sería una línea."""
+    import logging
+
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("[%(name)s] %(message)s"))
+    for name in ("werkzeug", "flask.app"):
+        logger = logging.getLogger(name)
+        logger.handlers[:] = [handler]
+        logger.setLevel(logging.WARNING)
+        logger.propagate = False
 
 
 _setup_logging()

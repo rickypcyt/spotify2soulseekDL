@@ -114,3 +114,14 @@ def test_release_redirect_rejects_foreign_host(client_state, monkeypatch):
     monkeypatch.setattr("backend.paths.is_frozen", lambda: True)
     res = client.get("/", headers={"Host": "attacker.example:5000"})
     assert res.status_code == 403
+
+
+def test_blank_slskd_path_does_not_erase_saved_one(client_state, tmp_path):
+    client, state = client_state
+    exe = tmp_path / "slskd.exe"
+    exe.write_bytes(b"x")
+    state.config_store.update({"slskd_path": str(exe)})
+    state.slskd.start_from_config = lambda *a, **k: False  # no lanzar procesos en el test
+    res = client.post("/api/config", json={"slskd_path": "", "downloads_dir": str(tmp_path)})
+    assert res.status_code == 200
+    assert state.config_store.get()["slskd_path"] == str(exe)

@@ -49,6 +49,8 @@ class SlskdClient:
         self.url: str = config.get("slskd_url") or state.settings.slskd_url
         self.key: str = state.config_store.get_secret("slskd_api_key")
         self.process: subprocess.Popen | None = None
+        self._started_at: float = 0.0
+        self._last_diagnostics_error: str = ""
         # Active search tracking (replaces ACTIVE_SEARCH_IDS / ACTIVE_SEARCH_STARTED).
         self.active_search_ids: set[str] = set()
         self.active_search_started: dict[str, float] = {}
@@ -98,7 +100,9 @@ class SlskdClient:
         """
         path = self.state.config_store.get().get("slskd_path", "")
         if not path or not os.path.isfile(path):
-            return False
+            path = self._recover_slskd_path()
+            if not path:
+                return False
         if self.process and self.process.poll() is None:
             return True
         previews_dir = self.state.previews_dir
@@ -144,8 +148,22 @@ class SlskdClient:
         )
         self._log_handle = log_handle
         self._running_credentials = (username, password)
+        self._started_at = time.monotonic()
         self.state.logs.add("[slskd] Servicio iniciado desde la configuración local")
         return True
+
+    def _recover_slskd_path(self) -> str:
+        """La ruta configurada falta o no existe: busca un slskd.exe ya instalado
+        (junto al exe, en vendor/...) y la vuelve a guardar."""
+        from backend.bootstrap import search_slskd_everywhere
+
+        found = search_slskd_everywhere()
+        if not found:
+            self.state.logs.add("[slskd] No se encontró slskd.exe: reinicia la app para descargarlo")
+            return ""
+        self.state.config_store.update({"slskd_path": str(found)})
+        self.state.logs.add(f"[slskd] Ruta de slskd recuperada: {found}")
+        return str(found)
 
     def _close_log_handle(self) -> None:
         if self._log_handle:
@@ -827,6 +845,7 @@ class SlskdClient:
             )
             if not r.ok:
                 return transfers
+            self._last_diagnostics_error = ""
             data = r.json()
             entries = data if isinstance(data, list) else data.get("downloads", [])
             terminal_states = {"completed", "succeeded", "complete", "cancelled", "canceled", "failed", "error"}
@@ -844,6 +863,17 @@ class SlskdClient:
                             "state": state,
                             "percentComplete": f.get("percentComplete", 0),
                         })
+        except requests.ConnectionError:
+            # Recién lanzado, slskd tarda unos segundos en escuchar: no es un error.
+            starting = self.process is not None and self.process.poll() is None and time.monotonic() - self._started_at < 45
+            if not starting:
+                self._log_diagnostics_error(f"slskd no responde en {self.url}: ¿está cerrado?")
         except Exception as e:
-            self.state.logs.add(f"[diagnostics] error slskd: {e}")
+            self._log_diagnostics_error(f"error slskd: {e}")
         return transfers
+
+    def _log_diagnostics_error(self, message: str) -> None:
+        """El panel consulta cada pocos segundos: el mismo error se anota una sola vez."""
+        if message != self._last_diagnostics_error:
+            self._last_diagnostics_error = message
+            self.state.logs.add(f"[diagnostics] {message}")
