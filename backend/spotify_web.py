@@ -15,7 +15,7 @@ import webbrowser
 
 import requests
 
-from backend.agent_access import pairing_url, web_url
+from backend.agent_access import web_url
 from backend.app import create_app
 from backend.bootstrap import ensure_slskd
 from backend.paths import data_dir, is_frozen
@@ -161,9 +161,8 @@ def _print_welcome(url: str) -> None:
     print(bar)
     print()
     if is_frozen():
-        print(f"   Interfaz:  {web_url()}")
-        print("   La app vive en la bandeja del sistema (junto al reloj): desde ahí")
-        print("   se abre, se activa el inicio con Windows o se cierra.")
+        print("   La interfaz se abre en su propia ventana; cerrarla cierra el programa.")
+        print(f"   También desde el navegador: {web_url()}")
     else:
         print(f"   Servidor de desarrollo:  {url}")
         print("   · Ctrl+C para detenerlo.")
@@ -226,32 +225,36 @@ def _wait_until_listening(url: str) -> None:
 
 
 def _run_desktop(host: str, port: int, url: str) -> None:
-    """Exe: sin consola, con ícono en la bandeja del sistema."""
+    """Programa de escritorio: servidor local + ventana propia con la interfaz.
+
+    Cerrar la ventana cierra el programa (y slskd). Con --background (inicio
+    con Windows) la ventana arranca minimizada en la barra de tareas.
+    """
+    import requests as http
+
     from backend import desktop
 
     desktop.hide_child_consoles()
     if "--after-restart" in sys.argv:
-        # Reinicio pedido desde la web: la instancia anterior tarda un momento en cerrar.
+        # Reinicio pedido desde la interfaz: la instancia anterior tarda un momento en cerrar.
         for _ in range(80):
             if not desktop.running_instance(url):
                 break
             time.sleep(0.25)
 
-    def open_app() -> None:
-        desktop.open_in_browser(pairing_url(state, url))
-
     if desktop.running_instance(url):
-        if desktop.launched_quietly():
-            print("[startup] Ya hay una instancia abierta.")
-        else:
-            print("[startup] Ya hay una instancia abierta: se abre la web.")
-            webbrowser.open(pairing_url(state, url))
-        return
-    for register in (desktop.register_url_protocol, desktop.refresh_autostart_path):
+        print("[startup] Ya hay una ventana abierta: se trae al frente.")
         try:
-            register()
-        except OSError as exc:
-            print(f"[startup] No se pudo actualizar el registro de Windows: {exc}")
+            http.post(f"{url}/api/app/focus", timeout=3)
+        except http.RequestException:
+            webbrowser.open(url)
+        return
+    if is_frozen():  # desde el código (SOULSEEK_WINDOW=1) no se toca el registro
+        for register in (desktop.register_url_protocol, desktop.refresh_autostart_path):
+            try:
+                register()
+            except OSError as exc:
+                print(f"[startup] No se pudo actualizar el registro de Windows: {exc}")
 
     cleanup_stale_files()
     if "--no-update-check" not in sys.argv and os.getenv("SOULSEEK_NO_UPDATE_CHECK") != "1":
@@ -264,19 +267,26 @@ def _run_desktop(host: str, port: int, url: str) -> None:
     )
     server.start()
     _wait_until_listening(url)
-    if not desktop.launched_quietly():  # con Windows o desde la web no se abre otra pestaña
-        open_app()
-        print(f"[startup] Todo listo. Navegador abierto en {web_url()}")
     threading.Thread(target=_start_slskd, daemon=True).start()
 
-    def _shutdown() -> None:
-        print("[salida] Cerrando spotify2soulseek...")
-        try:
-            state.slskd.stop()
-        finally:
-            os._exit(0)
+    opened = desktop.run_window(
+        url,
+        "Spotify → Soulseek",
+        data_dir() / "webview",
+        minimized=desktop.BACKGROUND_FLAG in sys.argv,
+    )
+    if not opened:
+        # Sin WebView2: la interfaz se abre en el navegador y el programa sigue
+        # hasta que se cierre desde su menú (⏻ → Cerrar programa).
+        print(f"[startup] Abriendo la interfaz en el navegador: {url}")
+        webbrowser.open(url)
+        threading.Event().wait()
 
-    desktop.run_tray(open_app, data_dir() / "spotify2soulseek.log", _shutdown)
+    print("[salida] Ventana cerrada: cerrando spotify2soulseek...")
+    try:
+        state.slskd.stop()
+    finally:
+        os._exit(0)
 
 
 def main() -> None:
@@ -298,7 +308,7 @@ def main() -> None:
     port = int(os.getenv("SOULSEEK_PORT", "5000"))
     url = f"http://{host}:{port}"
 
-    if frozen:
+    if frozen or os.getenv("SOULSEEK_WINDOW") == "1":
         _run_desktop(host, port, url)
         return
 

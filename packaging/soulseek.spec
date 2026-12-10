@@ -34,8 +34,14 @@ for pkg in ("flask", "jinja2", "werkzeug", "click", "itsdangerous", "markupsafe"
     binaries += b
     hiddenimports += h
 
-# Bandeja del sistema: pystray elige el backend en tiempo de ejecución.
-hiddenimports += ["pystray._win32"]
+# Ventana del programa: pywebview (WebView2) carga su backend y pythonnet en
+# tiempo de ejecución; se recogen enteros para que no falte nada.
+for pkg in ("webview", "clr_loader", "pythonnet"):
+    d, b, h = collect_all(pkg)
+    datas += d
+    binaries += b
+    hiddenimports += h
+hiddenimports += ["clr"]
 
 # Ensure all backend submodules are collected
 hiddenimports += collect_submodules("backend")
@@ -43,8 +49,8 @@ hiddenimports += collect_submodules("backend")
 # slskd y ffmpeg NO van en el exe: se descargan la primera vez que hacen falta
 # (backend/bootstrap.py y backend/audio_conversion.py). Así el instalador pesa poco.
 
-# La interfaz NO va en el exe: es la web publicada (Vercel). El exe es solo el
-# servidor local (API + slskd) y redirige / a la web.
+# --- Interfaz (build de React): la carga la ventana del programa ---
+datas += [(os.path.join(ROOT, "frontend", "dist"), "frontend/dist")]
 
 a = Analysis(
     [os.path.join(ROOT, "backend", "spotify_web.py")],
@@ -73,7 +79,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=False,  # sin ventana negra: la app vive en la bandeja del sistema
+    console=False,  # sin consola: el programa es su ventana (pywebview)
     disable_windowed_traceback=False,
     target_arch=None,
     codesign_identity=None,

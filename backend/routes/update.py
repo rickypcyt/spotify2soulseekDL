@@ -63,6 +63,36 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         state.logs.add("[app] Reinicio solicitado desde la web")
         return jsonify({"ok": True, "restarting": True})
 
+    @bp.post("/api/app/focus")
+    def api_app_focus():
+        """Otra instancia (o la web) pidió abrir el programa: traer la ventana al frente."""
+        from backend import desktop
+
+        return jsonify({"ok": desktop.focus_window()})
+
+    @bp.post("/api/app/quit")
+    def api_app_quit():
+        """Cerrar el programa (sin ventana, p. ej. si WebView2 no está disponible)."""
+        if not is_frozen():
+            return jsonify({"error": "Solo disponible en el programa empaquetado."}), 400
+        exit_soon(lambda: None)
+        state.logs.add("[app] Cierre solicitado desde la interfaz")
+        return jsonify({"ok": True})
+
+    @bp.route("/api/app/autostart", methods=["GET", "POST"])
+    def api_app_autostart():
+        """Iniciar con Windows (antes estaba en el menú de la bandeja)."""
+        from backend import desktop
+
+        available = is_frozen() and os.name == "nt"
+        if request.method == "POST" and available:
+            enabled = bool((request.get_json(silent=True) or {}).get("enabled"))
+            try:
+                desktop.set_autostart(enabled)
+            except OSError as exc:
+                return jsonify({"error": f"No se pudo cambiar el inicio con Windows: {exc}"}), 500
+        return jsonify({"available": available, "enabled": available and desktop.autostart_enabled()})
+
     @bp.post("/api/slskd/restart")
     def api_slskd_restart():
         state.slskd.stop()

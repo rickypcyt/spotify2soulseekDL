@@ -58,6 +58,7 @@ def test_installer_and_spec_do_not_bundle_heavy_tools():
     spec = (root / "packaging" / "soulseek.spec").read_text(encoding="utf-8")
     assert "lucidadl\", \"playwright" not in spec.split("excludes")[0]
     assert "console=False" in spec
+    assert "frontend/dist" in spec  # la ventana carga la interfaz empaquetada
     iss = (root / "packaging" / "installer.iss").read_text(encoding="utf-8")
     assert "PrivilegesRequired=lowest" in iss
     assert "\\ffmpeg.exe" in iss

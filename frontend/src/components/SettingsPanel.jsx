@@ -1,4 +1,7 @@
-import { ExternalLink, FolderOpen, KeyRound, Music2, Save, Server } from 'lucide-react'
+import { AppWindow, ExternalLink, FolderOpen, KeyRound, Music2, Save, Server } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { toast } from 'react-toastify'
+import { requestJson } from '../api/client'
 import { FONT_MONO } from '../constants'
 
 const INPUT = 'mt-1.5 w-full rounded-lg border border-line bg-sunken px-3.5 py-2.5 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70'
@@ -32,6 +35,46 @@ function Field({ label, hint, wide = false, children }) {
   )
 }
 
+/** «Iniciar con Windows» (solo en el programa instalado). */
+function AutostartSetting() {
+  const [state, setState] = useState(null) // { available, enabled }
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    requestJson('/api/app/autostart').then(setState).catch(() => setState({ available: false, enabled: false }))
+  }, [])
+
+  if (!state?.available) return null
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      setState(await requestJson('/api/app/autostart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: !state.enabled }),
+      }))
+    } catch (err) {
+      toast.error(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="rounded-xl border border-line bg-surface p-4">
+      <label className="flex cursor-pointer items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-line text-accent">
+          <AppWindow size={19} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-fg">Iniciar con Windows</span>
+          <span className="block text-sm text-muted">Al encender el PC, el programa se abre minimizado en la barra de tareas.</span>
+        </span>
+        <input type="checkbox" checked={state.enabled} disabled={busy} onChange={toggle} className="h-5 w-5 accent-[rgb(var(--c-accent))]" />
+      </label>
+    </section>
+  )
+}
+
 export default function SettingsPanel({ config, onChange, onSave, saving }) {
   const update = (key, value) => onChange((current) => ({ ...current, [key]: value }))
 
@@ -43,6 +86,8 @@ export default function SettingsPanel({ config, onChange, onSave, saving }) {
         onSave()
       }}
     >
+      <AutostartSetting />
+
       <Section icon={Music2} title="Spotify" description="Para leer tus playlists. Los secretos se guardan en el almacén seguro del sistema.">
         <Field label="Client ID">
           <input

@@ -99,14 +99,27 @@ def test_ping_reports_protocol_version(client_state):
     assert data["api"] >= 1
 
 
-def test_release_redirects_root_to_paired_web(client_state, monkeypatch):
+def test_release_serves_local_interface(client_state, monkeypatch, tmp_path):
     client, state = client_state
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html>ui</html>", encoding="utf-8")
     monkeypatch.setattr("backend.paths.is_frozen", lambda: True)
-    res = client.get("/settings")
-    assert res.status_code == 302
-    location = res.headers["Location"]
-    assert location.startswith(DEFAULT_WEB_URL)
-    assert f"pair={state.agent_token}" in location
+    object.__setattr__(state.settings, "dist_dir", dist)
+    res = client.get("/library")
+    assert res.status_code == 200
+    assert b"ui" in res.data
+
+
+def test_autostart_unavailable_outside_packaged_app(client_state):
+    client, _ = client_state
+    data = client.get("/api/app/autostart").get_json()
+    assert data == {"available": False, "enabled": False}
+
+
+def test_focus_without_window_reports_false(client_state):
+    client, _ = client_state
+    assert client.post("/api/app/focus").get_json() == {"ok": False}
 
 
 def test_release_redirect_rejects_foreign_host(client_state, monkeypatch):

@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Cpu, LoaderCircle, Power, RefreshCw, RotateCw } from 'lucide-react'
+import { ArrowUpCircle, Cpu, LoaderCircle, LogOut, Power, RefreshCw, RotateCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { requestJson } from '../api/client'
@@ -114,6 +114,21 @@ export default function AppControls() {
     runAndWait({ endpoint: '/api/app/restart', title: 'Reiniciando…', detail: 'La página se recargará sola cuando vuelva.' })
   }
 
+  const quitApp = async () => {
+    const ok = await confirm('Se cerrará el programa y el motor de Soulseek. Las descargas en curso se interrumpen.', {
+      title: 'Cerrar programa',
+      confirmLabel: 'Cerrar',
+    })
+    if (!ok) return
+    setMenuOpen(false)
+    try {
+      await requestJson('/api/app/quit', { method: 'POST' })
+      toast.info('Programa cerrado')
+    } catch (err) {
+      toast.error(err.message)
+    }
+  }
+
   const restartSlskd = async () => {
     setSlskdRestarting(true)
     try {
@@ -176,6 +191,9 @@ export default function AppControls() {
             </button>
             <button type="button" role="menuitem" onClick={restartApp} className={menuItem}>
               <RotateCw size={16} /> Reiniciar programa
+            </button>
+            <button type="button" role="menuitem" onClick={quitApp} className={menuItem}>
+              <LogOut size={16} /> Cerrar programa
             </button>
           </div>
         )}

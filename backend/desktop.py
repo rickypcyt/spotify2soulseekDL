@@ -1,8 +1,10 @@
 """Integración con el escritorio de Windows para el exe (sin consola).
 
-- Ícono en la bandeja con: abrir la app, iniciar con Windows, ver logs, salir.
-- Inicio con Windows: valor en HKCU\\...\\Run (el mismo que crea el instalador).
-- Instancia única: si ya hay una corriendo, se abre la web y se sale.
+- Ventana propia (WebView2, el motor de Edge que trae Windows) con la interfaz:
+  aparece en la barra de tareas y cerrarla cierra el programa.
+- Inicio con Windows: valor en HKCU/.../Run (el mismo que crea el instalador);
+  arranca con la ventana minimizada.
+- Instancia única: si ya hay una abierta, se trae su ventana al frente.
 - Los procesos hijos (slskd, yt-dlp, ffmpeg) no abren ventanas de consola.
 """
 
@@ -13,7 +15,6 @@ import subprocess
 import sys
 import threading
 import webbrowser
-from collections.abc import Callable
 from pathlib import Path
 
 import requests
@@ -133,43 +134,60 @@ def running_instance(local_url: str) -> bool:
         return False
 
 
-# --- bandeja del sistema -------------------------------------------------------
+# --- ventana del programa -------------------------------------------------------
 
-def open_path(path: Path) -> None:
-    if os.name == "nt" and path.exists():
-        os.startfile(str(path))  # abre el log con la app por defecto
+_window = None
 
 
-def run_tray(open_app: Callable[[], None], log_path: Path, on_quit: Callable[[], None]) -> None:
-    """Bloquea el hilo principal con el ícono de la bandeja hasta «Salir»."""
-    import pystray
+def run_window(url: str, title: str, storage_dir: Path, minimized: bool = False) -> bool:
+    """Abre la interfaz en una ventana propia y bloquea hasta que se cierra.
 
-    from backend.app_icon import draw_icon
-    from backend.version import APP_VERSION
-
-    def toggle_autostart(icon, _item):
-        try:
-            set_autostart(not autostart_enabled())
-        except OSError as exc:
-            print(f"[tray] No se pudo cambiar el inicio con Windows: {exc}")
-        icon.update_menu()
-
-    def quit_app(icon, _item):
-        icon.visible = False
-        icon.stop()
-
-    menu = pystray.Menu(
-        pystray.MenuItem("Abrir spotify2soulseek", lambda *_: open_app(), default=True),
-        pystray.MenuItem("Iniciar con Windows", toggle_autostart, checked=lambda _item: autostart_enabled()),
-        pystray.MenuItem("Ver registro", lambda *_: open_path(log_path)),
-        pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Salir", quit_app),
-    )
-    icon = pystray.Icon(APP_NAME, draw_icon(64), f"spotify2soulseek v{APP_VERSION}", menu)
+    Devuelve False si no se pudo crear (sin WebView2 o sin pywebview): el
+    llamador abre entonces el navegador como alternativa.
+    """
+    global _window
     try:
-        icon.run()
+        import webview
+    except ImportError as exc:
+        print(f"[ventana] pywebview no disponible: {exc}")
+        return False
+    webview.settings["ALLOW_DOWNLOADS"] = True  # exportar CSV, descargar archivos
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # GitHub, Spotify...
+    try:
+        _window = webview.create_window(
+            title,
+            url,
+            width=1440,
+            height=920,
+            min_size=(980, 640),
+            background_color="#111214",
+            minimized=minimized,
+            text_select=True,
+        )
+        storage_dir.mkdir(parents=True, exist_ok=True)
+        # private_mode=False + storage_path: se conservan preferencias (localStorage).
+        webview.start(gui="edgechromium", private_mode=False, storage_path=str(storage_dir))
+        return True
+    except Exception as exc:  # noqa: BLE001 - cualquier fallo de WebView2 cae al navegador
+        print(f"[ventana] No se pudo abrir la ventana: {exc}")
+        return False
     finally:
-        on_quit()
+        _window = None
+
+
+def focus_window() -> bool:
+    """Trae la ventana al frente (otra instancia o la web pidieron abrir el programa)."""
+    window = _window
+    if window is None:
+        return False
+    try:
+        window.restore()
+        window.show()
+        window.on_top = True  # truco habitual para ganar el foco en Windows
+        window.on_top = False
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def open_in_browser(url: str) -> None:
