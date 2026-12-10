@@ -202,29 +202,62 @@ def swap_running_exe(new_exe: Path) -> Path | None:
     return backup
 
 
-def stop_other_instances(image_name: str) -> None:
-    """taskkill every process with ``image_name`` except the current one."""
+def _image_path(pid: int) -> str:
+    """Ruta completa del ejecutable de un proceso ('' si no se puede leer)."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(32768)
+        buffer = ctypes.create_unicode_buffer(size.value)
+        if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return buffer.value
+        return ""
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def stop_other_instances(image_name: str, exe_path: Path | None = None) -> None:
+    """Cierra las demás instancias de ESTA instalación (misma ruta de exe).
+
+    Antes se cerraba todo proceso con ese nombre: una copia de prueba o un
+    segundo ZIP descomprimido en otra carpeta mataba también la app principal.
+    """
     if os.name != "nt":
         return
+    target = os.path.normcase(str(exe_path or target_exe_path()))
     try:
-        subprocess.run(
-            ["taskkill", "/F", "/IM", image_name, "/FI", f"PID ne {os.getpid()}"],
+        listing = subprocess.run(
+            ["tasklist", "/FI", f"IMAGENAME eq {image_name}", "/FO", "CSV", "/NH"],
             capture_output=True,
+            text=True,
             check=False,
             timeout=15,
-        )
-    except Exception:
-        pass
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    for line in listing.splitlines():
+        parts = [part.strip('"') for part in line.split('","')]
+        if len(parts) < 2 or not parts[1].isdigit():
+            continue
+        pid = int(parts[1])
+        if pid == os.getpid() or os.path.normcase(_image_path(pid)) != target:
+            continue
+        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, check=False, timeout=15)
 
 
-def relaunch(exe_path: Path) -> None:
-    """Start a detached new instance of the app."""
+def relaunch(exe_path: Path, *args: str) -> None:
+    """Start a detached new instance of the app (``args`` se pasan al exe)."""
     creationflags = (
         getattr(subprocess, "DETACHED_PROCESS", 0)
         | getattr(subprocess, "CREATE_NO_WINDOW", 0)
     )
     subprocess.Popen(
-        [str(exe_path)],
+        [str(exe_path), *args],
         cwd=str(exe_path.parent),
         creationflags=creationflags,
         close_fds=True,
@@ -317,7 +350,8 @@ def prepare_update(info: dict) -> Path | None:
         f'robocopy "{source}" "{app_dir}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >nul',
         f'rmdir /S /Q "{app_dir / _UPDATE_DIR}"',
         f'del /Q "{zip_path}"',
-        f'start "" "{target}"',
+        # --from-web: la web (o el navegador ya abierto) sigue ahí; no abrir otra pestaña.
+        f'start "" "{target}" --from-web',
         # Borrarse a sí mismo sin el error "The batch file cannot be found".
         '(goto) 2>nul & del "%~f0"',
     ]
@@ -333,10 +367,15 @@ def prepare_update(info: dict) -> Path | None:
 
 
 def launch_update_script(script: Path) -> None:
-    """Lanza el script de instalación desacoplado de este proceso."""
+    """Lanza el script de instalación desacoplado de este proceso.
+
+    CREATE_NO_WINDOW (consola oculta), no DETACHED_PROCESS: lanzado desde el exe
+    sin consola, un cmd.exe sin ninguna consola termina en el acto (las tuberías
+    tasklist | findstr fallan) y la actualización nunca se instalaba.
+    """
     creationflags = (
-        getattr(subprocess, "DETACHED_PROCESS", 0)
-        | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     )
     subprocess.Popen(
         ["cmd.exe", "/c", str(script)],

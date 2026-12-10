@@ -125,3 +125,33 @@ def test_blank_slskd_path_does_not_erase_saved_one(client_state, tmp_path):
     res = client.post("/api/config", json={"slskd_path": "", "downloads_dir": str(tmp_path)})
     assert res.status_code == 200
     assert state.config_store.get()["slskd_path"] == str(exe)
+
+
+def test_restart_needs_packaged_app(client_state):
+    client, _ = client_state
+    res = client.post("/api/app/restart", headers={"Sec-Fetch-Site": "same-origin"})
+    assert res.status_code == 400
+
+
+def test_update_check_is_cached(client_state, monkeypatch):
+    client, _ = client_state
+    calls = []
+
+    def fake_check(timeout=10.0):
+        calls.append(1)
+        return {"current": "1.0.0", "latest": "9.9.9", "update_available": True, "download_url": "x", "release_url": ""}
+
+    monkeypatch.setattr("backend.routes.update.check_latest_release", fake_check)
+    for _ in range(3):
+        assert client.get("/api/update/check").get_json()["update_available"] is True
+    assert len(calls) == 1
+    client.get("/api/update/check?force=1")
+    assert len(calls) == 2
+
+
+def test_restart_slskd_reports_failure(client_state, monkeypatch):
+    client, state = client_state
+    monkeypatch.setattr(state.slskd, "ensure_available", lambda wait_seconds=8: False)
+    res = client.post("/api/slskd/restart")
+    assert res.status_code == 502
+    assert res.get_json()["ok"] is False

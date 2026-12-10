@@ -18,6 +18,14 @@ SECRET_NAMES = {
 }
 
 
+def _as_concurrency(value: Any) -> int:
+    """Descargas simultáneas (1-8); 4 si no hay un valor válido guardado."""
+    try:
+        return min(8, max(1, int(value)))
+    except (TypeError, ValueError):
+        return 4
+
+
 class LocalConfigStore:
     """Stores public settings in the per-user SQLite database and secrets in keyring."""
 
@@ -54,6 +62,7 @@ class LocalConfigStore:
             "soulseek_username": self._get_secret("soulseek_username") or public.get("soulseek_username", ""),
             "downloads_dir": public.get("downloads_dir", ""),
             "slskd_path": public.get("slskd_path", ""),
+            "download_concurrency": _as_concurrency(public.get("download_concurrency")),
         }
         for name in SECRET_NAMES:
             result[f"{name}_configured"] = bool(self._get_secret(name))
@@ -71,6 +80,7 @@ class LocalConfigStore:
             "slskd_url",
             "downloads_dir",
             "slskd_path",
+            "download_concurrency",
         }
         public_values = {
             key: str(values[key]).strip()

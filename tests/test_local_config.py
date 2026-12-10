@@ -36,3 +36,12 @@ def test_local_config_keeps_secrets_out_of_sqlite(tmp_path, monkeypatch):
     assert "spotify_client_secret" not in public_keys
     assert "soulseek_password" not in public_keys
     assert store.get_secret("spotify_client_secret") == "secret"
+
+
+def test_download_concurrency_is_persisted(tmp_path):
+    from backend.local_config import LocalConfigStore
+
+    store = LocalConfigStore(tmp_path / "web_config.json")
+    assert store.get()["download_concurrency"] == 4
+    store.update({"download_concurrency": 2})
+    assert store.get()["download_concurrency"] == 2

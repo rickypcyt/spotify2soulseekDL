@@ -21,6 +21,9 @@ import requests
 APP_NAME = "spotify2soulseek"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 BACKGROUND_FLAG = "--background"
+# La web abre la app con spotify2soulseek://open (protocolo registrado en Windows).
+PROTOCOL = "spotify2soulseek"
+FROM_WEB_FLAG = "--from-web"
 
 
 # --- procesos hijos sin ventana ------------------------------------------------
@@ -76,6 +79,47 @@ def set_autostart(enabled: bool) -> None:
                 winreg.DeleteValue(key, APP_NAME)
             except FileNotFoundError:
                 pass
+
+
+# --- abrir desde la web (protocolo spotify2soulseek://) ------------------------
+
+def _protocol_command() -> str:
+    return f'"{sys.executable}" {FROM_WEB_FLAG} "%1"'
+
+
+def register_url_protocol() -> None:
+    """Registra spotify2soulseek:// para el usuario actual (sin administrador).
+
+    Se llama en cada arranque: si la carpeta se movió (p. ej. el ZIP se
+    descomprimió en otro sitio), el registro apunta siempre al exe actual.
+    """
+    if os.name != "nt":
+        return
+    import winreg
+
+    base = rf"Software\Classes\{PROTOCOL}"
+    values = {
+        base: {"": f"URL:{APP_NAME}", "URL Protocol": ""},
+        rf"{base}\DefaultIcon": {"": f'"{sys.executable}",0'},
+        rf"{base}\shell\open\command": {"": _protocol_command()},
+    }
+    for subkey, entries in values.items():
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, subkey) as key:
+            for name, value in entries.items():
+                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
+
+
+def refresh_autostart_path() -> None:
+    """Si el inicio con Windows está activo, que apunte al exe actual."""
+    if autostart_enabled():
+        set_autostart(True)
+
+
+def launched_quietly() -> bool:
+    """Arranque sin abrir el navegador: con Windows o desde la web (que ya está abierta)."""
+    return BACKGROUND_FLAG in sys.argv or FROM_WEB_FLAG in sys.argv or any(
+        arg.lower().startswith(f"{PROTOCOL}:") for arg in sys.argv[1:]
+    )
 
 
 # --- instancia única -----------------------------------------------------------

@@ -1,4 +1,4 @@
-"""Update endpoints: check GitHub releases and apply a new exe."""
+"""Actualizar y reiniciar el programa desde la web (sin volver a descargar nada a mano)."""
 
 from __future__ import annotations
 
@@ -7,14 +7,16 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 
 from backend.paths import is_frozen
 from backend.updater import (
     check_latest_release,
     launch_update_script,
     prepare_update,
+    relaunch,
     stop_other_instances,
+    target_exe_path,
 )
 from backend.version import APP_VERSION
 
@@ -22,12 +24,57 @@ if TYPE_CHECKING:
     from backend.runtime import RuntimeState
 
 
+# La API de GitHub sin autenticar permite 60 consultas por hora y la web pregunta
+# al cargar: se guarda la respuesta unos minutos.
+_CHECK_TTL_SECONDS = 600
+RESTART_FLAG = "--after-restart"
+
+
 def create_blueprint(state: RuntimeState) -> Blueprint:
     bp = Blueprint("update", __name__)
+    cache: dict = {"at": 0.0, "info": None}
+
+    def cached_release(force: bool = False) -> dict | None:
+        if force or cache["info"] is None or time.monotonic() - cache["at"] > _CHECK_TTL_SECONDS:
+            cache["info"] = check_latest_release()
+            cache["at"] = time.monotonic()
+        return cache["info"]
+
+    def exit_soon(action) -> None:
+        """Responde primero y después ejecuta ``action`` y cierra este proceso."""
+
+        def _run() -> None:
+            time.sleep(1.0)  # dar tiempo a que la respuesta llegue al navegador
+            try:
+                state.slskd.stop()
+            except Exception:
+                pass
+            action()
+            os._exit(0)
+
+        threading.Thread(target=_run, daemon=True).start()
+
+    @bp.post("/api/app/restart")
+    def api_app_restart():
+        if not is_frozen():
+            return jsonify({"error": "Solo disponible en el programa empaquetado (en desarrollo, reinicia dev.ps1)."}), 400
+        # La instancia nueva espera a que esta libere el puerto (ver RESTART_FLAG).
+        exit_soon(lambda: relaunch(target_exe_path(), "--from-web", RESTART_FLAG))
+        state.logs.add("[app] Reinicio solicitado desde la web")
+        return jsonify({"ok": True, "restarting": True})
+
+    @bp.post("/api/slskd/restart")
+    def api_slskd_restart():
+        state.slskd.stop()
+        started = state.slskd.ensure_available(wait_seconds=20)
+        state.logs.add(f"[slskd] Reinicio desde la web: {'en marcha' if started else 'no arrancó'}")
+        if not started:
+            return jsonify({"ok": False, "error": state.slskd.unavailable_message()}), 502
+        return jsonify({"ok": True})
 
     @bp.get("/api/update/check")
     def api_update_check():
-        info = check_latest_release()
+        info = cached_release(force=request.args.get("force") == "1")
         if info is None:
             return jsonify({
                 "current": APP_VERSION,
@@ -41,7 +88,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
     def api_update_apply():
         if not is_frozen():
             return jsonify({"error": "Solo disponible en el ejecutable empaquetado."}), 400
-        info = check_latest_release()
+        info = cached_release(force=True)
         if info is None:
             return jsonify({"error": "No se pudo consultar GitHub."}), 502
         if not info["update_available"]:
@@ -53,17 +100,12 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if script is None:
             return jsonify({"error": "Falló la descarga de la actualización."}), 502
 
-        def _restart() -> None:
-            time.sleep(1.5)  # dar tiempo a que la respuesta llegue al cliente
-            try:
-                state.slskd.stop()
-            except Exception:
-                pass
+        def _install() -> None:
             stop_other_instances("spotify2soulseek.exe")
             launch_update_script(script)
-            os._exit(0)
 
-        threading.Thread(target=_restart, daemon=True).start()
+        exit_soon(_install)
+        state.logs.add(f"[update] Instalando v{info['latest']} desde la web")
         return jsonify({"ok": True, "updated": True, "version": info["latest"], "restarting": True})
 
     return bp

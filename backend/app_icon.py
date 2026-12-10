@@ -1,15 +1,15 @@
 """Ícono de la app, dibujado con Pillow (bandeja del sistema y packaging/icon.ico).
 
-Cuadrado redondeado turquesa con una corchea doble oscura: los mismos colores
-que la interfaz web (#7FD8CC / #0B0D13).
+Cuadrado redondeado verde con una corchea doble oscura: los mismos colores
+que la interfaz web (#2BD47D / #0C0D0F).
 """
 
 from __future__ import annotations
 
 from PIL import Image, ImageDraw
 
-ACCENT = (127, 216, 204, 255)
-INK = (11, 13, 19, 255)
+ACCENT = (43, 212, 125, 255)
+INK = (12, 13, 15, 255)
 
 
 def draw_icon(size: int = 256) -> Image.Image:

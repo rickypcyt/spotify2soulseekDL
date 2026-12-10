@@ -35,6 +35,8 @@ DEFAULT_WEB_URL = "https://spotify2soulseek-dl.vercel.app/"
 # frontend/src/components/AgentGate.jsx). Así no importa si Vercel publica la web
 # antes o después de que termine el release del exe.
 AGENT_API_VERSION = 1
+# Distinto en cada arranque: la web sabe cuándo terminó un reinicio o una actualización.
+INSTANCE_ID = secrets.token_hex(8)
 TOKEN_HEADER = "X-Agent-Token"
 TOKEN_QUERY = "agent_token"
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
@@ -165,6 +167,7 @@ def install(app: Flask, state: RuntimeState) -> None:
             "app": "spotify2soulseek",
             "version": APP_VERSION,
             "api": AGENT_API_VERSION,
+            "instance": INSTANCE_ID,
             "paired": _token_ok(),
         })
 

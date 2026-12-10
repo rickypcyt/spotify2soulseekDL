@@ -8,11 +8,15 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 
 ## Uso (Windows)
 
-1. Entra en <https://spotify2soulseek-dl.vercel.app/> y pulsa **Descargar para Windows**.
-2. Ejecuta `spotify2soulseek-setup.exe`. Se instala solo para tu usuario (sin permisos de administrador) y puede crear un acceso directo e iniciarse con Windows.
-3. Al terminar se abre la web ya conectada. La app vive en la **bandeja del sistema** (junto al reloj): desde ahí se abre, se activa el inicio con Windows, se ve el registro o se cierra.
+1. Entra en <https://spotify2soulseek-dl.vercel.app/> y pulsa **Descargar (ZIP)**.
+2. Descomprime el ZIP en una carpeta fija (por ejemplo, Documentos) y abre `spotify2soulseek.exe`. Si Windows muestra «Windows protegió tu PC», pulsa «Más información» → «Ejecutar de todas formas».
+3. Se abre la web ya conectada. La app vive en la **bandeja del sistema** (junto al reloj): desde ahí se abre, se activa el inicio con Windows, se ve el registro o se cierra.
 
-El instalador pesa pocos MB: `slskd` se descarga en el primer arranque, y ffmpeg, yt-dlp y deno la primera vez que usas YouTube, SoundCloud o la conversión a FLAC.
+**Solo se descarga una vez.** Al abrirse, la app registra el protocolo `spotify2soulseek://` en Windows (para tu usuario, sin administrador), así que las próximas veces basta con pulsar **Abrir spotify2soulseek** en la web. Si mueves la carpeta, abre el exe a mano una vez y se vuelve a registrar. Las versiones nuevas se instalan solas (auto-actualización).
+
+¿Prefieres un instalador con acceso directo y desinstalador? Está en el mismo release: `spotify2soulseek-setup.exe`.
+
+El paquete pesa pocos MB: `slskd` se descarga en el primer arranque, y ffmpeg, yt-dlp y deno la primera vez que usas YouTube, SoundCloud o la conversión a FLAC.
 
 ## Desarrollo: instalación paso a paso (Windows)
 
@@ -124,7 +128,7 @@ Hay dos formas de usar la interfaz:
 El exe no trae interfaz propia: si alguien abre `http://127.0.0.1:5000`, lo redirige a la web.
 Soulseek no puede funcionar dentro de un navegador, así que la web se conecta al servidor que corre en tu PC:
 
-1. Si la web no encuentra el servidor, muestra **Descargar para Windows** (el instalador del último release).
+1. Si la web no encuentra el programa, ofrece **Descargar (ZIP)**; si ya se conectó antes en ese navegador, **Abrir spotify2soulseek** (protocolo `spotify2soulseek://`).
 2. Al ejecutar `spotify2soulseek.exe`, se abre la web ya emparejada con tu servidor.
 3. Si abres la web por tu cuenta y el servidor está corriendo, pulsa **Conectar** y acepta el aviso que aparece en el PC.
 

@@ -61,3 +61,49 @@ def test_installer_and_spec_do_not_bundle_heavy_tools():
     iss = (root / "packaging" / "installer.iss").read_text(encoding="utf-8")
     assert "PrivilegesRequired=lowest" in iss
     assert "\\ffmpeg.exe" in iss
+
+
+def test_url_protocol_registration_points_to_current_exe(monkeypatch):
+    import sys
+    import types
+
+    from backend import desktop
+
+    written = {}
+
+    class Key:
+        def __init__(self, path):
+            self.path = path
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    fake = types.SimpleNamespace(
+        HKEY_CURRENT_USER="HKCU",
+        REG_SZ=1,
+        CreateKey=lambda root, path: Key(path),
+        SetValueEx=lambda key, name, _r, _t, value: written.__setitem__((key.path, name), value),
+    )
+    monkeypatch.setitem(sys.modules, "winreg", fake)
+    monkeypatch.setattr(desktop.os, "name", "nt")
+    monkeypatch.setattr(desktop.sys, "executable", r"C:\Apps\s2s\spotify2soulseek.exe")
+    desktop.register_url_protocol()
+
+    base = r"Software\Classes\spotify2soulseek"
+    assert written[(base, "URL Protocol")] == ""
+    command = written[(base + r"\shell\open\command", "")]
+    assert command == r'"C:\Apps\s2s\spotify2soulseek.exe" --from-web "%1"'
+
+
+def test_launch_from_web_does_not_open_browser(monkeypatch):
+    from backend import desktop
+
+    monkeypatch.setattr(desktop.sys, "argv", ["app.exe", "--from-web", "spotify2soulseek://open"])
+    assert desktop.launched_quietly()
+    monkeypatch.setattr(desktop.sys, "argv", ["app.exe", "spotify2soulseek://open"])
+    assert desktop.launched_quietly()
+    monkeypatch.setattr(desktop.sys, "argv", ["app.exe"])
+    assert not desktop.launched_quietly()

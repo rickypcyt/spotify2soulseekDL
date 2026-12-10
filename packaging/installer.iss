@@ -61,6 +61,12 @@ Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Registry]
 ; Mismo valor que el menú «Iniciar con Windows» de la bandeja (backend/desktop.py).
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --background"; Flags: uninsdeletevalue; Tasks: autostart
+; Protocolo spotify2soulseek:// para abrir la app desde la web (la app también lo
+; registra al arrancar; aquí se declara para que el desinstalador lo borre).
+Root: HKCU; Subkey: "Software\Classes\spotify2soulseek"; ValueType: string; ValueName: ""; ValueData: "URL:spotify2soulseek"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\spotify2soulseek"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\spotify2soulseek\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"
+Root: HKCU; Subkey: "Software\Classes\spotify2soulseek\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" --from-web ""%1"""
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Abrir spotify2soulseek"; Flags: nowait postinstall skipifsilent

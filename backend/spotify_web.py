@@ -230,14 +230,28 @@ def _run_desktop(host: str, port: int, url: str) -> None:
     from backend import desktop
 
     desktop.hide_child_consoles()
+    if "--after-restart" in sys.argv:
+        # Reinicio pedido desde la web: la instancia anterior tarda un momento en cerrar.
+        for _ in range(80):
+            if not desktop.running_instance(url):
+                break
+            time.sleep(0.25)
 
     def open_app() -> None:
         desktop.open_in_browser(pairing_url(state, url))
 
     if desktop.running_instance(url):
-        print("[startup] Ya hay una instancia abierta: se abre la web.")
-        webbrowser.open(pairing_url(state, url))
+        if desktop.launched_quietly():
+            print("[startup] Ya hay una instancia abierta.")
+        else:
+            print("[startup] Ya hay una instancia abierta: se abre la web.")
+            webbrowser.open(pairing_url(state, url))
         return
+    for register in (desktop.register_url_protocol, desktop.refresh_autostart_path):
+        try:
+            register()
+        except OSError as exc:
+            print(f"[startup] No se pudo actualizar el registro de Windows: {exc}")
 
     cleanup_stale_files()
     if "--no-update-check" not in sys.argv and os.getenv("SOULSEEK_NO_UPDATE_CHECK") != "1":
@@ -250,7 +264,7 @@ def _run_desktop(host: str, port: int, url: str) -> None:
     )
     server.start()
     _wait_until_listening(url)
-    if desktop.BACKGROUND_FLAG not in sys.argv:  # al iniciar con Windows no se abre el navegador
+    if not desktop.launched_quietly():  # con Windows o desde la web no se abre otra pestaña
         open_app()
         print(f"[startup] Todo listo. Navegador abierto en {web_url()}")
     threading.Thread(target=_start_slskd, daemon=True).start()
