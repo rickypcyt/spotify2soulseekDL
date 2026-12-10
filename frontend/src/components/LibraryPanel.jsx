@@ -14,7 +14,14 @@ import { FONT_MONO, buildFolderTree } from '../constants'
 import { ALL_KEY, ROOT_KEY, childFolders, collectFiles, filesForKey, nodeAt } from '../utils/libraryView'
 
 const VIEW_KEY = 'soulseek.library.view'
-const WIDE_QUERY = '(min-width: 1280px)'
+const MODE_KEY = 'soulseek.library.mode'
+
+// Modos de vista: solo playlists, toda la biblioteca o playlist + sus temas.
+const LIBRARY_MODES = [
+  { id: 'playlists', label: 'Playlists' },
+  { id: 'library', label: 'Biblioteca' },
+  { id: 'playlist', label: 'Playlist' },
+]
 
 function readView() {
   try {
@@ -24,15 +31,13 @@ function readView() {
   }
 }
 
-function useMediaQuery(query) {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
-  useEffect(() => {
-    const media = window.matchMedia(query)
-    const onChange = () => setMatches(media.matches)
-    media.addEventListener('change', onChange)
-    return () => media.removeEventListener('change', onChange)
-  }, [query])
-  return matches
+function readMode() {
+  try {
+    const saved = window.localStorage.getItem(MODE_KEY)
+    return LIBRARY_MODES.some((mode) => mode.id === saved) ? saved : 'playlist'
+  } catch {
+    return 'playlist'
+  }
 }
 
 /** Todas las rutas de carpeta del árbol (para «Mover a…»). */
@@ -89,13 +94,22 @@ export default function LibraryPanel({
 
   // Navegación y selección
   const [viewKey, setViewKeyState] = useState(readView)
+  const [mode, setModeState] = useState(readMode)
   const [search, setSearch] = useState('')
   const [selection, setSelection] = useState(() => new Set())
   const [anchorIndex, setAnchorIndex] = useState(null)
   const [activePath, setActivePath] = useState(null)
   const [infoOpen, setInfoOpen] = useState(false)
   const [movePaths, setMovePaths] = useState(null)
-  const isWide = useMediaQuery(WIDE_QUERY)
+
+  const setMode = useCallback((next) => {
+    setModeState(next)
+    try {
+      window.localStorage.setItem(MODE_KEY, next)
+    } catch {
+      // solo dura esta sesión
+    }
+  }, [])
 
   // Cerrar la bandeja al hacer clic fuera o con Escape (no al arrastrar: debe seguir abierta).
   useEffect(() => {
@@ -123,11 +137,14 @@ export default function LibraryPanel({
   const tree = useMemo(() => buildFolderTree(sourceFiles, sourceFolders), [sourceFiles, sourceFolders])
 
   // Si la playlist vista desaparece (borrada o movida), se vuelve a «Todas».
-  const effectiveKey = viewKey === ALL_KEY
-    || (viewKey === ROOT_KEY && tree.files.length > 0)
-    || (viewKey !== ROOT_KEY && nodeAt(tree, viewKey))
-    ? viewKey
-    : ALL_KEY
+  // En modo «Biblioteca» siempre se muestran todas las canciones.
+  const effectiveKey = mode === 'library'
+    ? ALL_KEY
+    : viewKey === ALL_KEY
+      || (viewKey === ROOT_KEY && tree.files.length > 0)
+      || (viewKey !== ROOT_KEY && nodeAt(tree, viewKey))
+      ? viewKey
+      : ALL_KEY
 
   const clearSelection = useCallback(() => {
     setSelection(new Set())
@@ -180,7 +197,7 @@ export default function LibraryPanel({
     } else {
       setSelection(new Set([file.path]))
       setAnchorIndex(index)
-      if (!isWide) setInfoOpen(true)
+      setInfoOpen(true)
     }
     setActivePath(file.path)
   }
@@ -264,9 +281,13 @@ export default function LibraryPanel({
     if (paths.includes(activePath)) setActivePath(null)
   }
 
-  // Panel derecho: la última canción tocada (si sigue existiendo).
+  // Panel de detalles: la canción pulsada y, si no hay ninguna, la que suena.
   const allFiles = useMemo(() => collectFiles(tree), [tree])
-  const activeFile = activePath ? allFiles.find((file) => file.path === activePath) || null : null
+  const clickedFile = activePath ? allFiles.find((file) => file.path === activePath) || null : null
+  const playingFile = !isExternal && player.now?.sourceId === sourceId
+    ? allFiles.find((file) => file.path === player.now.path) || null
+    : null
+  const activeFile = clickedFile || playingFile
   const infoCardProps = activeFile && !isExternal ? {
     streamUrl: streamUrlFor(activeFile.path),
     coverSourceUrl: coverSourceByPath?.[activeFile.path] || '',
@@ -294,7 +315,7 @@ export default function LibraryPanel({
       onMoveRequest={() => requestMove(selection.size > 1 ? [...selection] : activeFile ? [activeFile.path] : [])}
       onDeleteRequest={() => requestDelete(selection.size > 1 ? [...selection] : activeFile ? [activeFile.path] : [])}
       onClearSelection={clearSelection}
-      onClose={isWide ? undefined : () => setInfoOpen(false)}
+      onClose={() => setInfoOpen(false)}
     />
   )
 
@@ -314,6 +335,21 @@ export default function LibraryPanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-line bg-sunken p-1" role="group" aria-label="Vista de la biblioteca">
+            {LIBRARY_MODES.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setMode(id)}
+                aria-pressed={mode === id}
+                className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+                  mode === id ? 'bg-line font-medium text-fg' : 'text-muted hover:text-fg'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {transfersProps && temporalesProps && (
             <div ref={trayRef} className="relative flex items-center gap-2">
               {[
@@ -429,44 +465,49 @@ export default function LibraryPanel({
       {!diagnostics && !isExternal ? (
         <p className="text-sm text-muted" style={{ fontFamily: FONT_MONO }}>cargando…</p>
       ) : (
-        <div
-          className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,12rem)_minmax(0,1fr)] gap-2 md:grid-rows-1 md:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[16.5rem_minmax(0,1fr)_21rem]"
-        >
-          <LibrarySidebar
-            tree={tree}
-            selectedKey={effectiveKey}
-            onSelect={openView}
-            coverFor={coverFor}
-            readOnly={isExternal}
-            onDropFiles={dropFiles}
-            newFolderName={newLibraryFolderName}
-            onNewFolderNameChange={onNewFolderNameChange}
-            onCreateFolder={onCreateFolder}
-            onDeleteFolder={onDeleteFolder}
-          />
-          <LibraryTrackList
-            viewKey={effectiveKey}
-            files={viewFiles}
-            childKeys={childFolders(tree, effectiveKey)}
-            onOpenChild={openView}
-            coverFor={coverFor}
-            metadataByPath={isExternal ? undefined : metadataByPath}
-            selection={selection}
-            onRowClick={onRowClick}
-            sourceId={sourceId}
-            readOnly={isExternal}
-            search={search}
-            onSearchChange={setSearch}
-            onMoveRequest={requestMove}
-            onDeleteRequest={requestDelete}
-            onDeleteFolder={onDeleteFolder}
-          />
-          {isWide && infoPanel}
+        <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
+          {mode !== 'library' && (
+            <div className={`grid min-h-0 min-w-0 ${mode === 'playlists' ? 'mx-auto w-full max-w-2xl flex-1' : 'max-h-[45vh] md:max-h-none md:w-[17rem] md:shrink-0'}`}>
+              <LibrarySidebar
+                tree={tree}
+                selectedKey={effectiveKey}
+                onSelect={openView}
+                coverFor={coverFor}
+                readOnly={isExternal}
+                onDropFiles={dropFiles}
+                newFolderName={newLibraryFolderName}
+                onNewFolderNameChange={onNewFolderNameChange}
+                onCreateFolder={onCreateFolder}
+                onDeleteFolder={onDeleteFolder}
+              />
+            </div>
+          )}
+          {mode !== 'playlists' && (
+            <div className="grid min-h-0 min-w-0 flex-1">
+              <LibraryTrackList
+                viewKey={effectiveKey}
+                files={viewFiles}
+                childKeys={childFolders(tree, effectiveKey)}
+                onOpenChild={openView}
+                coverFor={coverFor}
+                metadataByPath={isExternal ? undefined : metadataByPath}
+                selection={selection}
+                onRowClick={onRowClick}
+                sourceId={sourceId}
+                readOnly={isExternal}
+                search={search}
+                onSearchChange={setSearch}
+                onMoveRequest={requestMove}
+                onDeleteRequest={requestDelete}
+                onDeleteFolder={onDeleteFolder}
+              />
+            </div>
+          )}
         </div>
       )}
 
-      {/* Pantallas estrechas: los detalles se abren como panel lateral. */}
-      {!isWide && infoOpen && (activeFile || selection.size > 1) && (
+      {/* Detalles de la canción: panel lateral en cualquier tamaño de pantalla. */}
+      {infoOpen && (clickedFile || selection.size > 1) && (
         <div className="fixed inset-0 z-40 flex justify-end bg-sunken/60" onClick={() => setInfoOpen(false)}>
           <div className="flex h-full w-[min(92vw,24rem)] flex-col p-3" onClick={(event) => event.stopPropagation()}>
             {infoPanel}

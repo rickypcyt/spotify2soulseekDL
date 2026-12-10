@@ -873,7 +873,12 @@ class SlskdClient:
         return transfers
 
     def _log_diagnostics_error(self, message: str) -> None:
-        """El panel consulta cada pocos segundos: el mismo error se anota una sola vez."""
-        if message != self._last_diagnostics_error:
-            self._last_diagnostics_error = message
+        """El panel consulta cada pocos segundos: el mismo error se anota una sola vez.
+
+        La firma ignora la parte volátil del traceback de requests (la causa
+        concreta cambia entre reintentos aunque el fallo sea el mismo).
+        """
+        signature = message.split(" (Caused by", 1)[0]
+        if signature != self._last_diagnostics_error:
+            self._last_diagnostics_error = signature
             self.state.logs.add(f"[diagnostics] {message}")
