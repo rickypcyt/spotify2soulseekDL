@@ -167,6 +167,13 @@ function App() {
   // ---- composed hooks ----
   const { navigate, activeTab } = useTabNavigation()
   const { config, setConfig, saveConfig, savingConfig, configLoaded } = useConfig()
+  // El asistente se decide UNA vez, con la configuración guardada al cargar. Si se
+  // recalculara en cada tecla, desaparecería al rellenar el último campo, antes de guardar.
+  const [welcomeOpen, setWelcomeOpen] = useState(null)
+  if (configLoaded && welcomeOpen === null) {
+    setWelcomeOpen(!config.downloads_dir || !config.soulseek_username ||
+      !config.spotify_client_id || !config.spotify_client_secret_configured)
+  }
   const { diagnostics, fetchDiagnostics } = useDiagnostics()
   const libraryActive = Object.values(sessionMeta).some(
     (m) => (m?.queued || 0) + (m?.active || 0) + (m?.searches || 0) > 0
@@ -729,11 +736,7 @@ function App() {
 
           </div>
         </div>
-        {(() => {
-          const setupIncomplete = !config.downloads_dir || !config.soulseek_username ||
-            !config.spotify_client_id || !config.spotify_client_secret_configured
-          const showWelcome = configLoaded && setupIncomplete && !welcomeDismissed
-          return showWelcome && (
+        {welcomeOpen && !welcomeDismissed && (
             <WelcomeWizard
               config={config}
               onChange={setConfig}
@@ -747,8 +750,7 @@ function App() {
                 setWelcomeDismissed(true)
               }}
             />
-          )
-        })()}
+        )}
         <CoverPickerModal picker={coverPicker} onClose={closeCoverPicker} />
         <PlayerBar />
         <ToastContainer

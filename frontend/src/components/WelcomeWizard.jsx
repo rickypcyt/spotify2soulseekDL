@@ -1,11 +1,18 @@
 import { useState } from 'react'
-import { CheckCircle2, ChevronLeft, ChevronRight, Download, Music2, X } from 'lucide-react'
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, LoaderCircle, Music2, Plug, X } from 'lucide-react'
 
 const STEPS = [
   { id: 'downloads', title: 'Carpeta de descargas', icon: Download },
   { id: 'soulseek', title: 'Cuenta de Soulseek', icon: Music2 },
   { id: 'spotify', title: 'Cuenta de Spotify', icon: CheckCircle2 },
 ]
+
+const REDIRECT_URI = 'http://127.0.0.1:8080/callback'
+
+// Variantes definidas en index.css (ganan a los estilos globales de <button>).
+const primaryButton = 'btn-primary'
+const secondaryButton = 'btn-secondary'
+const ghostButton = 'btn-ghost'
 
 const inputClass =
   'mt-1 w-full rounded border border-[#2C303D] bg-[#0D0F16] px-2.5 py-2 text-sm text-[#E9EAF0] placeholder-[#565C6E] outline-none transition-colors focus:border-[#FFFFFF]/60'
@@ -21,6 +28,16 @@ export default function WelcomeWizard({
   onDone,
 }) {
   const [step, setStep] = useState(0)
+  const [copied, setCopied] = useState(false)
+  const copyRedirect = async () => {
+    try {
+      await navigator.clipboard.writeText(REDIRECT_URI)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      // sin portapapeles: la URI sigue visible para copiarla a mano
+    }
+  }
   const update = (key, value) => onChange((current) => ({ ...current, [key]: value }))
 
   const isLast = step === STEPS.length - 1
@@ -124,20 +141,26 @@ export default function WelcomeWizard({
             <div>
               <h3 className="text-base font-medium text-[#E9EAF0]">Conecta Spotify</h3>
               <p className="mt-1 text-sm leading-relaxed text-[#8D93A6]">
-                Necesario para cargar tus playlists. Crea una app en{' '}
-                <a
-                  href="https://developer.spotify.com/dashboard"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[#E9EAF0] underline decoration-dotted underline-offset-2 hover:text-white"
-                >
-                  developer.spotify.com
-                </a>{' '}
+                Necesario para cargar tus playlists. Crea una app en el panel de desarrolladores de Spotify
                 y registra esta Redirect URI:
               </p>
-              <code className="mt-2 block rounded border border-[#2C303D] bg-[#0D0F16] px-2 py-1.5 text-[11px] text-[#E9EAF0]">
-                http://127.0.0.1:8080/callback
-              </code>
+              <div className="mt-3 flex items-stretch gap-2">
+                <code className="flex min-w-0 flex-1 items-center truncate rounded-lg border border-[#2C303D] bg-[#0D0F16] px-3 text-xs text-[#E9EAF0]">
+                  {REDIRECT_URI}
+                </code>
+                <button type="button" onClick={copyRedirect} className={`${secondaryButton} shrink-0`} aria-label="Copiar Redirect URI">
+                  {copied ? <Check size={15} className="text-[#7FD8CC]" /> : <Copy size={15} />}
+                  {copied ? 'Copiada' : 'Copiar'}
+                </button>
+              </div>
+              <a
+                href="https://developer.spotify.com/dashboard"
+                target="_blank"
+                rel="noreferrer"
+                className={`${secondaryButton} mt-2 w-full`}
+              >
+                <ExternalLink size={15} /> Abrir panel de desarrolladores de Spotify
+              </a>
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-200">
                   Spotify Client ID
@@ -168,55 +191,54 @@ export default function WelcomeWizard({
         </div>
 
         {/* footer */}
-        <div className="flex items-center justify-between border-t border-[#2C303D] px-6 py-4">
-          <button
-            type="button"
-            onClick={onDone}
-            className="text-xs text-[#8D93A6] transition-colors hover:text-[#E9EAF0]"
-          >
-            configurar más tarde
-          </button>
-          <div className="flex items-center gap-2">
-            {step > 0 && (
-              <button
-                type="button"
-                onClick={() => setStep(step - 1)}
-                className="flex items-center gap-1 rounded border border-[#2C303D] px-3 py-1.5 text-xs text-[#8D93A6] transition-colors hover:border-[#FFFFFF]/40 hover:text-[#E9EAF0]"
-              >
-                <ChevronLeft size={14} /> atrás
-              </button>
-            )}
+        <div className="flex flex-col-reverse gap-2 border-t border-[#2C303D] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          {isLast ? (
+            <button type="button" onClick={() => setStep(step - 1)} className={ghostButton}>
+              <ChevronLeft size={16} /> Atrás
+            </button>
+          ) : (
+            <button type="button" onClick={onDone} className={ghostButton}>
+              Configurar más tarde
+            </button>
+          )}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
             {!isLast ? (
-              <button
-                type="button"
-                onClick={() => setStep(step + 1)}
-                className="flex items-center gap-1 rounded bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0]"
-              >
-                siguiente <ChevronRight size={14} />
-              </button>
+              <>
+                {step > 0 && (
+                  <button type="button" onClick={() => setStep(step - 1)} className={secondaryButton}>
+                    <ChevronLeft size={16} /> Atrás
+                  </button>
+                )}
+                <button type="button" onClick={() => setStep(step + 1)} className={primaryButton}>
+                  Siguiente <ChevronRight size={16} />
+                </button>
+              </>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => finish(false)}
-                  disabled={saving}
-                  className="rounded border border-[#2C303D] px-3 py-1.5 text-xs text-[#8D93A6] transition-colors hover:border-[#FFFFFF]/40 hover:text-[#E9EAF0] disabled:opacity-50"
-                >
-                  {saving ? 'guardando…' : 'guardar y terminar'}
+                <button type="button" onClick={() => finish(false)} disabled={saving} className={secondaryButton}>
+                  {saving && <LoaderCircle size={15} className="animate-spin" />}
+                  {saving ? 'Guardando…' : 'Guardar y terminar'}
                 </button>
                 <button
                   type="button"
                   onClick={() => finish(true)}
                   disabled={saving || !spotifyReady || spotifyAuth?.status === 'authenticating'}
                   title={spotifyReady ? 'Guardar y autorizar Spotify' : 'Completa Client ID y Client Secret'}
-                  className="flex items-center gap-1 rounded bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#161822] transition-colors hover:bg-[#E9EAF0] disabled:cursor-not-allowed disabled:opacity-40"
+                  className={primaryButton}
                 >
-                  {spotifyAuth?.status === 'authenticating' ? 'autorizando…' : 'guardar y conectar Spotify'}
+                  {spotifyAuth?.status === 'authenticating'
+                    ? <><LoaderCircle size={15} className="animate-spin" /> Autorizando…</>
+                    : <><Plug size={15} /> Conectar Spotify</>}
                 </button>
               </>
             )}
           </div>
         </div>
+        {isLast && !spotifyReady && (
+          <p className="-mt-2 px-6 pb-4 text-xs text-[#565C6E] sm:text-right">
+            Completa Client ID y Client Secret para conectar Spotify.
+          </p>
+        )}
       </div>
     </div>
   )
