@@ -91,3 +91,9 @@ def test_pair_requires_confirmation(client_state, monkeypatch):
     res = client.post("/api/agent/pair", headers=CROSS)
     assert res.status_code == 200
     assert res.get_json()["token"] == state.agent_token
+
+
+def test_ping_reports_protocol_version(client_state):
+    client, _ = client_state
+    data = client.get("/api/agent/ping", headers=CROSS).get_json()
+    assert data["api"] >= 1

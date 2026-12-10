@@ -30,6 +30,11 @@ if TYPE_CHECKING:
     from backend.runtime import RuntimeState
 
 DEFAULT_WEB_URL = "https://spotify2soulseek-dl.vercel.app/"
+# Versión del protocolo web ↔ servidor. Súbela SOLO cuando un cambio en la API
+# rompa la compatibilidad con la web publicada (y sube REQUIRED_AGENT_API en
+# frontend/src/components/AgentGate.jsx). Así no importa si Vercel publica la web
+# antes o después de que termine el release del exe.
+AGENT_API_VERSION = 1
 TOKEN_HEADER = "X-Agent-Token"
 TOKEN_QUERY = "agent_token"
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
@@ -156,7 +161,12 @@ def install(app: Flask, state: RuntimeState) -> None:
 
     @app.get("/api/agent/ping")
     def agent_ping():
-        return jsonify({"app": "spotify2soulseek", "version": APP_VERSION, "paired": _token_ok()})
+        return jsonify({
+            "app": "spotify2soulseek",
+            "version": APP_VERSION,
+            "api": AGENT_API_VERSION,
+            "paired": _token_ok(),
+        })
 
     @app.post("/api/agent/pair")
     def agent_pair():

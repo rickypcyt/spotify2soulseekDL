@@ -123,7 +123,9 @@ Variables de entorno:
 | `SOULSEEK_WEB_URL` | URL de la interfaz web (por defecto, la de Vercel). |
 | `SOULSEEK_WEB_ORIGINS` | Orígenes extra permitidos, separados por comas. |
 
-Despliegue en Vercel: proyecto con Root Directory `frontend` (framework Vite). Cada push a `main` la publica. Al construir en Vercel (`VERCEL=1`), `vite.config.js` activa el modo web (`VITE_API_BASE=http://127.0.0.1:5000`) y toma la versión de `backend/version.py`; `frontend/vercel.json` redirige las rutas de la SPA a `index.html`.
+Compatibilidad: la web no compara la versión del exe sino `AGENT_API_VERSION` (`backend/agent_access.py`), que solo se sube cuando cambia la API de forma incompatible (junto con `REQUIRED_AGENT_API` en `AgentGate.jsx`). Así da igual si Vercel publica antes de que termine el release. El botón de descarga usa siempre `releases/latest`.
+
+Despliegue en Vercel: proyecto con Root Directory `frontend` (framework Vite). Cada push a `main` la publica. Al construir en Vercel (`VERCEL=1`), `vite.config.js` activa el modo web (`VITE_API_BASE=http://127.0.0.1:5000`); `frontend/vercel.json` redirige las rutas de la SPA a `index.html`.
 
 ## Actualizaciones
 

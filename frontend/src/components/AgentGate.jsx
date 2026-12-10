@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, LoaderCircle, MonitorSmartphone, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, LoaderCircle, MonitorSmartphone, RefreshCw } from 'lucide-react'
 import {
   AGENT_UNAUTHORIZED_EVENT,
   REMOTE_MODE,
@@ -10,7 +10,8 @@ import {
 
 const DOWNLOAD_URL = import.meta.env.VITE_DOWNLOAD_URL
   || 'https://github.com/rickypcyt/spotify2soulseekDL/releases/latest/download/spotify2soulseek-windows.zip'
-const WEB_VERSION = import.meta.env.VITE_APP_VERSION || ''
+// Protocolo web ↔ servidor que necesita esta web (AGENT_API_VERSION en backend/agent_access.py).
+const REQUIRED_AGENT_API = 1
 const RETRY_MS = 3000
 
 /** Lee `#pair=<token>&api=<url>` (lo abre el exe al arrancar) y lo guarda. */
@@ -67,30 +68,12 @@ const primaryButton =
 const secondaryButton =
   'inline-flex items-center gap-2 rounded-md border border-[#2C303D] px-3 py-2 text-sm text-[#8D93A6] transition-colors hover:border-[#3A3F4E] hover:text-[#E9EAF0]'
 
-function VersionBanner({ serverVersion }) {
-  const [hidden, setHidden] = useState(false)
-  if (hidden || !WEB_VERSION || !serverVersion || serverVersion === WEB_VERSION) return null
-  return (
-    <div className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-3 rounded-lg border border-[#E5B567]/40 bg-[#1E1A12] px-4 py-2 text-xs text-[#E5B567] shadow-xl">
-      <AlertTriangle size={14} />
-      <span>
-        Tu servidor es v{serverVersion} y la web v{WEB_VERSION}. Algunas funciones pueden fallar.{' '}
-        <a href={DOWNLOAD_URL} className="underline">Descargar la última versión</a>
-      </span>
-      <button type="button" onClick={() => setHidden(true)} className="text-[#E5B567]/70 hover:text-[#E5B567]">
-        <X size={14} />
-      </button>
-    </div>
-  )
-}
-
 function AgentGateRemote({ children }) {
   // checking · offline · outdated · unpaired · pairing · ready
   const [status, setStatus] = useState(() => {
     consumePairingHash() // antes del primer ping
     return 'checking'
   })
-  const [serverVersion, setServerVersion] = useState('')
   const [pairError, setPairError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const recheck = () => setAttempt((n) => n + 1)
@@ -103,8 +86,12 @@ function AgentGateRemote({ children }) {
       try {
         const data = await ping()
         if (cancelled) return
-        setServerVersion(data.version || '')
-        setStatus(data.paired ? 'ready' : 'unpaired')
+        if ((data.api ?? 1) < REQUIRED_AGENT_API) { // v1.2.0 no envía «api»: es el protocolo 1
+          setStatus('outdated')
+          timer = setTimeout(run, RETRY_MS) // se conecta solo al abrir el exe actualizado
+        } else {
+          setStatus(data.paired ? 'ready' : 'unpaired')
+        }
       } catch {
         const listening = await serverListening()
         if (cancelled) return
@@ -142,12 +129,7 @@ function AgentGateRemote({ children }) {
   }
 
   if (status === 'ready') {
-    return (
-      <>
-        {children}
-        <VersionBanner serverVersion={serverVersion} />
-      </>
-    )
+    return children
   }
 
   if (status === 'checking') {
