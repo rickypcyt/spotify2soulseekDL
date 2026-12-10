@@ -9,7 +9,7 @@ import {
 } from '../api/client'
 
 const DOWNLOAD_URL = import.meta.env.VITE_DOWNLOAD_URL
-  || 'https://github.com/rickypcyt/spotify2soulseekDL/releases/latest/download/spotify2soulseek-windows.zip'
+  || 'https://github.com/rickypcyt/spotify2soulseekDL/releases/latest/download/spotify2soulseek-setup.exe'
 // Protocolo web ↔ servidor que necesita esta web (AGENT_API_VERSION en backend/agent_access.py).
 const REQUIRED_AGENT_API = 1
 const RETRY_MS = 3000
@@ -175,7 +175,7 @@ function AgentGateRemote({ children }) {
             <h2 className="text-base font-medium text-[#E9EAF0]">Tu servidor está desactualizado</h2>
             <p className="mt-1 text-sm leading-relaxed text-[#8D93A6]">
               spotify2soulseek está abierto en tu PC, pero es una versión que no puede conectarse con esta web.
-              Cierra su ventana, descarga la última versión y ábrela.
+              Ciérralo (si no tiene ventana, desde el ícono junto al reloj → Salir), instala la última versión y ábrela.
             </p>
           </div>
         </div>
@@ -197,19 +197,19 @@ function AgentGateRemote({ children }) {
   // offline
   return (
     <Shell>
-      <h2 className="text-base font-medium text-[#E9EAF0]">Necesitas el servidor en tu PC</h2>
+      <h2 className="text-base font-medium text-[#E9EAF0]">Instala spotify2soulseek en tu PC</h2>
       <p className="mt-1 text-sm leading-relaxed text-[#8D93A6]">
         Soulseek no funciona dentro del navegador, así que las búsquedas y descargas las hace un pequeño
         programa que corre en tu ordenador (Windows).
       </p>
       <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm text-[#C4C8D4]">
-        <li>Descarga el servidor y descomprime el ZIP.</li>
-        <li>Ejecuta <code className="rounded bg-[#0D0F16] px-1 text-[#E9EAF0]">spotify2soulseek.exe</code>. Si Windows muestra «Windows protegió tu PC», pulsa «Más información» → «Ejecutar de todas formas».</li>
-        <li>Deja abierta su ventana. Esta página se conectará sola.</li>
+        <li>Descarga e instala spotify2soulseek (no pide permisos de administrador).</li>
+        <li>Si Windows muestra «Windows protegió tu PC», pulsa «Más información» → «Ejecutar de todas formas».</li>
+        <li>Al terminar se abre solo y queda en la bandeja del sistema (junto al reloj). Esta página se conectará sola.</li>
       </ol>
       <div className="mt-5 flex flex-wrap gap-2">
         <a href={DOWNLOAD_URL} className={primaryButton}>
-          <Download size={16} /> Descargar servidor
+          <Download size={16} /> Descargar para Windows
         </a>
         <button type="button" onClick={recheck} className={secondaryButton}>
           <RefreshCw size={14} /> Reintentar
