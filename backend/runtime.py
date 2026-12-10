@@ -26,6 +26,8 @@ class RuntimeState:
         config = self.config_store.get()
         self.current_downloads_dir: str = config.get("downloads_dir") or str(self.settings.downloads_dir)
         self.previews_dir: str = os.path.join(self.current_downloads_dir, "temp")
+        # Token de emparejamiento con la interfaz web (lo asigna agent_access.install).
+        self.agent_token: str = ""
         # Services are constructed after the base dirs so they can read them.
         self.slskd = SlskdClient(self)
         self.spotify_auth = SpotifyAuthManager(self)

@@ -1,7 +1,7 @@
 import { Check, ImageOff, LoaderCircle, Search, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { requestJson } from '../api/client'
+import { apiUrl, requestJson } from '../api/client'
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
@@ -62,7 +62,7 @@ export default function CoverPickerModal({ picker, onClose }) {
   if (!picker) return null
 
   const chosen = selected !== null ? candidates[selected] : null
-  const currentUrl = `/api/library/cover?dir=${picker.dir}&path=${encodeURIComponent(picker.path)}&v=${picker.token || 0}`
+  const currentUrl = apiUrl(`/api/library/cover?dir=${picker.dir}&path=${encodeURIComponent(picker.path)}&v=${picker.token || 0}`)
 
   async function apply() {
     if (!chosen) return

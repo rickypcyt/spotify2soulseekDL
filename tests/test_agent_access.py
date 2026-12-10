@@ -1,0 +1,93 @@
+import pytest
+
+from backend.agent_access import DEFAULT_WEB_URL, _origin_of
+from backend.app import create_app
+from backend.backend_config import BackendSettings
+from backend.runtime import RuntimeState
+
+WEB_ORIGIN = _origin_of(DEFAULT_WEB_URL)
+CROSS = {"Origin": WEB_ORIGIN, "Sec-Fetch-Site": "cross-site"}
+
+
+@pytest.fixture()
+def client_state(tmp_path, monkeypatch):
+    monkeypatch.delenv("SOULSEEK_AUTO_PAIR", raising=False)
+    monkeypatch.delenv("SOULSEEK_HOST", raising=False)
+    (tmp_path / "data").mkdir()
+    state = RuntimeState(BackendSettings.from_environment(script_dir=tmp_path))
+    app, state = create_app(state)
+    return app.test_client(), state
+
+
+def test_token_is_persisted(client_state, tmp_path):
+    _, state = client_state
+    assert len(state.agent_token) >= 32
+    assert (tmp_path / "data" / "agent_token").read_text(encoding="utf-8") == state.agent_token
+
+
+def test_same_origin_requests_need_no_token(client_state):
+    client, _ = client_state
+    res = client.get("/api/agent/ping", headers={"Sec-Fetch-Site": "same-origin"})
+    assert res.status_code == 200
+    assert res.get_json()["app"] == "spotify2soulseek"
+
+
+def test_cross_site_without_token_is_rejected(client_state):
+    client, _ = client_state
+    res = client.get("/api/storage/history", headers=CROSS)
+    assert res.status_code == 401
+    assert res.get_json()["code"] == "agent_unauthorized"
+    assert res.headers["Access-Control-Allow-Origin"] == WEB_ORIGIN
+
+
+def test_cross_site_with_token_header_or_query_passes_guard(client_state):
+    client, state = client_state
+    res = client.get("/api/agent/ping", headers={**CROSS, "X-Agent-Token": state.agent_token})
+    assert res.get_json()["paired"] is True
+    res = client.get(f"/api/agent/ping?agent_token={state.agent_token}", headers=CROSS)
+    assert res.get_json()["paired"] is True
+
+
+def test_media_request_without_origin_needs_token(client_state):
+    client, state = client_state
+    headers = {"Sec-Fetch-Site": "cross-site"}
+    assert client.get("/api/storage/history", headers=headers).status_code == 401
+    ok = client.get(f"/api/storage/history?agent_token={state.agent_token}", headers=headers)
+    assert ok.status_code != 401
+
+
+def test_unknown_origin_is_rejected_even_with_token(client_state):
+    client, state = client_state
+    res = client.get(
+        "/api/agent/ping",
+        headers={"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site", "X-Agent-Token": state.agent_token},
+    )
+    assert res.status_code == 403
+    assert "Access-Control-Allow-Origin" not in res.headers
+
+
+def test_preflight_allows_private_network(client_state):
+    client, _ = client_state
+    res = client.options(
+        "/api/storage/history",
+        headers={**CROSS, "Access-Control-Request-Method": "POST", "Access-Control-Request-Private-Network": "true"},
+    )
+    assert res.status_code == 204
+    assert res.headers["Access-Control-Allow-Private-Network"] == "true"
+    assert "X-Agent-Token" in res.headers["Access-Control-Allow-Headers"]
+
+
+def test_dns_rebinding_host_is_rejected(client_state):
+    client, _ = client_state
+    res = client.get("/api/agent/ping", headers={"Host": "attacker.example:5000"})
+    assert res.status_code == 403
+
+
+def test_pair_requires_confirmation(client_state, monkeypatch):
+    client, state = client_state
+    monkeypatch.setattr("backend.agent_access._ask_pair_dialog", lambda origin: False)
+    assert client.post("/api/agent/pair", headers=CROSS).status_code == 403
+    monkeypatch.setattr("backend.agent_access._ask_pair_dialog", lambda origin: True)
+    res = client.post("/api/agent/pair", headers=CROSS)
+    assert res.status_code == 200
+    assert res.get_json()["token"] == state.agent_token

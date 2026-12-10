@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
-import { request } from '../api/client'
+import { apiUrl, request } from '../api/client'
 import { trackIdentity } from '../utils/spotify'
 
 const DEFAULT_MAX_CONCURRENT = 4
@@ -110,7 +110,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
             updateDownloadTask(i, taskId, {
               state: 'completado',
               path: d.path || null,
-              coverUrl: d.path ? `/api/library/cover?path=${encodeURIComponent(d.path)}` : null,
+              coverUrl: d.path ? apiUrl(`/api/library/cover?path=${encodeURIComponent(d.path)}`) : null,
               percent: 100,
             })
             collapseTrackResults(i)

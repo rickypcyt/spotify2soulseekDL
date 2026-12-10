@@ -1,7 +1,7 @@
 import AudioPlayer from './AudioPlayer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Clock3, Download, Folder, Gauge, HardDrive, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
-import { requestJson } from '../api/client'
+import { apiUrl, requestJson } from '../api/client'
 import { Chip } from './ui'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import SearchActions from './SearchActions'
@@ -332,7 +332,7 @@ export default function SearchResults({
                       size="sm"
                       src={activePreview.savedPath
                         ? storedFileStreamUrl('downloads', activePreview.savedPath)
-                        : `/api/preview/stream?path=${encodeURIComponent(activePreview.path)}`}
+                        : apiUrl(`/api/preview/stream?path=${encodeURIComponent(activePreview.path)}`)}
                       className="min-w-0 flex-1"
                     />
                     <button

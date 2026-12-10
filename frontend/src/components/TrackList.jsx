@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Checkbox, TrackCardSkeleton } from './ui'
+import { apiUrl } from '../api/client'
 import TrackCard from './TrackCard'
 
 export default function TrackList({
@@ -172,12 +173,12 @@ export default function TrackList({
           >
             buscar todas
           </button>
-          <a href="/api/download/csv">
+          <a href={apiUrl('/api/download/csv')}>
             <button className="rounded border border-[#2C303D] px-2.5 py-1 text-xs text-[#8D93A6] transition-colors hover:border-[#3A3F4E] hover:text-[#E9EAF0]">
               exportar CSV
             </button>
           </a>
-          <a href="/api/download/soulseek">
+          <a href={apiUrl('/api/download/soulseek')}>
             <button className="rounded border border-[#2C303D] px-2.5 py-1 text-xs text-[#8D93A6] transition-colors hover:border-[#3A3F4E] hover:text-[#E9EAF0]">
               exportar búsquedas
             </button>

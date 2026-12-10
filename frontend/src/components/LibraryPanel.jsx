@@ -1,6 +1,6 @@
 import { Clock3, DownloadCloud, FolderOpen, FolderPlus, LoaderCircle, RefreshCw, Search, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { requestJson } from '../api/client'
+import { apiUrl, requestJson } from '../api/client'
 import LibraryTree from './LibraryTree'
 import TemporalesPanel from './TemporalesPanel'
 import TransfersPanel from './TransfersPanel'
@@ -145,9 +145,9 @@ export default function LibraryPanel({
   }
 
   const externalStreamUrl = (_dir, path) =>
-    `/api/library/external/stream?root=${encodeURIComponent(external.root)}&path=${encodeURIComponent(path)}`
+    apiUrl(`/api/library/external/stream?root=${encodeURIComponent(external.root)}&path=${encodeURIComponent(path)}`)
   const externalCoverUrl = (path) =>
-    `/api/library/external/cover?root=${encodeURIComponent(external.root)}&path=${encodeURIComponent(path)}`
+    apiUrl(`/api/library/external/cover?root=${encodeURIComponent(external.root)}&path=${encodeURIComponent(path)}`)
 
   // Playlists para el reproductor global (sin filtrar por la búsqueda de la biblioteca).
   const { actions: playerActions } = usePlayerState()
@@ -162,10 +162,10 @@ export default function LibraryPanel({
     buildFolderTree(sourceFiles, sourceFolders),
     {
       streamUrlFor: (path) => (externalRoot
-        ? `/api/library/external/stream?root=${encodeURIComponent(externalRoot)}&path=${encodeURIComponent(path)}`
-        : `/api/file/stream?dir=downloads&path=${encodeURIComponent(path)}`),
+        ? apiUrl(`/api/library/external/stream?root=${encodeURIComponent(externalRoot)}&path=${encodeURIComponent(path)}`)
+        : apiUrl(`/api/file/stream?dir=downloads&path=${encodeURIComponent(path)}`)),
       coverUrlFor: (path) => (externalRoot
-        ? `/api/library/external/cover?root=${encodeURIComponent(externalRoot)}&path=${encodeURIComponent(path)}`
+        ? apiUrl(`/api/library/external/cover?root=${encodeURIComponent(externalRoot)}&path=${encodeURIComponent(path)}`)
         : coverByPath?.[path] || ''),
       metadataFor: (path) => (externalRoot ? undefined : metadataByPath?.[path]),
     },

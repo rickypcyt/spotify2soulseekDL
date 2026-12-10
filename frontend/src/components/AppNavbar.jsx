@@ -1,12 +1,7 @@
 import StatusMenu from './StatusMenu'
 import { CheckCircle2, House, Library, LoaderCircle, ScrollText, Search, Settings } from 'lucide-react'
 
-const TAB_PATHS = {
-  main: '/',
-  settings: '/settings',
-  logs: '/logs',
-  library: '/library',
-}
+import { TAB_PATHS } from '../utils/tabs'
 
 const TAB_ICONS = {
   main: House,

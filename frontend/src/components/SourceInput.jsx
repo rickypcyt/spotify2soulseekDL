@@ -1,6 +1,7 @@
 import { Cloud, ListMusic, Search, Youtube } from 'lucide-react'
 import { useConfirm } from './ConfirmDialog.jsx'
 import { useState } from 'react'
+import { apiUrl, request } from '../api/client'
 import { FONT_MONO, formatSize } from '../constants'
 import LibraryAudioCard from './LibraryAudioCard'
 import RecommendConfig from './RecommendConfig'
@@ -41,7 +42,7 @@ export default function SourceInput({
     setSoundcloudLoading(true)
     setSoundcloudMessage('')
     try {
-      const res = await fetch('/api/soundcloud/download', {
+      const res = await request('/api/soundcloud/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: soundcloudUrl }),
@@ -65,7 +66,7 @@ export default function SourceInput({
     setYoutubeLoading(true)
     setYoutubeMessage('')
     try {
-      const res = await fetch('/api/youtube/download', {
+      const res = await request('/api/youtube/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: youtubeUrl }),
@@ -220,7 +221,7 @@ export default function SourceInput({
             <LibraryAudioCard
               file={downloadedPreview}
               streamUrl={storedFileStreamUrl?.('previews', downloadedPreview.path)}
-              coverUrl={`/api/library/cover?dir=previews&path=${encodeURIComponent(downloadedPreview.path)}`}
+              coverUrl={apiUrl(`/api/library/cover?dir=previews&path=${encodeURIComponent(downloadedPreview.path)}`)}
               onDownload={async (path, playlist) => {
                 const ok = await onSaveTemp?.(path, playlist)
                 if (ok !== false) setDownloadedPreview(null)

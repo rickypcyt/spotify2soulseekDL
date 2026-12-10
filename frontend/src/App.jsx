@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToastContainer, toast } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
-import { request, requestJson } from './api/client'
+import { apiUrl, request, requestJson } from './api/client'
+import { TAB_PATHS } from './utils/tabs'
 import AppNavbar from './components/AppNavbar'
 import LibraryPanel from './components/LibraryPanel'
 import LogsPanel from './components/LogsPanel'
@@ -204,7 +205,7 @@ function App() {
     setActivePlaylistKey(key)
     const tab = playlistTabs.find((t) => t.key === key)
     if (tab) setInputUrl(tab.url)
-    if (activeTab !== 'main') navigate('/')
+    if (activeTab !== 'main') navigate(TAB_PATHS.main)
   }, [playlistTabs, activeTab, navigate])
 
   const closePlaylistTab = useCallback((key) => {
@@ -432,10 +433,10 @@ function App() {
   }, [fetchDiagnostics, fetchLibraryIndex])
 
   const storedFileUrl = (dir, path) =>
-    `/api/file/download?dir=${encodeURIComponent(dir)}&path=${encodeURIComponent(path)}`
+    apiUrl(`/api/file/download?dir=${encodeURIComponent(dir)}&path=${encodeURIComponent(path)}`)
 
   const storedFileStreamUrl = (dir, path) =>
-    `/api/file/stream?dir=${encodeURIComponent(dir)}&path=${encodeURIComponent(path)}`
+    apiUrl(`/api/file/stream?dir=${encodeURIComponent(dir)}&path=${encodeURIComponent(path)}`)
 
   const refreshLibrary = () => fetchDiagnostics()
 
@@ -480,7 +481,7 @@ function App() {
     const map = {}
     if (libraryIndex) {
       for (const entry of Object.values(libraryIndex)) {
-        if (entry?.path) map[entry.path] = entry.cover_url || ''
+        if (entry?.path) map[entry.path] = apiUrl(entry.cover_url || '')
       }
     }
     return map

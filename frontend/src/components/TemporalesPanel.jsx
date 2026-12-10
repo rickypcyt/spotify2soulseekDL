@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react'
 import { useConfirm } from './ConfirmDialog.jsx'
+import { apiUrl } from '../api/client'
 import { formatSize } from '../constants'
 import TempFileCard from './TempFileCard'
 
@@ -45,7 +46,7 @@ export default function TemporalesPanel({
                 key={file.path}
                 file={{ ...file, name: file.path.split('/').pop() || file.path }}
                 streamUrl={storedFileStreamUrl('previews', file.path)}
-                coverUrl={`/api/library/cover?dir=previews&path=${encodeURIComponent(file.path)}`}
+                coverUrl={apiUrl(`/api/library/cover?dir=previews&path=${encodeURIComponent(file.path)}`)}
                 folders={localPlaylists}
                 formatSize={formatSize}
                 onSave={onSaveTemporaryPreview}
@@ -104,7 +105,7 @@ export default function TemporalesPanel({
                 key={file.path}
                 file={{ ...file, name: file.path.split('/').pop() || file.path }}
                 streamUrl={storedFileStreamUrl('previews', file.path)}
-                coverUrl={`/api/library/cover?dir=previews&path=${encodeURIComponent(file.path)}`}
+                coverUrl={apiUrl(`/api/library/cover?dir=previews&path=${encodeURIComponent(file.path)}`)}
                 folders={localPlaylists}
                 formatSize={formatSize}
                 onSave={onSaveTemporaryPreview}

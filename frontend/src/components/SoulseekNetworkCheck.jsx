@@ -1,5 +1,6 @@
 import { CheckCircle2, LoaderCircle, XCircle, Activity } from 'lucide-react'
 import { useState } from 'react'
+import { request } from '../api/client'
 import { FONT_MONO } from '../constants'
 
 const VERDICT_STYLES = {
@@ -18,7 +19,7 @@ export default function SoulseekNetworkCheck() {
     setRunning(true)
     setError('')
     try {
-      const res = await fetch('/api/network/soulseek-check', { method: 'POST' })
+      const res = await request('/api/network/soulseek-check', { method: 'POST' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       setResult(await res.json())
     } catch (err) {

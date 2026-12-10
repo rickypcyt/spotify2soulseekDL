@@ -16,6 +16,7 @@ import webbrowser
 
 import requests
 
+from backend.agent_access import pairing_url
 from backend.app import create_app
 from backend.bootstrap import ensure_slskd
 from backend.paths import data_dir, is_frozen
@@ -137,12 +138,23 @@ def _print_welcome(url: str) -> None:
     print("   Tus playlists de Spotify, descargadas desde Soulseek")
     print(bar)
     print()
-    print(f"   La interfaz se abrirá en tu navegador:  {url}")
+    print("   La interfaz se abrirá en tu navegador.")
+    print(f"   Servidor local:  {url}")
     print()
     print("   · Deja esta ventana abierta mientras usas la aplicación.")
     print("   · Al cerrarla, la app se detiene por completo.")
     print("   · Comandos:  --version · --check-update · --update")
     print()
+
+
+def _browser_url(local_url: str) -> str:
+    """Qué abrir al arrancar: la web publicada ya emparejada o la interfaz local.
+
+    ``SOULSEEK_UI=local`` fuerza la interfaz servida por el exe.
+    """
+    if os.getenv("SOULSEEK_UI", "web").lower() == "local":
+        return local_url
+    return pairing_url(state, local_url)
 
 
 def _open_browser_delayed(url: str, delay: float = 2.0) -> None:
@@ -212,9 +224,11 @@ def main() -> None:
                 time.sleep(0.25)
 
         atexit.register(state.slskd.stop)
+        open_url = _browser_url(url)
         try:
-            webbrowser.open(url)
-            print(f"[startup] Todo listo. Navegador abierto en {url}")
+            webbrowser.open(open_url)
+            print(f"[startup] Todo listo. Navegador abierto en {open_url.split('#')[0]}")
+            print(f"[startup] Interfaz local (sin internet): {url}")
             print("[startup] Puedes minimizar esta ventana; la app sigue funcionando.")
         except Exception:
             print(f"[startup] Abre manualmente: {url}")

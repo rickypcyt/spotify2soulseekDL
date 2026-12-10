@@ -104,6 +104,27 @@ La URL interna habitual de `slskd` es `http://127.0.0.1:5030`; su API key se gen
 
 Con `-SkipBuild` no se compila el frontend ni se empaqueta: el backend corre directamente con `py -3.13 -m backend.spotify_web` y sirve el último `frontend/dist` disponible. Usa la misma base de datos que el exe (`dist/data`), así que la configuración y la biblioteca se comparten entre ambos modos. Si nunca se ha compilado el frontend, se compila una única vez.
 
+## Versión web
+
+La interfaz también se publica en Vercel: <https://spotify2soulseek-dl.vercel.app/>.
+Soulseek no puede funcionar dentro de un navegador, así que la web se conecta al servidor que corre en tu PC:
+
+1. Si la web no encuentra el servidor, muestra **Descargar servidor** (el ZIP del último release).
+2. Al ejecutar `spotify2soulseek.exe`, se abre la web ya emparejada con tu servidor.
+3. Si abres la web por tu cuenta y el servidor está corriendo, pulsa **Conectar** y acepta el aviso que aparece en el PC.
+
+Seguridad: la API local solo acepta peticiones de otras webs si vienen del dominio de la interfaz publicada **y** llevan el token de emparejamiento (`data/agent_token`; bórralo para revocar el acceso). También rechaza cabeceras `Host` que no sean locales, para evitar *DNS rebinding*.
+
+Variables de entorno:
+
+| Variable | Uso |
+|---|---|
+| `SOULSEEK_UI=local` | Al arrancar, abre la interfaz servida por el exe (`http://127.0.0.1:5000`) en vez de la web. |
+| `SOULSEEK_WEB_URL` | URL de la interfaz web (por defecto, la de Vercel). |
+| `SOULSEEK_WEB_ORIGINS` | Orígenes extra permitidos, separados por comas. |
+
+Despliegue en Vercel: proyecto con Root Directory `frontend` (framework Vite). Cada push a `main` la publica. Al construir en Vercel (`VERCEL=1`), `vite.config.js` activa el modo web (`VITE_API_BASE=http://127.0.0.1:5000`) y toma la versión de `backend/version.py`; `frontend/vercel.json` redirige las rutas de la SPA a `index.html`.
+
 ## Actualizaciones
 
 El ejecutable puede consultar GitHub Releases y actualizarse a sí mismo desde la terminal:
