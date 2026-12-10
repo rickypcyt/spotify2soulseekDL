@@ -115,6 +115,18 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path dist/spotify2soulseek -DestinationPath dist/spotify2soulseek-windows.zip
 
+      # «Solo servidor»: el mismo programa con mode.txt = server (sin ventana; se
+      # usa desde la web /app). Se actualiza con el mismo zip de arriba: robocopy
+      # no borra mode.txt, así que el modo se conserva.
+      - name: Create server-only zip
+        shell: pwsh
+        run: |
+          $stage = "dist/_server/spotify2soulseek"
+          New-Item -ItemType Directory -Force (Split-Path $stage) | Out-Null
+          Copy-Item -Recurse dist/spotify2soulseek $stage
+          Set-Content -Path "$stage/mode.txt" -Value "server" -NoNewline
+          Compress-Archive -Path $stage -DestinationPath dist/spotify2soulseek-server-windows.zip
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -123,4 +135,5 @@ jobs:
           files: |
             dist/spotify2soulseek-setup.exe
             dist/spotify2soulseek-windows.zip
+            dist/spotify2soulseek-server-windows.zip
           generate_release_notes: true

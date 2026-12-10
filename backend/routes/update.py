@@ -93,6 +93,22 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 return jsonify({"error": f"No se pudo cambiar el inicio con Windows: {exc}"}), 500
         return jsonify({"available": available, "enabled": available and desktop.autostart_enabled()})
 
+    @bp.route("/api/app/mode", methods=["GET", "POST"])
+    def api_app_mode():
+        """Ventana propia o solo servidor (se aplica al reiniciar el programa)."""
+        from backend import desktop
+
+        available = is_frozen()
+        if request.method == "POST":
+            if not available:
+                return jsonify({"error": "Solo disponible en el programa empaquetado."}), 400
+            mode = str((request.get_json(silent=True) or {}).get("mode", ""))
+            try:
+                desktop.set_app_mode(mode)
+            except (ValueError, OSError) as exc:
+                return jsonify({"error": str(exc)}), 400
+        return jsonify({"available": available, "mode": desktop.app_mode()})
+
     @bp.post("/api/slskd/restart")
     def api_slskd_restart():
         state.slskd.stop()

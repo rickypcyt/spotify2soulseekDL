@@ -1,12 +1,21 @@
-// Si la app se publica bajo una subruta (VITE_BASE=/algo/), las rutas la incluyen;
-// en Vercel y servida por el exe vive en la raíz. BASE_URL lo fija Vite con `base`.
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
+import { REMOTE_MODE } from '../api/client'
+
+// Base de las rutas de la app:
+// - servida por el exe (ventana o navegador local): la raíz.
+// - en la web publicada: /app (la raíz es la landing de descarga).
+// VITE_BASE (BASE_URL) se suma si se publica bajo una subruta.
+export const APP_BASE = `${import.meta.env.BASE_URL.replace(/\/$/, '')}${REMOTE_MODE ? '/app' : ''}`
 
 export const TAB_PATHS = {
-  main: `${BASE}/`,
-  settings: `${BASE}/settings`,
-  logs: `${BASE}/logs`,
-  library: `${BASE}/library`,
+  main: `${APP_BASE}/`,
+  settings: `${APP_BASE}/settings`,
+  logs: `${APP_BASE}/logs`,
+  library: `${APP_BASE}/library`,
+}
+
+/** ¿Esta ruta es de la app (y no de la landing)? */
+export function isAppPath(pathname) {
+  return !REMOTE_MODE || pathname === APP_BASE || pathname.startsWith(`${APP_BASE}/`)
 }
 
 export function tabFromPath(pathname) {

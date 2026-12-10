@@ -108,3 +108,18 @@ def test_launch_from_web_does_not_open_browser(monkeypatch):
     assert desktop.launched_quietly()
     monkeypatch.setattr(desktop.sys, "argv", ["app.exe"])
     assert not desktop.launched_quietly()
+
+
+def test_app_mode_file(tmp_path, monkeypatch):
+    from backend import desktop
+
+    monkeypatch.delenv("SOULSEEK_MODE", raising=False)
+    monkeypatch.setattr(desktop, "_mode_path", lambda: tmp_path / "mode.txt")
+    assert desktop.app_mode() == "window"
+    desktop.set_app_mode("server")
+    assert (tmp_path / "mode.txt").read_text(encoding="utf-8") == "server"
+    assert desktop.app_mode() == "server"
+    desktop.set_app_mode("window")
+    assert not (tmp_path / "mode.txt").exists()
+    (tmp_path / "mode.txt").write_text("cualquier-cosa", encoding="utf-8")
+    assert desktop.app_mode() == "window"

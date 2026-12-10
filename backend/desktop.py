@@ -26,6 +26,13 @@ BACKGROUND_FLAG = "--background"
 PROTOCOL = "spotify2soulseek"
 FROM_WEB_FLAG = "--from-web"
 
+# Dos formas de usar el programa (mismo exe):
+# - "window": ventana propia con la interfaz (por defecto).
+# - "server": solo el servidor; la interfaz se usa desde el navegador (web /app).
+# El ZIP «solo servidor» trae mode.txt con "server"; se cambia en Configuración.
+MODES = ("window", "server")
+MODE_FILE = "mode.txt"
+
 
 # --- procesos hijos sin ventana ------------------------------------------------
 
@@ -132,6 +139,36 @@ def running_instance(local_url: str) -> bool:
         return response.ok and response.json().get("app") == APP_NAME
     except (requests.RequestException, ValueError):
         return False
+
+
+# --- modo del programa -----------------------------------------------------------
+
+def _mode_path() -> Path:
+    from backend.paths import exe_dir
+
+    return exe_dir() / MODE_FILE
+
+
+def app_mode() -> str:
+    """Modo actual: SOULSEEK_MODE, o mode.txt junto al exe, o "window"."""
+    forced = os.getenv("SOULSEEK_MODE", "").strip().lower()
+    if forced in MODES:
+        return forced
+    try:
+        value = _mode_path().read_text(encoding="utf-8").strip().lower()
+    except OSError:
+        return "window"
+    return value if value in MODES else "window"
+
+
+def set_app_mode(mode: str) -> None:
+    if mode not in MODES:
+        raise ValueError(f"Modo desconocido: {mode}")
+    path = _mode_path()
+    if mode == "window":
+        path.unlink(missing_ok=True)  # sin archivo = modo por defecto
+    else:
+        path.write_text(mode, encoding="utf-8")
 
 
 # --- ventana del programa -------------------------------------------------------

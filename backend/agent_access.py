@@ -29,7 +29,8 @@ from backend.version import APP_VERSION
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
 
-DEFAULT_WEB_URL = "https://spotify2soulseek-dl.vercel.app/"
+# La web app vive en /app (la raíz es la landing de descarga).
+DEFAULT_WEB_URL = "https://spotify2soulseek-dl.vercel.app/app"
 # Versión del protocolo web ↔ servidor. Súbela SOLO cuando un cambio en la API
 # rompa la compatibilidad con la web publicada (y sube REQUIRED_AGENT_API en
 # frontend/src/components/AgentGate.jsx). Así no importa si Vercel publica la web

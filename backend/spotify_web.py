@@ -15,7 +15,7 @@ import webbrowser
 
 import requests
 
-from backend.agent_access import web_url
+from backend.agent_access import pairing_url, web_url
 from backend.app import create_app
 from backend.bootstrap import ensure_slskd
 from backend.paths import data_dir, is_frozen
@@ -242,7 +242,13 @@ def _run_desktop(host: str, port: int, url: str) -> None:
                 break
             time.sleep(0.25)
 
+    server_mode = desktop.app_mode() == "server"
     if desktop.running_instance(url):
+        if server_mode:
+            # Solo servidor: abrirlo de nuevo abre la web (salvo si la web lo pidió).
+            if not desktop.launched_quietly():
+                webbrowser.open(pairing_url(state, url))
+            return
         print("[startup] Ya hay una ventana abierta: se trae al frente.")
         try:
             http.post(f"{url}/api/app/focus", timeout=3)
@@ -268,6 +274,14 @@ def _run_desktop(host: str, port: int, url: str) -> None:
     server.start()
     _wait_until_listening(url)
     threading.Thread(target=_start_slskd, daemon=True).start()
+
+    if server_mode:
+        # Sin ventana: la interfaz es la web (/app), emparejada con este servidor.
+        # Se cierra desde la web: menú ⏻ → Cerrar programa.
+        if not desktop.launched_quietly():
+            webbrowser.open(pairing_url(state, url))
+            print(f"[startup] Modo servidor. Web abierta en {web_url()}")
+        threading.Event().wait()
 
     opened = desktop.run_window(
         url,

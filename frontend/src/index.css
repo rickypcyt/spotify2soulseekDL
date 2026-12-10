@@ -10,7 +10,7 @@
   color-scheme: dark;
 
   /* Paleta (canales RGB, para poder usar opacidad: bg-accent/10).
-     Gris oscuro neutro + verde (acento principal) + azul (acento secundario). */
+     Gris oscuro neutro + celeste (acento principal) + azul (acento secundario). */
   --c-bg: 17 18 20;          /* #111214 fondo de la página */
   --c-sunken: 12 13 15;      /* #0C0D0F campos y zonas hundidas */
   --c-surface: 26 28 31;     /* #1A1C1F tarjetas y paneles */
@@ -20,7 +20,7 @@
   --c-fg: 236 238 240;       /* #ECEEF0 texto */
   --c-muted: 144 151 160;    /* #9097A0 texto secundario */
   --c-dim: 94 100 108;       /* #5E646C texto apagado */
-  --c-accent: 43 212 125;    /* #2BD47D verde: acento principal */
+  --c-accent: 125 211 252;   /* #7DD3FC celeste: acento principal */
   --c-accent-2: 59 158 255;  /* #3B9EFF azul: hover, foco, enlaces */
 
   --ui-bg: rgb(var(--c-bg));

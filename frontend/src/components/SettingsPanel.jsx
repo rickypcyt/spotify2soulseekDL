@@ -75,6 +75,52 @@ function AutostartSetting() {
   )
 }
 
+/** Ventana propia o solo servidor (se aplica al reiniciar el programa). */
+function ModeSetting() {
+  const [state, setState] = useState(null) // { available, mode }
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    requestJson('/api/app/mode').then(setState).catch(() => setState({ available: false }))
+  }, [])
+
+  if (!state?.available) return null
+  const choose = async (mode) => {
+    if (mode === state.mode) return
+    try {
+      setState(await requestJson('/api/app/mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      }))
+      setSaved(true)
+    } catch (err) {
+      toast.error(err.message)
+    }
+  }
+  const option = (mode, title, text) => (
+    <button
+      type="button"
+      onClick={() => choose(mode)}
+      aria-pressed={state.mode === mode}
+      className={`btn-icon flex-1 rounded-lg border !p-3 text-left transition-colors ${state.mode === mode ? '!border-accent !bg-accent/10' : '!border-line hover:!bg-surface-2'}`}
+    >
+      <span className={`block text-sm font-semibold ${state.mode === mode ? 'text-accent' : 'text-fg'}`}>{title}</span>
+      <span className="mt-0.5 block text-xs text-muted">{text}</span>
+    </button>
+  )
+  return (
+    <section className="rounded-xl border border-line bg-surface p-4">
+      <h3 className="text-base font-semibold text-fg">Cómo se abre el programa</h3>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        {option('window', 'Ventana propia', 'Aparece en la barra de tareas; cerrarla cierra el programa.')}
+        {option('server', 'Solo servidor', 'Sin ventana; lo usas desde el navegador en la web (/app).')}
+      </div>
+      {saved && <p className="mt-2 text-xs text-accent-2">Guardado. Se aplica la próxima vez que abras el programa (o con ⏻ → Reiniciar programa).</p>}
+    </section>
+  )
+}
+
 export default function SettingsPanel({ config, onChange, onSave, saving }) {
   const update = (key, value) => onChange((current) => ({ ...current, [key]: value }))
 
@@ -87,6 +133,7 @@ export default function SettingsPanel({ config, onChange, onSave, saving }) {
       }}
     >
       <AutostartSetting />
+      <ModeSetting />
 
       <Section icon={Music2} title="Spotify" description="Para leer tus playlists. Los secretos se guardan en el almacén seguro del sistema.">
         <Field label="Client ID">
