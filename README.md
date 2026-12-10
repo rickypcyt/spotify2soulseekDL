@@ -27,16 +27,16 @@ cd Documents
 Con `git` instalado:
 
 ```powershell
-git clone https://github.com/rickypcyt/soulseek-spotify2csv-downloader.git
-cd soulseek-spotify2csv-downloader
+git clone https://github.com/rickypcyt/spotify2soulseekDL.git
+cd spotify2soulseekDL
 ```
 
 Sin `git`, este bloque descarga el ZIP y lo descomprime (todo desde PowerShell):
 
 ```powershell
-Invoke-WebRequest -Uri "https://github.com/rickypcyt/soulseek-spotify2csv-downloader/archive/refs/heads/main.zip" -OutFile "soulseek.zip"
+Invoke-WebRequest -Uri "https://github.com/rickypcyt/spotify2soulseekDL/archive/refs/heads/main.zip" -OutFile "soulseek.zip"
 Expand-Archive soulseek.zip -DestinationPath .
-cd soulseek-spotify2csv-downloader-main
+cd spotify2soulseekDL-main
 ```
 
 ### 4. Ejecutar
@@ -479,6 +479,6 @@ _common.ps1                   # funciones compartidas por los scripts
 
 Consulta la licencia del repositorio para las condiciones del proyecto:
 
-<https://github.com/rickypcyt/soulseek-spotify2csv-downloader>
+<https://github.com/rickypcyt/spotify2soulseekDL>
 
 La integración con Soulseek se realiza mediante [`slskd`](https://github.com/slskd/slskd), un proyecto independiente.

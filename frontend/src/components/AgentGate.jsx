@@ -9,7 +9,7 @@ import {
 } from '../api/client'
 
 const DOWNLOAD_URL = import.meta.env.VITE_DOWNLOAD_URL
-  || 'https://github.com/rickypcyt/soulseek-spotify2csv-downloader/releases/latest/download/spotify2soulseek-windows.zip'
+  || 'https://github.com/rickypcyt/spotify2soulseekDL/releases/latest/download/spotify2soulseek-windows.zip'
 const WEB_VERSION = import.meta.env.VITE_APP_VERSION || ''
 const RETRY_MS = 3000
 
@@ -24,6 +24,18 @@ function consumePairingHash() {
     setAgentConnection({ token, ...(apiBase && isLoopbackApiBase(`${apiBase.replace(/\/$/, '')}/`) ? { apiBase } : {}) })
   }
   window.history.replaceState(null, '', window.location.pathname + window.location.search)
+}
+
+/** ¿Hay *algo* escuchando en el puerto? (respuesta opaca, sin CORS).
+ *  Sirve para distinguir «no hay servidor» de «servidor antiguo sin soporte web». */
+async function serverListening() {
+  const { apiBase } = getAgentConnection()
+  try {
+    await fetch(`${apiBase}/`, { mode: 'no-cors', cache: 'no-store' })
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function ping() {
@@ -73,7 +85,7 @@ function VersionBanner({ serverVersion }) {
 }
 
 function AgentGateRemote({ children }) {
-  // checking · offline · unpaired · pairing · ready
+  // checking · offline · outdated · unpaired · pairing · ready
   const [status, setStatus] = useState(() => {
     consumePairingHash() // antes del primer ping
     return 'checking'
@@ -94,8 +106,9 @@ function AgentGateRemote({ children }) {
         setServerVersion(data.version || '')
         setStatus(data.paired ? 'ready' : 'unpaired')
       } catch {
+        const listening = await serverListening()
         if (cancelled) return
-        setStatus('offline')
+        setStatus(listening ? 'outdated' : 'offline')
         timer = setTimeout(run, RETRY_MS)
       }
     }
@@ -167,6 +180,34 @@ function AgentGateRemote({ children }) {
               : <><MonitorSmartphone size={16} /> Conectar</>}
           </button>
         </div>
+      </Shell>
+    )
+  }
+
+  if (status === 'outdated') {
+    return (
+      <Shell>
+        <div className="flex items-start gap-3">
+          <AlertTriangle size={20} className="mt-0.5 shrink-0 text-[#E5B567]" />
+          <div>
+            <h2 className="text-base font-medium text-[#E9EAF0]">Tu servidor está desactualizado</h2>
+            <p className="mt-1 text-sm leading-relaxed text-[#8D93A6]">
+              spotify2soulseek está abierto en tu PC, pero es una versión que no puede conectarse con esta web.
+              Cierra su ventana, descarga la última versión y ábrela.
+            </p>
+          </div>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <a href={DOWNLOAD_URL} className={primaryButton}>
+            <Download size={16} /> Descargar la última versión
+          </a>
+          <button type="button" onClick={recheck} className={secondaryButton}>
+            <RefreshCw size={14} /> Reintentar
+          </button>
+        </div>
+        <p className="mt-4 text-xs text-[#565C6E]">
+          También puedes actualizar desde una terminal: <code className="text-[#8D93A6]">spotify2soulseek.exe --update</code>
+        </p>
       </Shell>
     )
   }

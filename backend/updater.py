@@ -27,7 +27,7 @@ import requests
 from backend.paths import exe_dir, is_frozen
 from backend.version import APP_VERSION
 
-GITHUB_REPO = "rickypcyt/soulseek-spotify2csv-downloader"
+GITHUB_REPO = "rickypcyt/spotify2soulseekDL"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 EXE_ASSET_NAME = "spotify2soulseek.exe"
 ZIP_ASSET_NAME = "spotify2soulseek-windows.zip"
