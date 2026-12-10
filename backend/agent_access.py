@@ -75,7 +75,7 @@ def load_or_create_token(path: Path) -> str:
     return token
 
 
-def _host_allowed(host_header: str) -> bool:
+def host_allowed(host_header: str) -> bool:
     bind_host = os.getenv("SOULSEEK_HOST", "127.0.0.1")
     if bind_host in ("0.0.0.0", "::"):
         return True  # escucha en la red a propósito: no se puede acotar el Host
@@ -128,7 +128,7 @@ def install(app: Flask, state: RuntimeState) -> None:
     def _guard():
         if not request.path.startswith("/api/"):
             return None
-        if not _host_allowed(request.host):
+        if not host_allowed(request.host):
             return jsonify({"error": "Host no permitido"}), 403
         if not _is_cross_site():
             return None

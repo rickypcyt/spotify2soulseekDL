@@ -52,20 +52,20 @@ Set-ExecutionPolicy -Scope Process Bypass
 En la primera ejecución, `build.ps1`:
 
 1. Comprueba si existen Python 3.13 y Node.js; si faltan, pregunta si quieres instalarlos automáticamente con `winget`.
-2. Instala las dependencias de Python (`config/requirements.txt`) y del frontend (`npm install`).
-3. Compila el frontend con `npm run build`.
-4. Descarga `slskd` y lo empaqueta junto a la aplicación.
-5. Genera el ejecutable `dist\spotify2soulseek.exe` con PyInstaller.
-6. Inicia la aplicación.
+2. Instala las dependencias de Python (`config/requirements.txt`).
+3. Descarga `slskd` y lo empaqueta junto a la aplicación.
+4. Genera el ejecutable `dist\spotify2soulseek\spotify2soulseek.exe` con PyInstaller.
+
+La interfaz no va dentro del exe: es la web publicada en Vercel (ver [Versión web](#versión-web)). Node.js solo hace falta para `dev.ps1`.
 
 La primera vez puede tardar varios minutos (descargas y empaquetado). Las siguientes ejecuciones solo recompilan lo que haya cambiado.
 
 ### 5. Qué debería pasar
 
-Al terminar, `spotify2soulseek.exe` abre una **consola con los logs** de la aplicación y el navegador se abre automáticamente en:
+Al terminar, `spotify2soulseek.exe` abre una **consola con los logs** de la aplicación y el navegador se abre automáticamente en la web, ya conectada a tu PC:
 
 ```text
-http://127.0.0.1:5000/
+https://spotify2soulseek-dl.vercel.app/
 ```
 
 **Cerrar la consola detiene el programa.** Cuando se ejecuta como `.exe`, los logs también se guardan en `data/spotify2soulseek.log` junto al ejecutable.
@@ -106,7 +106,14 @@ Con `-SkipBuild` no se compila el frontend ni se empaqueta: el backend corre dir
 
 ## Versión web
 
-La interfaz también se publica en Vercel: <https://spotify2soulseek-dl.vercel.app/>.
+Hay dos formas de usar la interfaz:
+
+| | Dónde | Para qué |
+|---|---|---|
+| **Release** | <https://spotify2soulseek-dl.vercel.app/> | Usuarios: la web pública + el exe como motor en el PC |
+| **Dev interna** | `http://localhost:5173` (`.\dev.ps1`) | Desarrollo: Vite con hot reload y backend desde fuente |
+
+El exe no trae interfaz propia: si alguien abre `http://127.0.0.1:5000`, lo redirige a la web.
 Soulseek no puede funcionar dentro de un navegador, así que la web se conecta al servidor que corre en tu PC:
 
 1. Si la web no encuentra el servidor, muestra **Descargar servidor** (el ZIP del último release).
@@ -119,7 +126,6 @@ Variables de entorno:
 
 | Variable | Uso |
 |---|---|
-| `SOULSEEK_UI=local` | Al arrancar, abre la interfaz servida por el exe (`http://127.0.0.1:5000`) en vez de la web. |
 | `SOULSEEK_WEB_URL` | URL de la interfaz web (por defecto, la de Vercel). |
 | `SOULSEEK_WEB_ORIGINS` | Orígenes extra permitidos, separados por comas. |
 

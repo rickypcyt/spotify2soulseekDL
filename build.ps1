@@ -7,7 +7,7 @@ param([switch]$Force)
 . (Join-Path $PSScriptRoot "_common.ps1")
 
 Initialize-Python -Force:$Force
-Update-Frontend -Force:$Force
+# La interfaz no va en el exe: se publica en Vercel (dev local: dev.ps1).
 Stop-SoulseekProcesses
 Initialize-AppData
 

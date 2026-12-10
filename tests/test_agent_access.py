@@ -97,3 +97,20 @@ def test_ping_reports_protocol_version(client_state):
     client, _ = client_state
     data = client.get("/api/agent/ping", headers=CROSS).get_json()
     assert data["api"] >= 1
+
+
+def test_release_redirects_root_to_paired_web(client_state, monkeypatch):
+    client, state = client_state
+    monkeypatch.setattr("backend.paths.is_frozen", lambda: True)
+    res = client.get("/settings")
+    assert res.status_code == 302
+    location = res.headers["Location"]
+    assert location.startswith(DEFAULT_WEB_URL)
+    assert f"pair={state.agent_token}" in location
+
+
+def test_release_redirect_rejects_foreign_host(client_state, monkeypatch):
+    client, _ = client_state
+    monkeypatch.setattr("backend.paths.is_frozen", lambda: True)
+    res = client.get("/", headers={"Host": "attacker.example:5000"})
+    assert res.status_code == 403

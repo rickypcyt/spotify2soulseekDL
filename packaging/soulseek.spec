@@ -42,8 +42,8 @@ _vendor_slskd = os.path.join(ROOT, "vendor", "slskd")
 if os.path.isdir(_vendor_slskd):
     datas += [(_vendor_slskd, "vendor/slskd")]
 
-# --- Frontend build output (read-only resource) ---
-datas += [(os.path.join(ROOT, "frontend", "dist"), "frontend/dist")]
+# La interfaz NO va en el exe: es la web publicada (Vercel). El exe es solo el
+# servidor local (API + slskd) y redirige / a la web.
 
 a = Analysis(
     [os.path.join(ROOT, "backend", "spotify_web.py")],
