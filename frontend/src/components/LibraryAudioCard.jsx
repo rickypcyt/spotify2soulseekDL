@@ -90,6 +90,7 @@ export default function LibraryAudioCard({
   quickSaveLabel = '',
   onQuickSave,
   showPlayer = true,
+  compactActions = false,
 }) {
   const audioRef = useRef(null)
   const [duration, setDuration] = useState(0)
@@ -318,7 +319,7 @@ export default function LibraryAudioCard({
         {metadataEditor}
 
         {/* 4. Acciones con texto */}
-        <div className="grid grid-cols-2 gap-2 border-t border-[#2C303D] pt-4 sm:grid-cols-3 lg:grid-cols-4">
+        <div className={`grid grid-cols-2 gap-2 ${compactActions ? '' : 'border-t border-[#2C303D] pt-4 sm:grid-cols-3 lg:grid-cols-4'}`}>
           {quickSaveLabel && onQuickSave && (
             <ActionButton
               wide

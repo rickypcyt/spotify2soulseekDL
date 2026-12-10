@@ -129,6 +129,56 @@ export function useLibraryOps({ fetchDiagnostics }) {
     }
   }, [movePreviewToFolder, fetchDiagnostics])
 
+  // Varias canciones a la vez (selección múltiple): un solo refresco y un solo aviso.
+  const moveLibraryFiles = useCallback(async (sources, targetFolder) => {
+    if (sources.length === 1) {
+      await moveLibraryFile(sources[0], targetFolder)
+      return
+    }
+    let moved = 0
+    const failures = []
+    for (const source of sources) {
+      try {
+        if (source.dir === 'previews') await movePreviewToFolder(source.path, targetFolder)
+        else {
+          await requestJson('/api/library/move', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source_dir: source.dir, source_path: source.path, target_folder: targetFolder }),
+          })
+        }
+        moved += 1
+      } catch (err) {
+        failures.push(`${source.path.split('/').pop()}: ${err.message}`)
+      }
+    }
+    await fetchDiagnostics()
+    const where = targetFolder ? ` a ${targetFolder}` : ' a «Sin playlist»'
+    if (moved) toast.success(`${moved} ${moved === 1 ? 'canción movida' : 'canciones movidas'}${where}`)
+    if (failures.length) toast.error(`No se pudieron mover ${failures.length}: ${failures.slice(0, 3).join(' · ')}`)
+  }, [moveLibraryFile, movePreviewToFolder, fetchDiagnostics])
+
+  // Borrado múltiple: una confirmación, un refresco.
+  const deleteLibraryFiles = useCallback(async (paths) => {
+    let deleted = 0
+    for (const path of paths) {
+      try {
+        const response = await request('/api/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path, dir: 'downloads' }),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (response.ok && !data.error) deleted += 1
+      } catch {
+        // se informa abajo con el total
+      }
+    }
+    await fetchDiagnostics()
+    if (deleted) toast.success(`${deleted} ${deleted === 1 ? 'archivo eliminado' : 'archivos eliminados'}`)
+    if (deleted < paths.length) toast.error(`No se pudieron borrar ${paths.length - deleted}`)
+  }, [fetchDiagnostics])
+
   const createLibraryFolder = useCallback(async () => {
     const folderName = newLibraryFolderName.trim()
     if (!folderName) return
@@ -171,6 +221,8 @@ export function useLibraryOps({ fetchDiagnostics }) {
     cancelTransfer,
     saveTemporaryPreviewToLibrary,
     moveLibraryFile,
+    moveLibraryFiles,
+    deleteLibraryFiles,
     renameLibraryFile,
     createLibraryFolder,
     deleteLibraryFolder,

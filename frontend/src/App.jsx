@@ -176,8 +176,8 @@ function App() {
   const { spotifyAuth, startSpotifyAuth } = useSpotifyAuth()
 
   const {
-    newLibraryFolderName, setNewLibraryFolderName, dragOverLibraryFolder, setDragOverLibraryFolder,
-    deleteItem, cleanupAll, cancelTransfer, saveTemporaryPreviewToLibrary, moveLibraryFile, renameLibraryFile, createLibraryFolder, deleteLibraryFolder,
+    newLibraryFolderName, setNewLibraryFolderName,
+    deleteItem, cleanupAll, cancelTransfer, saveTemporaryPreviewToLibrary, moveLibraryFile, moveLibraryFiles, deleteLibraryFiles, renameLibraryFile, createLibraryFolder, deleteLibraryFolder,
   } = useLibraryOps({ fetchDiagnostics })
 
   // ---- playlist tabs ----
@@ -689,8 +689,6 @@ function App() {
                 onSearchCover={searchAndEmbedCover}
                 onRenameFile={renameLibraryFile}
                 onConvertFlac={convertLibraryFileToFlac}
-                movePlaylists={localPlaylists}
-                onMoveToPlaylist={(path, folder) => moveLibraryFile({ dir: 'downloads', path }, folder)}
                 onRevealFile={(path) => revealFile(path, 'downloads')}
                 bpmByPath={bpmByPath}
                 onSyncBpm={syncLibraryBpm}
@@ -698,9 +696,9 @@ function App() {
                 metadataByPath={metadataByPath}
                 onUpdateMetadata={updateLibraryMetadata}
                 onSearchMetadata={searchAndUpdateMetadata}
-                dragOverFolder={dragOverLibraryFolder}
-                onDragOverFolder={setDragOverLibraryFolder}
                 onMoveFile={moveLibraryFile}
+                onMoveFiles={moveLibraryFiles}
+                onDeleteFiles={deleteLibraryFiles}
                 storedFileStreamUrl={storedFileStreamUrl}
                 onDeleteFile={deleteItem}
                 transfersProps={{
