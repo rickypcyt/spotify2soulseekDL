@@ -59,6 +59,7 @@ html {
 body {
   margin: 0;
 
+  font-family: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   background: var(--ui-bg);
   color: var(--ui-text);
 
