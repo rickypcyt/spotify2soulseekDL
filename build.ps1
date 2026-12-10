@@ -11,23 +11,8 @@ Initialize-Python -Force:$Force
 Stop-SoulseekProcesses
 Initialize-AppData
 
-$vendorSlskd = Join-Path $Root "vendor\slskd"
-function Find-Slskd { Get-ChildItem -Path $vendorSlskd -Filter "slskd.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1 }
-if (-not (Find-Slskd)) {
-    Write-Host "Descargando slskd para empaquetar..."
-    & $Python -c "from backend.bootstrap import download_slskd; download_slskd()"
-    if ($LASTEXITCODE -ne 0 -or -not (Find-Slskd)) { throw "Falló la descarga de slskd." }
-}
-
-# yt-dlp y deno van junto al exe: así no se descargan en el primer uso del PC de destino.
-$vendorYtdlp = Join-Path $Root "vendor\yt-dlp"
-if (-not (Test-Path (Join-Path $vendorYtdlp "yt-dlp.exe")) -or -not (Test-Path (Join-Path $vendorYtdlp "deno.exe"))) {
-    Write-Host "Descargando yt-dlp y deno para empaquetar..."
-    & $Python -c "from backend.youtube_service import _download_ytdlp, _download_deno; _download_ytdlp(); _download_deno()"
-}
-foreach ($tool in @("yt-dlp.exe", "deno.exe")) {
-    if (-not (Test-Path (Join-Path $vendorYtdlp $tool))) { throw "No se pudo obtener $tool." }
-}
+# slskd, ffmpeg, yt-dlp y deno no se empaquetan: la app los descarga la primera vez
+# que hacen falta (igual que el release).
 
 # PyInstaller borra dist\spotify2soulseek entero: se apartan los datos del usuario y se restauran.
 $backup = Join-Path $Root "dist\_data_backup"
@@ -61,9 +46,6 @@ try {
 }
 
 if (-not (Test-Path $ExePath)) { throw "No se encontró $ExePath tras el build." }
-foreach ($tool in @("yt-dlp.exe", "deno.exe")) {
-    Copy-Item -Force (Join-Path $vendorYtdlp $tool) (Join-Path $AppDir $tool)
-}
 
 # Zip para enviar/publicar SIN datos personales (token de Spotify, configuración,
 # historial) ni archivos que la app genera al usarla.
@@ -75,7 +57,7 @@ $stageApp = Join-Path $stage "spotify2soulseek"
 if ($LASTEXITCODE -ge 8) { throw "Falló la copia para el zip (robocopy $LASTEXITCODE)." }
 # Solo se quita lo de la RAÍZ de la app: los filtros de robocopy (/XD, /XF) actúan en todas
 # las subcarpetas y se llevarían, por ejemplo, el slskd incluido en _internal.
-foreach ($item in @("data", "wwwroot", "slskd.exe", "_update_new", "_update.zip", "_update.cmd")) {
+foreach ($item in @("data", "wwwroot", "slskd", "slskd.exe", "ffmpeg.exe", "yt-dlp.exe", "deno.exe", "_update_new", "_update.zip", "_update.cmd")) {
     $path = Join-Path $stageApp $item
     if (Test-Path $path) { Remove-Item -Recurse -Force $path }
 }
@@ -83,7 +65,24 @@ if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
 Compress-Archive -Path (Join-Path $stage "spotify2soulseek") -DestinationPath $zipPath
 Remove-Item -Recurse -Force $stage
 
+# Instalador (si Inno Setup 6 está instalado: winget install JRSoftware.InnoSetup).
+$iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+$setupPath = Join-Path $Root "dist\spotify2soulseek-setup.exe"
+if (Test-Path $iscc) {
+    $version = (Select-String -Path (Join-Path $Root "backend\version.py") -Pattern 'APP_VERSION = "(.+)"').Matches[0].Groups[1].Value
+    # Inno Setup empaqueta dist\spotify2soulseek: se usa la copia limpia (sin datos personales).
+    & robocopy $AppDir $stageApp /E /NFL /NDL /NJH /NJS | Out-Null
+    foreach ($item in @("data", "wwwroot", "slskd", "slskd.exe", "ffmpeg.exe", "yt-dlp.exe", "deno.exe", "_update_new", "_update.zip", "_update.cmd")) {
+        $path = Join-Path $stageApp $item
+        if (Test-Path $path) { Remove-Item -Recurse -Force $path }
+    }
+    & $iscc "/DAppVersion=$version" "/DSourceDir=$stageApp" (Join-Path $Root "packaging\installer.iss") | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Falló Inno Setup." }
+    Remove-Item -Recurse -Force $stage
+}
+
 Write-Host "Listo:"
 Write-Host "  App:  $ExePath"
-Write-Host "  Zip:  $zipPath  (esto es lo que se envía)"
+Write-Host "  Zip:  $zipPath"
+if (Test-Path $setupPath) { Write-Host "  Instalador:  $setupPath  (esto es lo que se envía)" }
 exit 0  # robocopy deja $LASTEXITCODE=1 cuando copia bien; no es un error

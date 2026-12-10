@@ -80,18 +80,16 @@ def download_slskd(progress_prefix: str = "") -> Path | None:
         response.raise_for_status()
         total = int(response.headers.get("content-length", 0))
         downloaded = 0
+        next_report = 25  # una línea cada 25 %: el progreso termina en el log
         buf = io.BytesIO()
         for chunk in response.iter_content(chunk_size=65536):
             if not chunk:
                 continue
             buf.write(chunk)
             downloaded += len(chunk)
-            if total:
-                pct = downloaded * 100 // total
-                print(f"\r{progress_prefix}Descargando slskd... {pct}%", end="", flush=True)
-            else:
-                print(f"\r{progress_prefix}Descargando slskd... {downloaded // 1024} KB", end="", flush=True)
-        print()
+            if total and downloaded * 100 // total >= next_report:
+                print(f"{progress_prefix}Descargando slskd... {next_report}%")
+                next_report += 25
         buf.seek(0)
 
         print(f"{progress_prefix}Extrayendo slskd...")

@@ -7,7 +7,6 @@ only constructs the app and starts the HTTP server.
 
 from __future__ import annotations
 
-import atexit
 import os
 import sys
 import threading
@@ -139,12 +138,12 @@ def _print_welcome(url: str) -> None:
     print(bar)
     print()
     if is_frozen():
-        print(f"   La app se abrirá en tu navegador:  {web_url()}")
+        print(f"   Interfaz:  {web_url()}")
+        print("   La app vive en la bandeja del sistema (junto al reloj): desde ahí")
+        print("   se abre, se activa el inicio con Windows o se cierra.")
     else:
         print(f"   Servidor de desarrollo:  {url}")
-    print()
-    print("   · Deja esta ventana abierta mientras usas la aplicación.")
-    print("   · Al cerrarla, la app se detiene por completo.")
+        print("   · Ctrl+C para detenerlo.")
     print("   · Comandos:  --version · --check-update · --update")
     print()
 
@@ -164,7 +163,88 @@ def _open_browser_delayed(url: str, delay: float = 2.0) -> None:
     threading.Thread(target=_open, daemon=True).start()
 
 
+def _attach_parent_console() -> None:
+    """El exe no tiene consola propia: los flags de terminal (--version,
+    --update...) escriben en la consola desde la que se lanzó."""
+    if os.name != "nt" or not is_frozen() or sys.stdout is not None:
+        return
+    try:
+        import ctypes
+
+        if ctypes.windll.kernel32.AttachConsole(-1):  # ATTACH_PARENT_PROCESS
+            sys.stdout = sys.stderr = open("CONOUT$", "w", encoding="utf-8")  # noqa: SIM115
+    except OSError:
+        pass
+
+
+def _start_slskd() -> None:
+    """Prepara y arranca slskd. La primera vez lo descarga (~45 MB), así que
+    corre en segundo plano: la web abre al instante y muestra su estado."""
+    print("[startup] Comprobando slskd (el motor de Soulseek)...")
+    slskd_path = ensure_slskd(state.config_store)
+    if slskd_path:
+        print(f"[startup] slskd listo: {slskd_path}")
+    else:
+        print("[startup] slskd no disponible ahora mismo; podrás configurarlo desde la interfaz.")
+        return
+    try:
+        state.slskd.start_from_config()
+    except Exception as exc:
+        print(f"[startup] slskd no pudo iniciarse: {exc}")
+
+
+def _wait_until_listening(url: str) -> None:
+    for _ in range(80):
+        try:
+            requests.get(f"{url}/api/agent/ping", timeout=0.25)
+            return
+        except requests.RequestException:
+            time.sleep(0.25)
+
+
+def _run_desktop(host: str, port: int, url: str) -> None:
+    """Exe: sin consola, con ícono en la bandeja del sistema."""
+    from backend import desktop
+
+    desktop.hide_child_consoles()
+
+    def open_app() -> None:
+        desktop.open_in_browser(pairing_url(state, url))
+
+    if desktop.running_instance(url):
+        print("[startup] Ya hay una instancia abierta: se abre la web.")
+        webbrowser.open(pairing_url(state, url))
+        return
+
+    cleanup_stale_files()
+    if "--no-update-check" not in sys.argv and os.getenv("SOULSEEK_NO_UPDATE_CHECK") != "1":
+        _check_updates_background()
+    _print_welcome(url)
+
+    server = threading.Thread(
+        target=lambda: app.run(debug=False, use_reloader=False, host=host, port=port),
+        daemon=True,
+    )
+    server.start()
+    _wait_until_listening(url)
+    if desktop.BACKGROUND_FLAG not in sys.argv:  # al iniciar con Windows no se abre el navegador
+        open_app()
+        print(f"[startup] Todo listo. Navegador abierto en {web_url()}")
+    threading.Thread(target=_start_slskd, daemon=True).start()
+
+    def _shutdown() -> None:
+        print("[salida] Cerrando spotify2soulseek...")
+        try:
+            state.slskd.stop()
+        finally:
+            os._exit(0)
+
+    desktop.run_tray(open_app, data_dir() / "spotify2soulseek.log", _shutdown)
+
+
 def main() -> None:
+    if any(flag in sys.argv for flag in _CLI_FLAGS):
+        _attach_parent_console()
     if "--version" in sys.argv:
         console_print(APP_VERSION)
         sys.exit(0)
@@ -173,11 +253,7 @@ def main() -> None:
     if "--update" in sys.argv:
         sys.exit(cli_self_update())
 
-    cleanup_stale_files()
-    if "--no-update-check" not in sys.argv and os.getenv("SOULSEEK_NO_UPDATE_CHECK") != "1":
-        _check_updates_background()
-
-    frozen = getattr(sys, "frozen", False)
+    frozen = is_frozen()
     # El modo dev (reloader/debugger) no tiene sentido dentro del exe empaquetado;
     # se ignora aunque SOULSEEK_DEV quedara en el entorno de la terminal.
     dev_mode = os.getenv("SOULSEEK_DEV") == "1" and not frozen
@@ -185,51 +261,17 @@ def main() -> None:
     port = int(os.getenv("SOULSEEK_PORT", "5000"))
     url = f"http://{host}:{port}"
 
+    if frozen:
+        _run_desktop(host, port, url)
+        return
+
+    # Desde fuente (dev.ps1 / python -m backend.spotify_web).
+    cleanup_stale_files()
+    if "--no-update-check" not in sys.argv and os.getenv("SOULSEEK_NO_UPDATE_CHECK") != "1":
+        _check_updates_background()
     if not dev_mode:
         _print_welcome(url)
-
-    print("[startup] Comprobando slskd (el motor de Soulseek)...")
-    slskd_path = ensure_slskd(state.config_store)
-    if slskd_path:
-        print(f"[startup] slskd listo: {slskd_path}")
-    else:
-        print("[startup] slskd no disponible ahora mismo; podrás configurarlo desde la interfaz.")
-
-    print("[startup] Iniciando el servidor local...")
-    try:
-        state.slskd.start_from_config()
-    except Exception as exc:
-        print(f"[startup] slskd no pudo iniciarse: {exc}")
-
-    def _run_server() -> None:
-        app.run(debug=False, use_reloader=False, host=host, port=port)
-
-    if frozen and not dev_mode:
-        server = threading.Thread(target=_run_server, daemon=True)
-        server.start()
-
-        for _ in range(80):
-            try:
-                requests.get(url, timeout=0.25)
-                break
-            except Exception:
-                time.sleep(0.25)
-
-        atexit.register(state.slskd.stop)
-        try:
-            webbrowser.open(pairing_url(state, url))
-            print(f"[startup] Todo listo. Navegador abierto en {web_url()}")
-            print("[startup] Puedes minimizar esta ventana; la app sigue funcionando.")
-        except Exception:
-            print(f"[startup] Abre manualmente: {url}")
-        try:
-            # Mantener el proceso vivo: el servidor corre en el hilo daemon.
-            while True:
-                time.sleep(1)
-        except KeyboardInterrupt:
-            print("\n[salida] Cerrando spotify2soulseek...")
-            return
-
+    _start_slskd()
     if os.getenv("SOULSEEK_NO_BROWSER") == "1":
         print(f"[startup] API lista en {url} (el navegador lo abre el servidor de Vite)")
     elif not dev_mode:
@@ -241,7 +283,7 @@ def main() -> None:
     try:
         app.run(debug=dev_mode, use_reloader=dev_mode, host=host, port=port)
     except KeyboardInterrupt:
-        print("\n[salida] Cerrando spotify2soulseek...")
+        print("[salida] Cerrando spotify2soulseek...")
 
 
 if __name__ == "__main__":

@@ -94,10 +94,12 @@ def frontend_dist() -> Path:
 def slskd_dir() -> Path:
     """Directory where the slskd binary is stored.
 
-    Next to the .exe when frozen; ``vendor/slskd`` in dev.
+    ``slskd/`` next to the .exe when frozen (it is downloaded on first run and
+    its zip has many files); ``vendor/slskd`` in dev. Older installs kept it
+    next to the .exe: ``bootstrap.search_slskd_everywhere`` still finds those.
     """
     if is_frozen():
-        return exe_dir()
+        return exe_dir() / "slskd"
     return app_root() / "vendor" / "slskd"
 
 

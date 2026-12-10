@@ -21,7 +21,7 @@ binaries = []
 hiddenimports = []
 
 # --- Third-party packages with dynamic imports / plugins ---
-for pkg in ("keyring", "spotipy", "mutagen", "requests", "lucidadl", "playwright", "httpx", "rich", "questionary", "pyjson5", "imageio_ffmpeg"):
+for pkg in ("keyring", "spotipy", "mutagen", "requests"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b
@@ -34,13 +34,14 @@ for pkg in ("flask", "jinja2", "werkzeug", "click", "itsdangerous", "markupsafe"
     binaries += b
     hiddenimports += h
 
+# Bandeja del sistema: pystray elige el backend en tiempo de ejecución.
+hiddenimports += ["pystray._win32"]
+
 # Ensure all backend submodules are collected
 hiddenimports += collect_submodules("backend")
 
-# --- slskd binary (bundled so the .exe works offline) ---
-_vendor_slskd = os.path.join(ROOT, "vendor", "slskd")
-if os.path.isdir(_vendor_slskd):
-    datas += [(_vendor_slskd, "vendor/slskd")]
+# slskd y ffmpeg NO van en el exe: se descargan la primera vez que hacen falta
+# (backend/bootstrap.py y backend/audio_conversion.py). Así el instalador pesa poco.
 
 # La interfaz NO va en el exe: es la web publicada (Vercel). El exe es solo el
 # servidor local (API + slskd) y redirige / a la web.
@@ -53,7 +54,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["pytest", "ruff", "tests"],
+    excludes=["pytest", "ruff", "tests", "imageio_ffmpeg", "lucidadl", "playwright", "yt_dlp"],
     noarchive=False,
 )
 
@@ -72,12 +73,12 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=True,
+    console=False,  # sin ventana negra: la app vive en la bandeja del sistema
     disable_windowed_traceback=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=None,
+    icon=os.path.join(ROOT, "packaging", "icon.ico"),
 )
 
 coll = COLLECT(

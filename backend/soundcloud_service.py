@@ -1,11 +1,9 @@
+"""Descargas de SoundCloud (temas sueltos y listas/sets) con yt-dlp."""
+
 from __future__ import annotations
 
-import contextlib
-import io
 import re
-import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -20,7 +18,7 @@ from backend.youtube_service import (
 
 
 class SoundCloudServiceError(RuntimeError):
-    """Raised when lucidadl cannot process a SoundCloud URL."""
+    """Raised when a SoundCloud URL cannot be downloaded."""
 
 
 def _is_soundcloud_url(url: str) -> bool:
@@ -48,50 +46,25 @@ def _resolve_short_url(url: str) -> str:
     return url
 
 
-def _lucida_command()-> list[str]:
-    for executable in ("lucida", "lucidadl"):
-        if shutil.which(executable):
-            return [executable]
-    if not getattr(sys, "frozen", False):
-        return [sys.executable, "-m", "lucidadl"]
-    return []
+def _is_set_url(url: str) -> bool:
+    return "/sets/" in url.lower()
 
 
-def _run_bundled_lucida(args: list[str]) -> str:
-    try:
-        from lucidadl.cli import cli
-    except ImportError as exc:
-        raise SoundCloudServiceError(
-            "No se encontró lucidadl. Instalalo con: pip install lucidadl y ejecutá lucida setup."
-        ) from exc
-
-    stdout = io.StringIO()
-    stderr = io.StringIO()
-    try:
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            cli.main(args=args, standalone_mode=False)
-    except SystemExit as exc:
-        if exc.code not in (None, 0):
-            details = stderr.getvalue().strip() or stdout.getvalue().strip()
-            raise SoundCloudServiceError(details or "lucidadl no pudo descargar el contenido.") from exc
-    except Exception as exc:
-        details = stderr.getvalue().strip() or stdout.getvalue().strip()
-        raise SoundCloudServiceError(details or str(exc)) from exc
-    return stdout.getvalue().strip()
-
-
-def _download_soundcloud_track(url: str, output_dir: Path) -> str:
-    start_time = time.time()
-    try:
-        ytdlp = ensure_ytdlp()
-    except YouTubeServiceError as exc:
-        raise SoundCloudServiceError(str(exc)) from exc
-    template = str(output_dir / "%(title)s.flac")
-    command = [
-        ytdlp,
-        "--no-update",
-        "--no-playlist",
+def build_command(ytdlp: str, url: str, output_dir: Path, ffmpeg: str | None) -> list[str]:
+    """Comando de yt-dlp. Un set se guarda en una subcarpeta con el nombre de la lista."""
+    if _is_set_url(url):
+        template = str(output_dir / "%(playlist_title)s" / "%(playlist_index)02d - %(title)s.%(ext)s")
+        playlist_flag = "--yes-playlist"
+    else:
+        template = str(output_dir / "%(title)s.%(ext)s")
+        playlist_flag = "--no-playlist"
+    command = [ytdlp, "--no-update"]
+    if ffmpeg:
+        command.extend(["--ffmpeg-location", ffmpeg])
+    command.extend([
+        playlist_flag,
         "--no-progress",
+        "--ignore-errors" if _is_set_url(url) else "--abort-on-error",
         "--print",
         "after_move:filepath",
         "-x",
@@ -102,63 +75,51 @@ def _download_soundcloud_track(url: str, output_dir: Path) -> str:
         "-o",
         template,
         url,
-    ]
-    ffmpeg = _ffmpeg_location()
-    if ffmpeg:
-        command[1:1] = ["--ffmpeg-location", ffmpeg]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=600, check=False)
-        if result.returncode != 0 and _update_ytdlp(ytdlp):
-            command[0] = _find_ytdlp()
-            result = subprocess.run(command, capture_output=True, text=True, timeout=600, check=False)
-    except subprocess.TimeoutExpired as exc:
-        raise SoundCloudServiceError("La descarga de SoundCloud tardó demasiado.") from exc
-    if result.returncode != 0:
-        raise SoundCloudServiceError(_download_error(result))
-    for line in reversed(result.stdout.splitlines()):
+    ])
+    return command
+
+
+def _downloaded_files(stdout: str) -> list[Path]:
+    files = []
+    for line in stdout.splitlines():
         path = Path(line.strip())
-        if path.is_file():
-            return str(path)
-    files = [p for p in output_dir.iterdir() if p.is_file() and p.stat().st_mtime > start_time]
-    if not files:
-        raise SoundCloudServiceError("No se encontró el archivo descargado.")
-    return str(max(files, key=lambda p: p.stat().st_mtime))
+        if line.strip() and path.is_file():
+            files.append(path)
+    return files
 
 
 def download_soundcloud(url: str, output_dir: Path) -> str:
+    """Descarga un tema (devuelve el archivo) o un set (devuelve su carpeta)."""
     url = _resolve_short_url(url)
     if not _is_soundcloud_url(url):
         raise SoundCloudServiceError("La URL no parece ser de SoundCloud.")
 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    if "/sets/" not in url.lower():
-        return _download_soundcloud_track(url, output_dir)
-    command = _lucida_command() + [
-        "playlist",
-        url,
-        "--out",
-        str(output_dir),
-        "--to",
-        "flac",
-    ]
-    if not command:
-        output = _run_bundled_lucida(command[1:] if command else [
-            "playlist", url, "--out", str(output_dir), "--to", "flac"
-        ])
-        return output.splitlines()[-1] if output else str(output_dir)
-
+    start_time = time.time()
     try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            timeout=1800,
-            check=False,
-        )
+        ytdlp = ensure_ytdlp()
+    except YouTubeServiceError as exc:
+        raise SoundCloudServiceError(str(exc)) from exc
+    ffmpeg = _ffmpeg_location()
+    timeout = 1800 if _is_set_url(url) else 600
+
+    command = build_command(ytdlp, url, output_dir, ffmpeg)
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+        if result.returncode != 0 and not _downloaded_files(result.stdout) and _update_ytdlp(ytdlp):
+            command[0] = _find_ytdlp()
+            result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
-        raise SoundCloudServiceError("lucidadl tardó demasiado en completar la descarga.") from exc
-    if result.returncode != 0:
-        details = (result.stderr or result.stdout).strip()
-        raise SoundCloudServiceError(details or "lucidadl no pudo descargar el contenido.")
-    return result.stdout.strip().splitlines()[-1] if result.stdout.strip() else str(output_dir)
+        raise SoundCloudServiceError("La descarga de SoundCloud tardó demasiado.") from exc
+
+    files = _downloaded_files(result.stdout)
+    if not files:
+        if result.returncode != 0:
+            raise SoundCloudServiceError(_download_error(result))
+        files = [p for p in output_dir.rglob("*") if p.is_file() and p.stat().st_mtime > start_time]
+        if not files:
+            raise SoundCloudServiceError("No se encontró el archivo descargado.")
+    if _is_set_url(url):
+        return str(files[0].parent)
+    return str(max(files, key=lambda p: p.stat().st_mtime))
