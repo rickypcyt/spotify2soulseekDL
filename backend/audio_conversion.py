@@ -125,3 +125,61 @@ def convert_to_flac(source: str | Path) -> Path:
 
     temporary.replace(destination)
     return destination
+
+
+# Formatos que Chromium/WebView2 no sabe reproducir en <audio>. Para escucharlos
+# (preview o biblioteca) se sirve una copia FLAC; el archivo original no se toca.
+BROWSER_UNPLAYABLE = {".aiff", ".aif", ".aifc", ".wma", ".ape", ".wv"}
+_PLAYBACK_CACHE_MAX_FILES = 30
+_playback_lock = threading.Lock()
+
+
+def _playback_cache_dir() -> Path:
+    from backend.paths import data_dir
+
+    directory = data_dir() / "playback_cache"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def _prune_playback_cache(directory: Path, keep: Path) -> None:
+    files = sorted(directory.glob("*.flac"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in files[_PLAYBACK_CACHE_MAX_FILES:]:
+        if old != keep:
+            old.unlink(missing_ok=True)
+
+
+def playable_path(source: str | Path) -> Path:
+    """Ruta que el navegador puede reproducir: el propio archivo, o una copia FLAC en caché."""
+    source_path = Path(source)
+    if source_path.suffix.lower() not in BROWSER_UNPLAYABLE:
+        return source_path
+    stat = source_path.stat()
+    key = hashlib.sha1(f"{source_path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}".encode("utf-8")).hexdigest()
+    directory = _playback_cache_dir()
+    destination = directory / f"{key}.flac"
+    # Varias peticiones Range llegan a la vez: solo una convierte, el resto espera.
+    with _playback_lock:
+        if destination.is_file():
+            destination.touch()
+            return destination
+        temporary = directory / f"{key}.part.flac"
+        command = [
+            _ffmpeg_executable(),
+            "-hide_banner", "-loglevel", "error",
+            "-i", str(source_path),
+            "-map", "0:a:0",
+            "-c:a", "flac",
+            "-y", str(temporary),
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=600, check=False)
+        except subprocess.TimeoutExpired as exc:
+            temporary.unlink(missing_ok=True)
+            raise AudioConversionError("La conversión para reproducir tardó demasiado.") from exc
+        if result.returncode != 0:
+            temporary.unlink(missing_ok=True)
+            raise AudioConversionError(result.stderr.strip() or "ffmpeg no pudo preparar el audio.")
+        temporary.replace(destination)
+        _prune_playback_cache(directory, destination)
+        return destination

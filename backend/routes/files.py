@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import mimetypes
 import os
 import subprocess
 from typing import TYPE_CHECKING
 
 from flask import Blueprint, abort, jsonify, request, send_file
 
-from backend.fs_utils import safe_join, serve_file_range
+from backend.audio_conversion import AudioConversionError, playable_path
+from backend.fs_utils import audio_mimetype, safe_join, serve_file_range
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
@@ -71,7 +71,11 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             abort(403)
         if not os.path.isfile(full):
             abort(404)
-        mimetype = mimetypes.guess_type(full)[0] or "application/octet-stream"
-        return serve_file_range(full, mimetype)
+        try:
+            playable = str(playable_path(full))
+        except AudioConversionError as exc:
+            state.logs.add(f"[audio] no se pudo preparar el audio: {exc}")
+            return jsonify({"error": str(exc)}), 415
+        return serve_file_range(playable, audio_mimetype(playable))
 
     return bp

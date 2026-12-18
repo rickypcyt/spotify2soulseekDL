@@ -6,6 +6,7 @@ when moving/removing files that a browser audio stream may still hold.
 
 from __future__ import annotations
 
+import mimetypes
 import os
 import re
 import shutil
@@ -59,6 +60,25 @@ def remove_file_with_retry(path: str) -> None:
             if attempt == _MOVE_RETRIES - 1:
                 raise
             time.sleep(_RETRY_DELAY)
+
+
+_AUDIO_MIMETYPES = {
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".aac": "audio/aac",
+    ".webm": "audio/webm",
+}
+
+
+def audio_mimetype(path: str) -> str:
+    """MIME para <audio>: Windows a menudo no conoce .flac/.opus en mimetypes."""
+    ext = os.path.splitext(path)[1].lower()
+    return _AUDIO_MIMETYPES.get(ext) or mimetypes.guess_type(path)[0] or "application/octet-stream"
 
 
 def serve_file_range(path: str, mimetype: str) -> Response:

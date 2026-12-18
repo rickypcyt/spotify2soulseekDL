@@ -1,6 +1,6 @@
 import AudioPlayer from './AudioPlayer'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Clock3, Download, Folder, Gauge, HardDrive, Loader2, RefreshCw, Sparkles, X } from 'lucide-react'
+import { ChevronDown, Download, Loader2, RefreshCw, X } from 'lucide-react'
 import { apiUrl, requestJson } from '../api/client'
 import { Chip } from './ui'
 import PlaylistSelectModal from './PlaylistSelectModal'
@@ -26,15 +26,15 @@ function qualityTier(res) {
     const depth = res.bitDepth || res.bit_depth
     const rate = res.sampleRate || res.sample_rate
     const sub = depth && rate ? `${depth}/${Math.round(rate / 100) / 10}` : 'lossless'
-    return { sub, label: 'Sin pérdida', badge: 'border-accent/40 bg-accent/10 text-accent' }
+    return { sub, label: 'Sin pérdida', text: 'text-accent' }
   }
   if (kbps && kbps >= 256) {
-    return { sub: `${kbps}k`, label: `${kbps} kbps`, badge: 'border-[#FFFFFF]/25 bg-[#FFFFFF]/[0.07] text-fg' }
+    return { sub: `${kbps}k`, label: `${kbps} kbps`, text: 'text-fg' }
   }
   if (kbps) {
-    return { sub: `${kbps}k`, label: `${kbps} kbps · calidad baja`, badge: 'border-amber-400/40 bg-amber-400/10 text-amber-200' }
+    return { sub: `${kbps}k`, label: `${kbps} kbps · calidad baja`, text: 'text-amber-300' }
   }
-  return { sub: '—', label: 'Bitrate desconocido', badge: 'border-line-strong bg-surface text-muted' }
+  return { sub: '—', label: 'Bitrate desconocido', text: 'text-muted' }
 }
 
 function formatEta(seconds) {
@@ -185,15 +185,12 @@ export default function SearchResults({
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-2.5 py-2 text-[11px] text-muted [&::-webkit-details-marker]:hidden">
         <span style={{ fontFamily: FONT_MONO }}>
-          Resultados Soulseek · {total} resultado(s)
+          {total} {total === 1 ? 'resultado' : 'resultados'} en Soulseek
         </span>
         <ChevronDown size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-180" />
       </summary>
-      <div className="space-y-1.5 border-t border-line p-2.5">
-        <p className="text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
-          {total} resultado(s){total > 2 ? ' · scroll para ver más' : ''}
-        </p>
-      <div className="max-h-[260px] space-y-1.5 overflow-y-auto pr-1">
+      <div className="border-t border-line">
+      <div className="max-h-[300px] divide-y divide-line overflow-y-auto">
       {results.map((res, i) => {
         const resultDownload = getDownloadForResult(res)
         const activePreview = previews[`${res.username}|${res.filename}`]
@@ -219,21 +216,20 @@ export default function SearchResults({
         return (
         <div
           key={`${res.username || 'unknown'}|${res.filename || res.path || i}|${res.size || 0}`}
-          className={`fade-in relative overflow-hidden rounded-lg border p-2.5 transition-colors ${isBest
-            ? 'border-accent/45 bg-accent/[0.04] hover:border-accent/70'
+          className={`relative px-3 py-2.5 transition-colors ${isBest
+            ? 'border-l-2 border-l-accent bg-accent/[0.04]'
             : isThisPreview
-              ? 'border-line-strong bg-surface'
-              : 'border-line bg-sunken hover:border-line-strong hover:bg-surface'}`}
-          style={{ animationDelay: `${i * 60}ms` }}
+              ? 'bg-surface'
+              : 'hover:bg-surface'}`}
         >
           <div className="flex items-start gap-2.5">
             <div
-              className={`flex w-12 shrink-0 flex-col items-center justify-center rounded-md border py-1.5 leading-none ${quality.badge}`}
+              className={`w-14 shrink-0 pt-0.5 leading-tight ${quality.text}`}
               style={{ fontFamily: FONT_MONO }}
               title={quality.label}
             >
-              <span className="text-[11px] font-semibold tracking-wide">{(ext || '?').toUpperCase().slice(0, 4)}</span>
-              <span className="mt-1 text-[9px] opacity-75">{quality.sub}</span>
+              <span className="block text-[12px] font-semibold">{(ext || '?').toUpperCase().slice(0, 4)}</span>
+              <span className="block text-[10px] opacity-75">{quality.sub}</span>
             </div>
 
             <div className="min-w-0 flex-1">
@@ -242,24 +238,23 @@ export default function SearchResults({
                   {base}
                 </p>
                 {isBest && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-bg">
-                    <Sparkles size={9} strokeWidth={2.5} /> Top
+                  <span className="shrink-0 pt-0.5 text-[10px] font-medium uppercase tracking-wider text-accent">
+                    Recomendado
                   </span>
                 )}
               </div>
               {folder && (
-                <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] text-dim" style={{ fontFamily: FONT_MONO }} title={folder}>
-                  <Folder size={10} className="shrink-0" />
-                  <span className="truncate [direction:rtl] text-left">{folder}</span>
+                <p className="mt-0.5 truncate [direction:rtl] text-left text-[11px] text-dim" title={folder}>
+                  {folder}
                 </p>
               )}
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted tabular-nums" style={{ fontFamily: FONT_MONO }}>
                 {res.username && (
                   <span className="inline-flex min-w-0 items-center gap-1.5" title={presenceTitle}>
                     <span
                       aria-label={presenceTitle}
                       className={`h-1.5 w-1.5 shrink-0 rounded-full ${presences[res.username] === 'Online'
-                        ? 'bg-emerald-400 shadow-[0_0_6px] shadow-emerald-400/60'
+                        ? 'bg-emerald-400'
                         : presences[res.username] === 'Away'
                           ? 'bg-amber-400'
                           : presences[res.username] === 'Offline'
@@ -271,13 +266,13 @@ export default function SearchResults({
                   </span>
                 )}
                 {res.size ? (
-                  <span className="inline-flex items-center gap-1"><HardDrive size={11} strokeWidth={1.8} />{formatSize(res.size)}</span>
+                  <span>{formatSize(res.size)}</span>
                 ) : null}
                 {res.speed ? (
-                  <span className="inline-flex items-center gap-1"><Gauge size={11} strokeWidth={1.8} />{formatSpeed(res.speed)}</span>
+                  <span>{formatSpeed(res.speed)}</span>
                 ) : null}
                 {duration && (
-                  <span className="inline-flex items-center gap-1"><Clock3 size={11} strokeWidth={1.8} />{duration}</span>
+                  <span>{duration}</span>
                 )}
                 {eta && !isTransferring && (
                   <span className="text-dim" title="Tiempo estimado de descarga">~{eta}</span>
@@ -290,9 +285,7 @@ export default function SearchResults({
                 onClick={() => onStartPreview(res)}
                 disabled={isBusy}
                 title="Descargar y previsualizar"
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${isBest
-                  ? 'bg-accent text-bg hover:bg-accent'
-                  : 'bg-[#FFFFFF] text-surface hover:bg-fg'}`}
+                className={`result-dl inline-flex items-center gap-1.5 rounded font-medium ${isBest ? 'is-best' : ''}`}
               >
                 {isTransferring ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} strokeWidth={2.2} />}
                 {isTransferring ? 'Bajando' : 'Descargar'}

@@ -11,8 +11,9 @@ from flask import Blueprint, abort, jsonify, request
 
 import requests
 
+from backend.audio_conversion import AudioConversionError, playable_path
 from backend.database import set_playlist_track_status
-from backend.fs_utils import move_file_with_retry, remove_file_with_retry, safe_dirname, safe_join, serve_file_range
+from backend.fs_utils import audio_mimetype, move_file_with_retry, remove_file_with_retry, safe_dirname, safe_join, serve_file_range
 from backend.spotify_service import read_tracks, run_conversion
 from backend.spotify_to_csv import parse_spotify_id
 
@@ -150,7 +151,12 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             abort(403)
         if not os.path.exists(full):
             abort(404)
-        return serve_file_range(full, "audio/mpeg")
+        try:
+            playable = str(playable_path(full))
+        except AudioConversionError as exc:
+            state.logs.add(f"[preview] no se pudo preparar el audio: {exc}")
+            return jsonify({"error": str(exc)}), 415
+        return serve_file_range(playable, audio_mimetype(playable))
 
     @bp.route("/api/preview/save", methods=["POST"])
     def api_save_preview():

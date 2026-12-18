@@ -207,6 +207,55 @@ a.btn-ghost:hover {
   color: rgb(var(--c-fg)) !important;
 }
 
+/* Opciones de un grupo (preferencias de resultados): activa = rellena. */
+button.seg-option {
+  min-height: 0;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  background-color: transparent !important;
+  color: rgb(var(--c-muted)) !important;
+}
+button.seg-option:hover:not(:disabled) {
+  border-color: rgb(var(--c-line-strong)) !important;
+  background-color: rgba(255, 255, 255, 0.04) !important;
+  color: rgb(var(--c-fg)) !important;
+}
+button.seg-option[aria-pressed='true'],
+button.seg-option[aria-pressed='true']:hover:not(:disabled) {
+  border-color: rgb(var(--c-fg)) !important;
+  background-color: rgb(var(--c-fg)) !important;
+  color: rgb(var(--c-bg)) !important;
+}
+/* Formatos visibles: los ocultos, con borde discontinuo y tachados. */
+button.seg-toggle[aria-pressed='true'],
+button.seg-toggle[aria-pressed='true']:hover:not(:disabled) {
+  border-color: rgb(var(--c-line-strong)) !important;
+  background-color: transparent !important;
+  color: rgb(var(--c-fg)) !important;
+}
+button.seg-toggle[aria-pressed='false'] {
+  border-style: dashed !important;
+  color: rgb(var(--c-dim)) !important;
+  text-decoration: line-through;
+}
+
+/* Botón «Descargar» de cada resultado; el recomendado, relleno. */
+button.result-dl {
+  min-height: 0;
+  padding: 0.375rem 0.625rem;
+  font-size: 11px;
+  background-color: transparent !important;
+  border-color: rgb(var(--c-line-strong)) !important;
+}
+button.result-dl.is-best {
+  border-color: rgb(var(--c-fg)) !important;
+  background-color: rgb(var(--c-fg)) !important;
+  color: rgb(var(--c-bg)) !important;
+}
+button.result-dl.is-best:hover:not(:disabled) {
+  background-color: rgb(var(--c-fg) / 0.88) !important;
+}
+
 
 /* ==========================================================================
    Inputs

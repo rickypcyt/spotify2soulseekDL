@@ -187,8 +187,12 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                   {playlist.name}
                 </p>
                 <p className="mt-1 truncate text-sm text-muted">
-                  {playlist.kind === 'followed' && playlist.owner ? `de ${playlist.owner}` : playlist.owner || ''}
-                  {typeof playlist.track_count === 'number' ? `${playlist.kind === 'mine' || !playlist.owner ? '' : ' · '}${playlist.track_count} canciones` : ''}
+                  {[
+                    playlist.owner && (playlist.kind === 'followed' ? `de ${playlist.owner}` : playlist.owner),
+                    typeof playlist.track_count === 'number' && `${playlist.track_count} canciones`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
               </button>
             ))}

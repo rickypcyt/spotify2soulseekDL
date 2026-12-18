@@ -1,57 +1,41 @@
-import { Check, SlidersHorizontal } from 'lucide-react'
+import { Check } from 'lucide-react'
 
 const PICK_MODES = [
-  ['quality', 'Mejor calidad', 'El resultado con mejor calidad de audio.'],
-  ['speed', 'Más rápido', 'El que se descargará más rápido.'],
-  ['longest', 'Más largo', 'El de mayor duración.'],
-  ['balanced', 'Balanceado', 'Un equilibrio entre calidad y velocidad.'],
+  ['quality', 'Calidad', 'El resultado con mejor calidad de audio.'],
+  ['speed', 'Velocidad', 'El que se descargará más rápido.'],
+  ['longest', 'Duración', 'El de mayor duración (versiones extendidas).'],
+  ['balanced', 'Equilibrado', 'Un equilibrio entre calidad y velocidad.'],
 ]
 
 const FORMATS = [
-  ['mp3', 'MP3', 'El más compatible: suena en cualquier aparato.'],
-  ['wav', 'WAV', 'Sin pérdida; archivos más grandes.'],
-  ['aiff', 'AIFF', 'Sin pérdida; el formato clásico de audio profesional.'],
-  ['flac', 'FLAC', 'Sin pérdida y comprimido: calidad de WAV ocupando menos.'],
+  ['mp3', 'MP3', 'El más compatible.'],
+  ['wav', 'WAV', 'Sin pérdida; archivos grandes.'],
+  ['aiff', 'AIFF', 'Sin pérdida; el clásico para DJ.'],
+  ['flac', 'FLAC', 'Sin pérdida y comprimido.'],
 ]
 
-// Mismos formatos que los visibles, más "Cualquiera".
-const FORMAT_PREFS = [
-  ['any', 'Cualquiera', 'Sin preferencia: se elige solo por el criterio anterior.'],
-  ...FORMATS.map(([value, label, desc]) => [value, label, `Prioriza ${label}: ${desc}`]),
-]
+const FORMAT_PREFS = [['any', 'Cualquiera', 'Sin preferencia de formato.'], ...FORMATS]
 
-function Step({ number, title, hint, cols = 'xl:grid-cols-4', children }) {
+function Row({ label, children }) {
   return (
-    <div className="flex gap-4">
-      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-line text-sm font-semibold text-accent">
-        {number}
-      </span>
-      <div className="min-w-0 flex-1">
-        <h4 className="text-base font-semibold text-fg">{title}</h4>
-        <div className={`mt-3 grid gap-2.5 sm:grid-cols-2 ${cols}`}>{children}</div>
-        {hint && <p className="mt-3 text-sm text-muted">{hint}</p>}
-      </div>
+    <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-6">
+      <span className="w-40 shrink-0 text-sm text-muted">{label}</span>
+      <div className="flex min-w-0 flex-wrap gap-1.5">{children}</div>
     </div>
   )
 }
 
-function OptionCard({ active, onClick, title, desc }) {
+/** Un botón de un grupo: activo = relleno claro; inactivo = solo borde. */
+function Option({ active, onClick, title, children }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left transition-colors ${
-        active
-          ? 'border-accent/60 bg-accent/10'
-          : 'border-line bg-surface hover:border-line-strong'
-      }`}
+      title={title}
+      className="seg-option inline-flex items-center gap-1.5 rounded"
     >
-      <span className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-        {active && <Check size={15} className="shrink-0 text-accent" />}
-        {title}
-      </span>
-      {desc && <span className="text-xs leading-relaxed text-muted">{desc}</span>}
+      {children}
     </button>
   )
 }
@@ -74,50 +58,55 @@ export default function RecommendConfig({
     }
   }
 
-  const mode = PICK_MODES.find(([value]) => value === pickMode) || PICK_MODES[0]
-
   return (
-    <div className="mt-6 border-t border-line pt-6">
-      <div className="mb-6 flex items-center gap-3.5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-line text-accent">
-          <SlidersHorizontal size={20} />
-        </span>
-        <div>
-          <h3 className="text-lg font-semibold text-fg">Preferencias de resultados</h3>
-          <p className="text-sm text-muted">
-            Para cada canción marcamos un resultado como <strong className="font-medium text-fg">recomendado</strong>.
-            Estos ajustes deciden cuál. Se guardan solos.
-          </p>
-        </div>
+    <div className="mt-6 border-t border-line pt-5">
+      <div className="flex items-baseline justify-between gap-4">
+        <h3 className="text-sm font-semibold text-fg">Resultado recomendado</h3>
+        <span className="text-xs text-dim">Se guarda automáticamente</span>
       </div>
 
-      <div className="space-y-7 rounded-2xl border border-line bg-surface p-6">
-        <Step number="1" title="¿Qué priorizar al recomendar?" hint={mode[2]}>
+      <div className="mt-1 divide-y divide-line">
+        <Row label="Priorizar">
           {PICK_MODES.map(([value, label, desc]) => (
-            <OptionCard key={value} active={pickMode === value} onClick={() => onPickModeChange(value)} title={label} desc={desc} />
+            <Option key={value} active={pickMode === value} onClick={() => onPickModeChange(value)} title={desc}>
+              {label}
+            </Option>
           ))}
-        </Step>
+        </Row>
 
-        <Step number="2" title="¿Tienes un formato favorito?" cols="xl:grid-cols-5">
+        <Row label="Formato preferido">
           {FORMAT_PREFS.map(([value, label, desc]) => (
-            <OptionCard key={value} active={formatPref === value} onClick={() => onFormatPrefChange(value)} title={label} desc={desc} />
+            <Option key={value} active={formatPref === value} onClick={() => onFormatPrefChange(value)} title={desc}>
+              {label}
+            </Option>
           ))}
-          <p className="text-sm text-muted sm:col-span-2 xl:col-span-5">
-            {formatPref === 'any' ? 'Sin preferencia: se elige solo por el criterio anterior.' : `Si hay un ${FORMAT_PREFS.find(([v]) => v === formatPref)?.[1]}, tendrá prioridad.`}
-          </p>
-        </Step>
+        </Row>
 
-        <Step number="3" title="¿Qué formatos quieres ver?" hint="Los desactivados no aparecen en los resultados ni se recomiendan. Debe quedar al menos uno.">
-          {FORMATS.map(([value, label, desc]) => (
-            <OptionCard
-              key={value}
-              active={formatFilters.includes(value)}
-              onClick={() => toggleFormat(value)}
-              title={label}
-              desc={formatFilters.includes(value) ? desc : `Oculto: ${desc}`}
-            />
-          ))}
-        </Step>
+        <Row label="Mostrar formatos">
+          {FORMATS.map(([value, label, desc]) => {
+            const on = formatFilters.includes(value)
+            const last = on && formatFilters.length === 1
+            return (
+              <button
+                key={value}
+                type="button"
+                onClick={() => toggleFormat(value)}
+                aria-pressed={on}
+                title={last ? 'Debe quedar al menos un formato' : `${on ? 'Ocultar' : 'Mostrar'} ${label}. ${desc}`}
+                className={`seg-option seg-toggle inline-flex items-center gap-1.5 rounded ${last ? 'cursor-not-allowed' : ''}`}
+              >
+                <span
+                  className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
+                    on ? 'border-accent bg-accent text-bg' : 'border-line-strong'
+                  }`}
+                >
+                  {on && <Check size={10} strokeWidth={3} />}
+                </span>
+                {label}
+              </button>
+            )
+          })}
+        </Row>
       </div>
     </div>
   )
