@@ -6,7 +6,7 @@ import threading
 from collections import deque
 from datetime import datetime
 
-from backend.database import load_logs, save_logs
+from backend.database import append_log, load_logs
 
 _MAX_LOGS = 200
 
@@ -23,7 +23,8 @@ class LogService:
         line = f"[{ts}] {message}"
         with self._lock:
             self._messages.append(line)
-            save_logs(list(self._messages))
+            # Solo se inserta la línea nueva; antes se reescribía todo el buffer en cada log.
+            append_log(line, keep=_MAX_LOGS)
 
     def all(self) -> list[str]:
         with self._lock:

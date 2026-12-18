@@ -1,14 +1,40 @@
-import { useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Checkbox, TrackCardSkeleton } from './ui'
 import { apiUrl } from '../api/client'
 import TrackCard from './TrackCard'
 
-export default function TrackList({
+const NO_DOWNLOADS = []
+
+// Funciones que TrackList pasa a cada TrackCard. Se envuelven en referencias
+// estables que llaman siempre a la versión más reciente: así el memo de la
+// tarjeta funciona aunque el padre las recree en cada render.
+const CARD_HANDLERS = [
+  'onToggleSelect', 'onToggleManualDownloaded', 'onToggleIgnored', 'onToggleExpandedSearch',
+  'onToggleCollapsedSearch', 'onUpdateQuery', 'onCopy', 'onSearchTrack', 'onStartPreview',
+  'onSavePreview', 'onQuickSavePreview', 'onDiscardPreview', 'onCancelPreview', 'onSaveSpotifyPreview',
+  'storedFileStreamUrl', 'storedFileUrl', 'onCancelDownload', 'onEmbedCover', 'onRefreshSearch', 'onCancelSearch',
+]
+
+function useStableHandlers(props) {
+  const latest = useRef(props)
+  useLayoutEffect(() => {
+    latest.current = props
+  })
+  return useMemo(() => Object.fromEntries(CARD_HANDLERS.map((name) => [
+    name,
+    (...args) => latest.current[name]?.(...args),
+  ])), [])
+}
+
+export default function TrackList(props) {
+  const handlers = useStableHandlers(props)
+  const {
   tracks,
   singleColumn = false,
   localPlaylists,
   formatFilters,
+  libraryNames,
   loading,
   selected,
   onSelectAll,
@@ -21,34 +47,15 @@ export default function TrackList({
   trackIdentity,
   getTrackDownloads,
   getSpotifyTrackId,
-  onToggleSelect,
-  onToggleManualDownloaded,
-  onToggleIgnored,
-  onUpdateQuery,
-  onCopy,
-  onSearchTrack,
   pickMode,
   formatPref,
   expandedSearches,
-  onToggleExpandedSearch,
   collapsedSearches,
-  onToggleCollapsedSearch,
   previews,
-  onStartPreview,
-  onSavePreview,
   quickSaveLabel,
-  onQuickSavePreview,
-  onDiscardPreview,
-  onCancelPreview,
-  onSaveSpotifyPreview,
-  storedFileStreamUrl,
-  storedFileUrl,
-  onCancelDownload,
-  onEmbedCover,
-  onRefreshSearch,
-  onCancelSearch,
-}) {
+  } = props
   const [activeEmbedIndex, setActiveEmbedIndex] = useState(null)
+  const toggleEmbed = useCallback((i) => setActiveEmbedIndex((prev) => (prev === i ? null : i)), [])
   const gridClass = singleColumn ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 xl:grid-cols-2'
 
   if (loading) {
@@ -95,6 +102,12 @@ export default function TrackList({
   const downloadedCount = downloadedTracks.length
   const ignoredCount = ignoredList.length
 
+  // Array vacío compartido: uno nuevo en cada render rompería el memo de la tarjeta.
+  const trackDownloadsOf = (i) => {
+    const list = getTrackDownloads(i)
+    return list.length > 0 ? list : NO_DOWNLOADS
+  }
+
   const renderCard = (item) => {
     const { track: t, index: i } = item
     return (
@@ -104,41 +117,42 @@ export default function TrackList({
         index={i}
         localPlaylists={localPlaylists}
         formatFilters={formatFilters}
+        libraryNames={libraryNames}
         selected={selected.has(i)}
-        onToggleSelect={onToggleSelect}
+        onToggleSelect={handlers.onToggleSelect}
         actualDownloaded={isTrackDownloaded(t)}
         manuallyDownloaded={manualDownloadedTracks.has(trackIdentity(t))}
-        onToggleManualDownloaded={onToggleManualDownloaded}
+        onToggleManualDownloaded={handlers.onToggleManualDownloaded}
         ignored={ignoredTracks.has(trackIdentity(t))}
-        onToggleIgnored={onToggleIgnored}
-        trackDownloads={getTrackDownloads(i)}
+        onToggleIgnored={handlers.onToggleIgnored}
+        trackDownloads={trackDownloadsOf(i)}
         spotifyTrackId={getSpotifyTrackId(t.spotify_url)}
         search={getTrackSearch(i)}
         expandedSearches={expandedSearches}
-        onToggleExpandedSearch={onToggleExpandedSearch}
+        onToggleExpandedSearch={handlers.onToggleExpandedSearch}
         collapsedSearches={collapsedSearches}
-        onToggleCollapsedSearch={onToggleCollapsedSearch}
-        onUpdateQuery={onUpdateQuery}
-        onCopy={onCopy}
-        onSearchTrack={onSearchTrack}
+        onToggleCollapsedSearch={handlers.onToggleCollapsedSearch}
+        onUpdateQuery={handlers.onUpdateQuery}
+        onCopy={handlers.onCopy}
+        onSearchTrack={handlers.onSearchTrack}
         pickMode={pickMode}
         formatPref={formatPref}
         previews={previews}
-        onStartPreview={onStartPreview}
-        onSavePreview={onSavePreview}
+        onStartPreview={handlers.onStartPreview}
+        onSavePreview={handlers.onSavePreview}
         quickSaveLabel={quickSaveLabel}
-        onQuickSavePreview={onQuickSavePreview}
-        onDiscardPreview={onDiscardPreview}
-        onCancelPreview={onCancelPreview}
-        onSaveSpotifyPreview={onSaveSpotifyPreview}
-        storedFileStreamUrl={storedFileStreamUrl}
-        storedFileUrl={storedFileUrl}
-        onCancelDownload={onCancelDownload}
-        onEmbedCover={onEmbedCover}
-        onRefreshSearch={onRefreshSearch}
-        onCancelSearch={onCancelSearch}
+        onQuickSavePreview={handlers.onQuickSavePreview}
+        onDiscardPreview={handlers.onDiscardPreview}
+        onCancelPreview={handlers.onCancelPreview}
+        onSaveSpotifyPreview={handlers.onSaveSpotifyPreview}
+        storedFileStreamUrl={handlers.storedFileStreamUrl}
+        storedFileUrl={handlers.storedFileUrl}
+        onCancelDownload={handlers.onCancelDownload}
+        onEmbedCover={handlers.onEmbedCover}
+        onRefreshSearch={handlers.onRefreshSearch}
+        onCancelSearch={handlers.onCancelSearch}
         embedOpen={activeEmbedIndex === i}
-        onToggleEmbed={() => setActiveEmbedIndex(activeEmbedIndex === i ? null : i)}
+        onToggleEmbed={toggleEmbed}
       />
     )
   }

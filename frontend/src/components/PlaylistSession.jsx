@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
 import { Folder, FolderPlus } from 'lucide-react'
@@ -7,6 +7,7 @@ import PlaylistSelectModal from './PlaylistSelectModal'
 import TrackList from './TrackList'
 import { isLibraryFile } from '../constants'
 import { pickBest, rankResults } from '../utils/resultPicker'
+import { fileStem } from '../utils/resultFormat'
 import { getSpotifyTrackId, matchesLibraryFile, trackIdentity } from '../utils/spotify'
 import { loadPlaylistSnapshot, loadSearchCache, savePlaylistSnapshot } from '../utils/storage'
 import { useDownloads } from '../hooks/useDownloads'
@@ -24,6 +25,7 @@ export default function PlaylistSession({
   session,           // { key, url, provider, name }
   active,
   refreshTick,       // al cambiar, recarga la playlist desde el origen
+  autoSearchTick = 0, // al cambiar (o >0 al montar), busca todas las canciones en Soulseek
   initialSnapshot,   // snapshot precargado (opcional)
   onMeta,            // (key, meta) => reporta nombre/stats para la barra de tabs
   onRegister,        // (key, handlers) => registra quickSave para SourceInput
@@ -59,6 +61,10 @@ export default function PlaylistSession({
   const [deferredTasks, setDeferredTasks] = useState(() => [])
   const snapshotPromiseRef = useRef(null)
   const prevRefreshTickRef = useRef(refreshTick)
+  const prevAutoSearchTickRef = useRef(autoSearchTick)
+  // Búsqueda automática pendiente hasta que las canciones (y su caché) estén cargadas.
+  const pendingAutoSearchRef = useRef(autoSearchTick > 0)
+  const trackListRef = useRef(null)
 
   const {
     searches, setSearches, searchTrack, autoSearchAll, refreshSearch, cancelSearch,
@@ -150,13 +156,16 @@ export default function PlaylistSession({
       if (cancelled) return
       const snapshotTracks = Array.isArray(snapshot?.tracks) ? snapshot.tracks : []
       if (snapshotTracks.length > 0) {
+        // La caché de búsquedas entra a la vez que las canciones: así la búsqueda
+        // automática ya sabe cuáles están buscadas y no las repite.
+        const cached = await loadSearchCache(session.url, snapshotTracks)
+        if (cancelled) return
+        setSearches(cached)
+        setInitialSearches(cached)
         setTracks(snapshotTracks)
         setSelected(new Set(snapshotTracks.map((_, i) => i)))
         setOutputFolderName(snapshot.outputFolderName || '')
         setCurrentPlaylistName(snapshot.playlist_name || session.name || '')
-        const cached = await loadSearchCache(session.url, snapshotTracks)
-        if (cancelled) return
-        setInitialSearches(cached)
       } else {
         fetchPlaylist()
       }
@@ -317,6 +326,28 @@ export default function PlaylistSession({
     return manualDownloadedTracks.has(key) || ignoredTracks.has(key) || isTrackDownloaded(track)
   }
 
+  // ---- playlist elegida en el selector: ir a las canciones y buscarlas todas ----
+  const scrollToTracks = () => {
+    requestAnimationFrame(() => trackListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
+  useEffect(() => {
+    if (prevAutoSearchTickRef.current === autoSearchTick) {
+      if (autoSearchTick > 0) scrollToTracks() // pestaña nueva abierta desde el selector
+      return
+    }
+    prevAutoSearchTickRef.current = autoSearchTick
+    pendingAutoSearchRef.current = true
+    scrollToTracks()
+  }, [autoSearchTick])
+
+  useEffect(() => {
+    if (!pendingAutoSearchRef.current || loading || tracks.length === 0) return
+    pendingAutoSearchRef.current = false
+    autoSearchAll(isTrackDone)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracks, loading, autoSearchTick])
+
   // Descarga masiva: todas a la vez (la cola respeta el límite de simultáneas),
   // con alternativas por si una fuente no responde, y a la carpeta de la playlist.
   const downloadSelected = () => {
@@ -428,6 +459,14 @@ export default function PlaylistSession({
     }
   }
 
+  // Nombres (sin extensión) de los archivos de la biblioteca: marcan en los resultados de
+  // Soulseek los que ya descargaste. Mismo Set mientras no cambien (el diagnóstico se
+  // refresca a menudo y un Set nuevo repintaría todas las tarjetas).
+  const libraryStemList = (diagnostics?.downloads || []).filter(isLibraryFile).map((file) => fileStem(file.path)).filter(Boolean)
+  const libraryStemKey = libraryStemList.join('\n')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const libraryNames = useMemo(() => new Set(libraryStemList), [libraryStemKey])
+
   const isTrackDownloaded = (track) => {
     const trackKey = getSpotifyTrackId(track.spotify_url)
     if (!trackKey) return false
@@ -523,11 +562,13 @@ export default function PlaylistSession({
           onLater={deferReviewed}
         />
       )}
+      <div ref={trackListRef} className="scroll-mt-28" aria-hidden="true" />
       <TrackList
         tracks={tracks}
         singleColumn={session.provider === 'soulseek'}
         localPlaylists={localPlaylists}
         formatFilters={formatFilters}
+        libraryNames={libraryNames}
         loading={loading}
         selected={selected}
         onSelectAll={selectAll}

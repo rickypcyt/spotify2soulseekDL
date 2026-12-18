@@ -374,6 +374,35 @@ select.text-xs {
   animation: fadeIn 350ms ease forwards;
 }
 
+/* Tarjeta de un track cuya descarga acaba de terminar: brilla hasta que el
+   usuario hace clic en ella. Va en un pseudo-elemento para no pisar la
+   animación fade-in de la propia tarjeta. */
+@keyframes downloadGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.9), 0 0 10px 2px rgba(52, 211, 153, 0.35);
+  }
+
+  50% {
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 1), 0 0 26px 6px rgba(52, 211, 153, 0.6);
+  }
+}
+
+.just-downloaded::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: downloadGlow 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .just-downloaded::after {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 1), 0 0 18px 4px rgba(52, 211, 153, 0.5);
+  }
+}
+
 
 /* ==========================================================================
    Responsive
@@ -468,4 +497,83 @@ input[type="range"].player-range::-moz-range-thumb {
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 0 0 3px rgb(var(--c-surface) / 0.6);
+}
+
+
+/* ==========================================================================
+   Tarjeta de pista: seleccionar y plegar
+   ========================================================================== */
+
+/* Casilla de selección: cuadrada, vacía o rellena en blanco (como seg-option). */
+button.track-select {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 0;
+  margin-top: 0.15rem;
+  padding: 0;
+  border: 1.5px solid rgb(var(--c-line-strong)) !important;
+  border-radius: 4px;
+  background-color: transparent !important;
+  color: transparent !important;
+}
+button.track-select.is-compact {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0;
+}
+button.track-select:hover:not(:disabled) {
+  border-color: rgb(var(--c-muted)) !important;
+  background-color: rgba(255, 255, 255, 0.04) !important;
+  color: rgb(var(--c-dim)) !important;
+}
+button.track-select[aria-pressed='true'],
+button.track-select[aria-pressed='true']:hover:not(:disabled) {
+  border-color: rgb(var(--c-fg)) !important;
+  background-color: rgb(var(--c-fg)) !important;
+  color: rgb(var(--c-bg)) !important;
+}
+
+/* Tarjeta seleccionada: borde claro, sin halos. */
+.track-card-selected,
+.track-folded.is-selected {
+  border-color: rgb(var(--c-fg) / 0.55) !important;
+}
+
+/* Plegar / desplegar: icono sin caja, como btn-icon. */
+button.track-fold {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
+  border: none !important;
+  background-color: transparent !important;
+  color: rgb(var(--c-muted)) !important;
+}
+button.track-fold:hover:not(:disabled) {
+  border: none !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  color: rgb(var(--c-fg)) !important;
+}
+
+/* Pista plegada: una sola línea. */
+.track-folded {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 5px;
+  background-color: rgb(var(--c-surface));
+}
+.track-folded:hover {
+  background-color: rgb(var(--c-surface-2));
 }

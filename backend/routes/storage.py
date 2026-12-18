@@ -11,12 +11,10 @@ from backend.database import (
     delete_playlist_snapshot,
     get_metadata_value,
     get_output_folder_pref,
-    load_last_playlist,
     load_playlist_snapshot,
     load_search_cache,
     load_search_prefs,
     load_url_history,
-    save_last_playlist,
     save_playlist_snapshot,
     save_search_cache,
     save_search_prefs,
@@ -31,15 +29,6 @@ if TYPE_CHECKING:
 
 def create_blueprint(state: RuntimeState) -> Blueprint:
     bp = Blueprint("storage", __name__)
-
-    # ---- last playlist ----
-    @bp.route("/api/storage/playlist", methods=["GET", "PUT"])
-    def api_last_playlist():
-        if request.method == "GET":
-            return jsonify(load_last_playlist())
-        data = request.get_json() or {}
-        save_last_playlist(data)
-        return jsonify({"ok": True})
 
     # ---- playlist tabs (pestañas abiertas) ----
     @bp.route("/api/storage/playlist-tabs", methods=["GET", "PUT"])

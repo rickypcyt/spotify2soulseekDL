@@ -1,9 +1,9 @@
 import { useConfirm } from './ConfirmDialog.jsx'
-import { LoaderCircle, RefreshCw, Trash2, X } from 'lucide-react'
+import { LoaderCircle, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 
 const FONT_MONO = "'IBM Plex Mono', 'SFMono-Regular', Menlo, monospace"
 
-export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, onClose, onCloseAll, onRefresh }) {
+export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, onClose, onCloseAll, onRefresh, onNew }) {
   const confirm = useConfirm()
   if (tabs.length === 0) return null
   return (
@@ -71,6 +71,21 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
           </div>
         )
       })}
+      {onNew && (
+        <button
+          type="button"
+          onClick={onNew}
+          title="Nueva pestaña"
+          aria-label="Nueva pestaña"
+          className={`btn-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
+            activeKey
+              ? 'border border-transparent text-muted hover:border-line hover:bg-surface-2 hover:text-fg'
+              : 'bg-line text-fg shadow-[inset_0_-2px_0_rgb(var(--c-accent))]'
+          }`}
+        >
+          <Plus size={18} />
+        </button>
+      )}
       {onCloseAll && tabs.length > 1 && (
         <button
           type="button"

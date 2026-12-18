@@ -101,7 +101,7 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
     const base = {
       username: res.username,
       filename: res.filename,
-      trackKey: trackIdentity(tracks[trackIndex]),
+      trackKey: tracks[trackIndex] ? trackIdentity(tracks[trackIndex]) : undefined,
       trackName: tracks[trackIndex]?.track_name,
       artists: tracks[trackIndex]?.artists,
       coverUrl: tracks[trackIndex]?.cover_url,

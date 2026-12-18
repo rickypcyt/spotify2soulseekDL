@@ -24,8 +24,10 @@ export default function SpotifyEmbed({
 
   const reloadPlayer = () => setReloadKey((key) => key + 1)
 
+  // Embed de Spotify a 152 px: es la altura mínima que muestra la barra de
+  // tiempo para saltar dentro del track. El compacto de 80 px no la trae.
   const embedFrame = (
-    <div className="relative">
+    <div className="flex items-center gap-1.5">
       <iframe
         key={reloadKey}
         src={embedUrl}
@@ -34,16 +36,18 @@ export default function SpotifyEmbed({
         height="152"
         frameBorder="0"
         allowFullScreen
-        style={{ border: 0, borderRadius: '8px' }}
+        className="min-w-0 flex-1"
+        style={{ border: 0, borderRadius: '12px' }}
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
         loading="lazy"
       />
+      {/* Fuera del iframe: dentro taparía el logo de Spotify de la esquina. */}
       <button
         type="button"
         onClick={reloadPlayer}
         title="Recargar reproductor"
         aria-label="Recargar reproductor"
-        className="absolute right-1.5 top-1.5 rounded bg-bg/80 p-1 text-muted backdrop-blur-sm transition-colors hover:bg-line hover:text-[#FFFFFF]"
+        className="shrink-0 rounded border border-line p-1.5 text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
       >
         <RefreshCw size={11} />
       </button>

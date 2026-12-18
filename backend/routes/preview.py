@@ -7,13 +7,19 @@ import uuid
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
+import requests
 from flask import Blueprint, abort, jsonify, request
 
-import requests
-
 from backend.audio_conversion import AudioConversionError, playable_path
-from backend.database import set_playlist_track_status
-from backend.fs_utils import audio_mimetype, move_file_with_retry, remove_file_with_retry, safe_dirname, safe_join, serve_file_range
+from backend.database import record_completed_download
+from backend.fs_utils import (
+    audio_mimetype,
+    move_file_with_retry,
+    remove_file_with_retry,
+    safe_dirname,
+    safe_join,
+    serve_file_range,
+)
 from backend.spotify_service import read_tracks, run_conversion
 from backend.spotify_to_csv import parse_spotify_id
 
@@ -187,9 +193,14 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 else:
                     move_file_with_retry(source, destination)
             saved_path = os.path.relpath(destination, state.current_downloads_dir).replace("\\", "/")
-            state.library.register_track(track_key, track_name, artists, saved_path, cover_url)
-            if playlist_key and track_key:
-                set_playlist_track_status(playlist_key, track_key, downloaded=True)
+            record_completed_download(
+                saved_path,
+                track_key=track_key or "",
+                track_name=track_name,
+                artists=artists,
+                cover_url=cover_url,
+                playlist_key=playlist_key or "",
+            )
             state.logs.add(f"[library] preview guardado en {saved_path}")
             return jsonify({"ok": True, "path": saved_path, "folder": safe_dirname(folder_name)})
         except Exception as exc:

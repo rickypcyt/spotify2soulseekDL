@@ -84,25 +84,6 @@ export async function saveSearchPreferences(pickMode, formatPref, formatFilters)
   } catch {}
 }
 
-// ---- last playlist ---------------------------------------------------------
-export async function loadLastPlaylist() {
-  try {
-    return await requestJson('/api/storage/playlist')
-  } catch {
-    return {}
-  }
-}
-
-export async function saveLastPlaylist(playlist) {
-  try {
-    await request('/api/storage/playlist', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(playlist),
-    })
-  } catch {}
-}
-
 // ---- playlist tabs ---------------------------------------------------------
 export async function loadPlaylistTabs() {
   try {

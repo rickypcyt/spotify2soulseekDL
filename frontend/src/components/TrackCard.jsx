@@ -1,16 +1,19 @@
-import { useEffect, useRef } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
-import { CheckCircle2, Clock3, Copy, Eye, EyeOff, RotateCcw, Search } from 'lucide-react'
-import { Checkbox, Chip } from './ui'
+import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Copy, Eye, EyeOff, RotateCcw, Search } from 'lucide-react'
+import { Chip } from './ui'
 import SearchResults from './SearchResults'
 import SpotifyEmbed from './SpotifyEmbed'
 import { FONT_MONO, RESULTS_PER_TRACK, formatDuration } from '../constants'
 
-export default function TrackCard({
+// memo: durante una búsqueda masiva solo se repinta la tarjeta cuyos datos cambian.
+// Las funciones que recibe son estables (TrackList las envuelve).
+function TrackCard({
   track,
   index,
   localPlaylists,
   formatFilters,
+  libraryNames,
   selected,
   onToggleSelect,
   actualDownloaded,
@@ -79,6 +82,112 @@ export default function TrackCard({
             : 'border-line'
 
   const notifiedPercents = useRef({})
+  const [folded, setFolded] = useState(false)
+
+  const statusLabel = downloaded
+    ? 'descargada'
+    : hasDownloading
+      ? 'descargando'
+      : hasQueued
+        ? 'en cola'
+        : hasNoResults
+          ? 'sin resultados'
+          : isSearching
+            ? 'buscando…'
+            : ignored
+              ? 'ignorada'
+              : null
+
+  const selectButton = (compact) => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggleSelect(i)
+      }}
+      aria-pressed={selected}
+      aria-label={selected ? 'Quitar de la selección' : 'Seleccionar pista'}
+      title={selected ? 'Quitar de la selección' : 'Seleccionar pista'}
+      className={`track-select${compact ? ' is-compact' : ''}`}
+    >
+      <Check size={compact ? 14 : 16} strokeWidth={3} />
+    </button>
+  )
+
+  const foldButton = (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        setFolded((v) => !v)
+      }}
+      aria-expanded={!folded}
+      aria-label={folded ? 'Desplegar pista' : 'Plegar pista'}
+      title={folded ? 'Desplegar pista' : 'Plegar pista'}
+      className="track-fold"
+    >
+      {folded ? <ChevronDown size={18} strokeWidth={2} /> : <ChevronUp size={18} strokeWidth={2} />}
+    </button>
+  )
+
+  // Brillo al terminar una descarga: solo cuando vemos la transición a
+  // 'completado' en vivo (no al cargar descargas ya completadas). Se quita
+  // al hacer clic en la tarjeta.
+  const [justDownloaded, setJustDownloaded] = useState(false)
+  const prevStates = useRef(null)
+  const cardRef = useRef(null)
+
+  // Desde el toast: despliega la tarjeta si estaba plegada, la centra en
+  // pantalla y la deja brillando.
+  const goToTrack = () => {
+    setFolded(false)
+    setJustDownloaded(true)
+    requestAnimationFrame(() => {
+      cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }
+  const goToTrackRef = useRef(goToTrack)
+  goToTrackRef.current = goToTrack
+
+  useEffect(() => {
+    const prev = prevStates.current
+    const next = {}
+    let finished = false
+    trackDownloads.forEach((download) => {
+      next[download.id] = download.state
+      if (prev && download.state === 'completado' && prev[download.id] !== 'completado') {
+        finished = true
+      }
+    })
+    prevStates.current = next
+    if (!finished) return
+
+    setJustDownloaded(true)
+    toast.success(
+      ({ closeToast }) => (
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Track descargado</p>
+            <p className="truncate text-xs opacity-80">
+              {t.track_name}{t.artists ? ` · ${t.artists}` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              goToTrackRef.current()
+              closeToast()
+            }}
+            className="shrink-0 rounded border border-emerald-400/60 px-2 py-1 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-400/10"
+          >
+            Ir al track
+          </button>
+        </div>
+      ),
+      { autoClose: 10000, closeOnClick: false },
+    )
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trackDownloads])
 
   useEffect(() => {
     trackDownloads.forEach((download) => {
@@ -92,20 +201,62 @@ export default function TrackCard({
     })
   }, [trackDownloads])
 
+  if (folded) {
+    return (
+      <div
+        ref={cardRef}
+        className={`track-folded relative ${selected ? 'is-selected' : ''} ${justDownloaded ? 'just-downloaded border-emerald-400' : borderClass} ${ignored || (downloaded && !justDownloaded) ? 'opacity-60' : ''}`}
+      >
+        {selectButton(true)}
+        {(localCoverUrl || t.cover_url) ? (
+          <img
+            src={localCoverUrl || t.cover_url}
+            alt=""
+            loading="lazy"
+            className="h-7 w-7 shrink-0 rounded object-cover"
+            onError={(event) => {
+              event.currentTarget.style.display = 'none'
+            }}
+          />
+        ) : null}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setFolded(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              setFolded(false)
+            }
+          }}
+          className="min-w-0 flex-1 cursor-pointer truncate text-sm"
+          title="Desplegar pista"
+        >
+          <span className="font-medium text-fg">{t.track_name}</span>
+          <span className="text-muted"> · {t.artists}</span>
+        </div>
+        {statusLabel && (
+          <span className="hidden shrink-0 text-[11px] uppercase tracking-[0.12em] text-muted sm:inline" style={{ fontFamily: FONT_MONO }}>
+            {statusLabel}
+          </span>
+        )}
+        {foldButton}
+      </div>
+    )
+  }
+
   return (
     <div
+      ref={cardRef}
       key={i}
-      className={`group relative overflow-visible fade-in rounded-xl border bg-surface p-5 ${borderClass} ${ignored ? 'opacity-70' : ''}`}
+      className={`group relative overflow-visible fade-in rounded-xl border bg-surface p-5 ${selected ? 'track-card-selected' : ''} ${justDownloaded ? 'just-downloaded border-emerald-400' : borderClass} ${ignored ? 'opacity-70' : ''}`}
       style={{ animationDelay: `${i * 40}ms` }}
+      onClick={justDownloaded ? () => setJustDownloaded(false) : undefined}
+      title={justDownloaded ? 'Descarga completada · clic para quitar el brillo' : undefined}
     >
       <div className="flex items-start gap-4">
-        <div className="flex shrink-0 flex-col items-center gap-1.5 pt-1">
-          <Checkbox
-            checked={selected}
-            onChange={() => onToggleSelect(i)}
-            title="Seleccionar pista"
-            size={22}
-          />
+        <div className="flex shrink-0 flex-col items-center gap-1.5">
+          {selectButton(false)}
         </div>
         {(localCoverUrl || t.cover_url) ? (
           <img
@@ -158,6 +309,7 @@ export default function TrackCard({
           {ignored ? <Eye size={16} strokeWidth={2} /> : <EyeOff size={16} strokeWidth={2} />}
           <span className="hidden sm:inline">{ignored ? 'Restaurar' : 'Ignorar'}</span>
         </button>
+        <div className="relative z-20">{foldButton}</div>
       </div>
 
       {ignored && (
@@ -215,7 +367,7 @@ export default function TrackCard({
           spotifyUrl={t.spotify_url}
           previewUrl={t.spotify_preview}
           open={embedOpen}
-          onToggle={onToggleEmbed}
+          onToggle={() => onToggleEmbed(i)}
           trackName={t.track_name}
           artists={t.artists}
           localPlaylists={localPlaylists}
@@ -271,7 +423,10 @@ export default function TrackCard({
             previews={previews}
             localPlaylists={localPlaylists}
             formatFilters={formatFilters}
-            onStartPreview={(res, folderName) => onStartPreview(res, i, folderName)}
+            libraryNames={libraryNames}
+            onStartPreview={(res, folderName, { asTrack = true } = {}) =>
+              // Otros archivos de la carpeta (no esta canción): sin los datos de la pista.
+              onStartPreview(res, asTrack ? i : undefined, folderName)}
             onSavePreview={onSavePreview}
             quickSaveLabel={quickSaveLabel}
             onQuickSavePreview={onQuickSavePreview}
@@ -308,3 +463,5 @@ export default function TrackCard({
     </div>
   )
 }
+
+export default memo(TrackCard)

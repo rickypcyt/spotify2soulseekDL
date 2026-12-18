@@ -1,11 +1,14 @@
 import AppControls from './AppControls'
 import StatusMenu from './StatusMenu'
-import { AudioLines, CheckCircle2, House, Library, LoaderCircle, ScrollText, Search, Settings } from 'lucide-react'
+import { AudioLines, CheckCircle2, Cloud, Library, ListMusic, LoaderCircle, ScrollText, Search, Settings, Youtube } from 'lucide-react'
 
 import { TAB_PATHS } from '../utils/tabs'
 
 const TAB_ICONS = {
-  main: House,
+  spotify: ListMusic,
+  soulseek: Search,
+  youtube: Youtube,
+  soundcloud: Cloud,
   library: Library,
   settings: Settings,
   logs: ScrollText,
@@ -32,11 +35,11 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, pendingDo
 
   return (
     <header className="border-b border-line bg-surface px-4 py-2 sm:px-6">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {/* Izquierda: título */}
         <button
           type="button"
-          onClick={() => navigate(TAB_PATHS.main)}
+          onClick={() => navigate(TAB_PATHS.spotify)}
           className="btn-icon flex min-w-0 items-center gap-2.5 !p-0 text-left hover:!bg-transparent"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-accent text-sunken" aria-hidden="true">
@@ -46,8 +49,12 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, pendingDo
         </button>
 
         {/* Centro: secciones */}
-        <nav className="order-3 flex w-full items-center justify-center gap-1 md:order-none md:w-auto" aria-label="Secciones">
-          {tabButton('main', 'Principal')}
+        <nav className="order-3 flex w-full items-center justify-center gap-1 overflow-x-auto 2xl:order-none 2xl:w-auto" aria-label="Secciones">
+          {tabButton('spotify', 'Spotify')}
+          {tabButton('soulseek', 'Soulseek')}
+          {tabButton('youtube', 'YouTube')}
+          {tabButton('soundcloud', 'SoundCloud')}
+          <span className="mx-1.5 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
           {tabButton('library', 'Biblioteca')}
           {tabButton('logs', 'Logs')}
         </nav>

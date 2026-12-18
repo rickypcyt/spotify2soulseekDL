@@ -50,11 +50,13 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if downloaded is None and ignored is None:
             return jsonify({"error": "Se requiere downloaded o ignored"}), 400
         try:
-            current = get_playlist_track_statuses(playlist_key).get(track_key, {"downloaded": False, "ignored": False})
-            dl = current["downloaded"] if downloaded is None else downloaded
-            ign = current["ignored"] if ignored is None else ignored
-            set_playlist_track_status(playlist_key, track_key, dl, ign)
-            return jsonify({"ok": True, "playlist_key": playlist_key, "track_key": track_key, "downloaded": dl, "ignored": ign})
+            saved = set_playlist_track_status(
+                playlist_key,
+                track_key,
+                None if downloaded is None else bool(downloaded),
+                None if ignored is None else bool(ignored),
+            )
+            return jsonify({"ok": True, "playlist_key": playlist_key, "track_key": track_key, **saved})
         except Exception as exc:
             state.logs.add(f"[playlist] Error al guardar estado: {exc}")
             return jsonify({"error": str(exc)}), 500

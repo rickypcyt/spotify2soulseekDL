@@ -242,7 +242,9 @@ def _run_desktop(host: str, port: int, url: str) -> None:
                 break
             time.sleep(0.25)
 
-    server_mode = desktop.app_mode() == "server"
+    # dev.ps1 -Window: la ventana carga Vite (hot reload) en vez del build servido por Flask.
+    window_url = "" if is_frozen() else os.getenv("SOULSEEK_WINDOW_URL", "")
+    server_mode = desktop.app_mode() == "server" and not window_url
     if desktop.running_instance(url):
         if server_mode:
             # Solo servidor: abrirlo de nuevo abre la web (salvo si la web lo pidió).
@@ -283,8 +285,10 @@ def _run_desktop(host: str, port: int, url: str) -> None:
             print(f"[startup] Modo servidor. Web abierta en {web_url()}")
         threading.Event().wait()
 
+    if window_url:
+        _wait_until_listening(window_url)  # Vite puede tardar algo más en arrancar
     opened = desktop.run_window(
-        url,
+        window_url or url,
         "Spotify → Soulseek",
         data_dir() / "webview",
         minimized=desktop.BACKGROUND_FLAG in sys.argv,
@@ -292,8 +296,8 @@ def _run_desktop(host: str, port: int, url: str) -> None:
     if not opened:
         # Sin WebView2: la interfaz se abre en el navegador y el programa sigue
         # hasta que se cierre desde su menú (⏻ → Cerrar programa).
-        print(f"[startup] Abriendo la interfaz en el navegador: {url}")
-        webbrowser.open(url)
+        print(f"[startup] Abriendo la interfaz en el navegador: {window_url or url}")
+        webbrowser.open(window_url or url)
         threading.Event().wait()
 
     print("[salida] Ventana cerrada: cerrando spotify2soulseek...")

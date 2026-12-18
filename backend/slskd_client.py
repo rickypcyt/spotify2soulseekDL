@@ -20,7 +20,7 @@ from urllib.parse import quote
 
 import requests
 
-from backend.database import complete_download, set_playlist_track_status
+from backend.database import record_completed_download
 from backend.fs_utils import safe_dirname
 from backend.library_service import write_audio_metadata
 from backend.paths import data_dir
@@ -628,6 +628,63 @@ class SlskdClient:
         self._user_status_cache[username] = (status, time.monotonic())
         return status
 
+    def browse_directory(self, username: str, directory: str) -> tuple[dict[str, Any], int]:
+        """Archivos de una carpeta compartida por ``username`` (sin descargar todo su árbol).
+
+        Devuelve los archivos con la misma forma que los resultados de búsqueda
+        (``filename`` es la ruta completa remota), listos para descargar.
+        """
+        try:
+            response = requests.post(
+                f"{self.url}/api/v0/users/{quote(username, safe='')}/directory",
+                headers=self.headers(),
+                json={"directory": directory},
+                timeout=45,  # el par puede tardar en responder
+            )
+        except requests.Timeout:
+            return {"error": f"{username} no respondió a tiempo."}, 504
+        except requests.RequestException as exc:
+            return {"error": self.unavailable_message() if not self.reachable() else str(exc)}, 502
+        if not response.ok:
+            detail = response.text.strip()[:200]
+            if response.status_code == 404 or "offline" in detail.lower():
+                return {"error": f"{username} está desconectado o no comparte esa carpeta."}, 404
+            return {"error": detail or f"slskd respondió {response.status_code}"}, 502
+        try:
+            payload = response.json()
+        except ValueError:
+            return {"error": "Respuesta inválida de slskd"}, 502
+
+        directories = payload if isinstance(payload, list) else [payload]
+        separator = "\\" if "\\" in directory else "/"
+        files = []
+        locked = False
+        for entry in directories:
+            if not isinstance(entry, dict):
+                continue
+            locked = locked or bool(entry.get("isLocked"))
+            folder = str(entry.get("name") or directory).rstrip("\\/")
+            for item in entry.get("files") or []:
+                name = str(item.get("filename") or item.get("name") or "")
+                if not name:
+                    continue
+                # slskd da solo el nombre del archivo: la descarga necesita la ruta completa.
+                full = name if "\\" in name or "/" in name else f"{folder}{separator}{name}"
+                files.append({
+                    "username": username,
+                    "filename": full,
+                    "size": item.get("size"),
+                    # slskd da kbps; la interfaz espera bps (como en los resultados de búsqueda).
+                    "bitrate": (item.get("bitRate") or 0) * 1000 or None,
+                    "bitDepth": item.get("bitDepth"),
+                    "sampleRate": item.get("sampleRate"),
+                    "length": item.get("length"),
+                    "extension": item.get("extension"),
+                    "isLocked": bool(item.get("isLocked")),
+                })
+        files.sort(key=lambda f: f["filename"].lower())
+        return {"username": username, "directory": directory, "files": files, "locked": locked}, 200
+
     def _fetch_user_status(self, username: str) -> str:
         try:
             response = requests.get(
@@ -831,24 +888,19 @@ class SlskdClient:
 
         rel = os.path.relpath(latest, self.state.current_downloads_dir).replace("\\", "/")
         metadata = self.pending_metadata.pop(download_key, {})
-        download_id = metadata.get("download_id")
-        if download_id:
-            complete_download(download_id, rel)
-        track_key = metadata.get("track_key")
-        if track_key:
-            self.state.library.register_track(
-                track_key,
-                metadata.get("track_name"),
-                metadata.get("artists"),
+        try:
+            record_completed_download(
                 rel,
-                metadata.get("cover_url", ""),
+                download_id=metadata.get("download_id") or "",
+                track_key=metadata.get("track_key") or "",
+                track_name=metadata.get("track_name") or "",
+                artists=metadata.get("artists") or "",
+                cover_url=metadata.get("cover_url") or "",
+                playlist_key=metadata.get("playlist_key") or "",
             )
-            playlist_key = metadata.get("playlist_key")
-            if playlist_key:
-                try:
-                    set_playlist_track_status(playlist_key, track_key, downloaded=True)
-                except Exception as exc:
-                    self.state.logs.add(f"[playlist] Error al marcar descarga: {exc}")
+        except Exception as exc:
+            # El archivo ya está en disco: un fallo al guardarlo en la base no debe romper la descarga.
+            self.state.logs.add(f"[library] Error al registrar la descarga: {exc}")
         self.pending_folders.pop(download_key, None)
         return {"state": "Completed", "path": rel, "saved": True, "percentComplete": 100}
 

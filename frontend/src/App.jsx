@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToastContainer, toast } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import { apiUrl, request, requestJson } from './api/client'
-import { TAB_PATHS } from './utils/tabs'
+import { SESSION_TABS, TAB_PATHS } from './utils/tabs'
 import AppNavbar from './components/AppNavbar'
 import LibraryPanel from './components/LibraryPanel'
 import LogsPanel from './components/LogsPanel'
@@ -14,12 +14,12 @@ import { usePlayerState } from './player/usePlayer'
 import SettingsPanel from './components/SettingsPanel'
 import SoulseekAccountForm from './components/SoulseekAccountForm'
 import SourceInput from './components/SourceInput'
+import ExternalDownloadPanel from './components/ExternalDownloadPanel'
 import CoverPickerModal from './components/CoverPickerModal'
 import WelcomeWizard from './components/WelcomeWizard'
 import { FONT_BODY, isCompletedTransfer, isLibraryFile } from './constants'
 import {
   loadHistory,
-  saveLastPlaylist,
   loadPlaylistTabs,
   loadSearchPreferences,
   saveHistory,
@@ -60,33 +60,20 @@ function dedupeTabs(tabs) {
   })
 }
 
-const SEARCH_PROVIDER_KEY = 'soulseek.searchProvider'
-
-// Último modo de búsqueda elegido (Spotify o Soulseek); por defecto Soulseek.
-function readStoredSearchProvider() {
-  try {
-    const value = window.localStorage.getItem(SEARCH_PROVIDER_KEY)
-    return value === 'spotify' || value === 'soulseek' ? value : 'soulseek'
-  } catch {
-    return 'soulseek'
-  }
-}
+// Sección de la barra superior a la que pertenece una pestaña de búsqueda.
+const tabProvider = (tab) => (tab.provider === 'soulseek' ? 'soulseek' : 'spotify')
 
 function App() {
   const [bootstrapped, setBootstrapped] = useState(false)
-  const [inputUrl, setInputUrl] = useState('')
-  const [searchProvider, setSearchProvider] = useState(readStoredSearchProvider)
+  // Texto del buscador de cada sección con pestañas (Spotify / Soulseek).
+  const [inputUrls, setInputUrls] = useState({ spotify: '', soulseek: '' })
+  const setInputFor = useCallback((provider, value) => {
+    if (!provider) return
+    setInputUrls((prev) => (prev[provider] === value ? prev : { ...prev, [provider]: value }))
+  }, [])
   const [coverPicker, setCoverPicker] = useState(null)
   const topBarRef = useRef(null)
   const { now: nowPlaying } = usePlayerState()
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(SEARCH_PROVIDER_KEY, searchProvider)
-    } catch {
-      // sin almacenamiento: el modo solo dura esta sesión
-    }
-  }, [searchProvider])
 
   // Los encabezados pegajosos (p. ej. playlists de la biblioteca) se anclan justo
   // debajo de la barra superior, así que necesitan conocer su alto real.
@@ -119,8 +106,15 @@ function App() {
   )
   // ---- playlist tabs ----
   const [playlistTabs, setPlaylistTabs] = useState([])
-  const [activePlaylistKey, setActivePlaylistKey] = useState(null)
+  // Pestaña activa de cada sección: al cambiar entre Spotify y Soulseek cada una recuerda la suya.
+  const [activeKeys, setActiveKeys] = useState({ spotify: null, soulseek: null })
+  const setActiveKeyFor = useCallback((provider, key) => {
+    if (!provider) return
+    setActiveKeys((prev) => (prev[provider] === key ? prev : { ...prev, [provider]: key }))
+  }, [])
   const [tabRefreshTicks, setTabRefreshTicks] = useState({})
+  // Al cambiar, la pestaña busca todas sus canciones en Soulseek (playlist elegida en el selector).
+  const [tabAutoSearchTicks, setTabAutoSearchTicks] = useState({})
   const [sessionMeta, setSessionMeta] = useState({})
   const [seededSnapshots] = useState({})
   const sessionHandlers = useRef({})
@@ -144,17 +138,16 @@ function App() {
           .forEach((t) => deletePlaylistSnapshot(t.key))
         setPlaylistTabs(tabs)
         const savedActive = tabsData.tabs.find((t) => t.key === tabsData.active)
-        const active = (savedActive
-          && tabs.find((t) => tabIdentity(t.provider, t.url) === tabIdentity(savedActive.provider, savedActive.url))?.key)
-          || tabs[0].key
-        setActivePlaylistKey(active)
-        const activeTab = tabs.find((t) => t.key === active)
-        if (activeTab) setInputUrl(activeTab.url)
+        const savedKey = savedActive
+          && tabs.find((t) => tabIdentity(t.provider, t.url) === tabIdentity(savedActive.provider, savedActive.url))?.key
+        // Cada sección abre en la pestaña guardada (si es suya) o en la primera que tenga.
+        SESSION_TABS.forEach((provider) => {
+          const own = tabs.filter((t) => tabProvider(t) === provider)
+          const active = own.find((t) => t.key === savedKey) || own[0]
+          setActiveKeyFor(provider, active ? active.key : null)
+          setInputFor(provider, active ? active.url : '')
+        })
       }
-      // Antes, si no había pestañas se "resucitaba" aquí la última playlist guardada
-      // por una versión antigua, y las pestañas cerradas volvían solas. Ese registro
-      // ya no se usa: se vacía para que no quede cache muerto.
-      saveLastPlaylist({})
       setUrlHistory(history)
       setPickMode(prefs.pickMode)
       setFormatPref(prefs.formatPref)
@@ -162,10 +155,13 @@ function App() {
       setBootstrapped(true)
     })()
     return () => { cancelled = true }
-  }, [])
+  }, [setActiveKeyFor, setInputFor]) // estables: solo corre al montar
 
   // ---- composed hooks ----
   const { navigate, activeTab } = useTabNavigation()
+  // Sección con pestañas de búsqueda (spotify | soulseek), o null en las demás.
+  const sessionProvider = SESSION_TABS.includes(activeTab) ? activeTab : null
+  const activePlaylistKey = sessionProvider ? activeKeys[sessionProvider] : null
   // Biblioteca: vista fija a pantalla completa (sin scroll de página; solo las listas por dentro).
   const fixedView = activeTab === 'library'
   const { config, setConfig, saveConfig, savingConfig, configLoaded } = useConfig()
@@ -190,42 +186,53 @@ function App() {
   } = useLibraryOps({ fetchDiagnostics })
 
   // ---- playlist tabs ----
-  const openPlaylist = useCallback((rawUrl, provider) => {
+  const openPlaylist = useCallback((rawUrl, provider, { autoSearch = false } = {}) => {
     const target = (rawUrl || '').trim()
     if (!target) return
     const identity = tabIdentity(provider, target)
     const existing = playlistTabs.find((t) => tabIdentity(t.provider, t.url) === identity)
+    const section = provider || 'spotify'
     const key = existing ? existing.key : playlistTabKey(provider, target)
     if (!existing) {
       setPlaylistTabs((prev) => (prev.some((t) => t.key === key)
         ? prev
-        : [...prev, { key, url: target, provider: provider || 'spotify', name: '' }]))
+        : [...prev, { key, url: target, provider: section, name: '' }]))
     }
     // Una búsqueda de texto repetida reutiliza su pestaña (el estado de cada tab se
     // identifica por su texto) pero se vuelve a lanzar, para que "buscar" siempre haga algo.
     if (provider === 'soulseek') {
       setTabRefreshTicks((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
     }
-    setActivePlaylistKey(key)
-    setInputUrl(existing ? existing.url : target)
-  }, [playlistTabs])
+    if (autoSearch) {
+      setTabAutoSearchTicks((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
+    }
+    setActiveKeyFor(section, key)
+    setInputFor(section, existing ? existing.url : target)
+  }, [playlistTabs, setActiveKeyFor, setInputFor])
 
   const selectPlaylistTab = useCallback((key) => {
-    setActivePlaylistKey(key)
     const tab = playlistTabs.find((t) => t.key === key)
-    if (tab) setInputUrl(tab.url)
-    if (activeTab !== 'main') navigate(TAB_PATHS.main)
-  }, [playlistTabs, activeTab, navigate])
+    if (!tab) return
+    const provider = tabProvider(tab)
+    setActiveKeyFor(provider, key)
+    setInputFor(provider, tab.url)
+    if (activeTab !== provider) navigate(TAB_PATHS[provider])
+  }, [playlistTabs, activeTab, navigate, setActiveKeyFor, setInputFor])
 
   const closePlaylistTab = useCallback((key) => {
-    const index = playlistTabs.findIndex((t) => t.key === key)
-    const next = playlistTabs.filter((t) => t.key !== key)
-    if (activePlaylistKey === key) {
-      const fallback = next[Math.min(Math.max(index, 0), next.length - 1)]
-      setActivePlaylistKey(fallback ? fallback.key : null)
-      setInputUrl(fallback ? fallback.url : '')
+    const tab = playlistTabs.find((t) => t.key === key)
+    if (!tab) return
+    const provider = tabProvider(tab)
+    // La que queda activa se elige entre las pestañas de la misma sección.
+    const sameSection = playlistTabs.filter((t) => tabProvider(t) === provider)
+    const index = sameSection.findIndex((t) => t.key === key)
+    const remaining = sameSection.filter((t) => t.key !== key)
+    if (activeKeys[provider] === key) {
+      const fallback = remaining[Math.min(Math.max(index, 0), remaining.length - 1)]
+      setActiveKeyFor(provider, fallback ? fallback.key : null)
+      setInputFor(provider, fallback ? fallback.url : '')
     }
-    setPlaylistTabs(next)
+    setPlaylistTabs(playlistTabs.filter((t) => t.key !== key))
     delete sessionHandlers.current[key]
     setSessionMeta((prev) => {
       const nextMeta = { ...prev }
@@ -233,18 +240,38 @@ function App() {
       return nextMeta
     })
     deletePlaylistSnapshot(key)
-  }, [playlistTabs, activePlaylistKey])
-
-  const closeAllPlaylistTabs = useCallback(() => {
-    playlistTabs.forEach((tab) => {
-      delete sessionHandlers.current[tab.key]
-      deletePlaylistSnapshot(tab.key)
+    // Si se reabre a mano (sin el selector), no debe volver a buscar sola.
+    setTabAutoSearchTicks((prev) => {
+      const nextTicks = { ...prev }
+      delete nextTicks[key]
+      return nextTicks
     })
-    setPlaylistTabs([])
-    setActivePlaylistKey(null)
-    setInputUrl('')
-    setSessionMeta({})
-  }, [playlistTabs])
+  }, [playlistTabs, activeKeys, setActiveKeyFor, setInputFor])
+
+  // «Cerrar todas» cierra solo las pestañas de la sección actual.
+  const closeAllPlaylistTabs = useCallback(() => {
+    if (!sessionProvider) return
+    const closing = new Set(playlistTabs.filter((t) => tabProvider(t) === sessionProvider).map((t) => t.key))
+    closing.forEach((key) => {
+      delete sessionHandlers.current[key]
+      deletePlaylistSnapshot(key)
+    })
+    const without = (prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => !closing.has(key)))
+    setPlaylistTabs((prev) => prev.filter((t) => !closing.has(t.key)))
+    setActiveKeyFor(sessionProvider, null)
+    setInputFor(sessionProvider, '')
+    setSessionMeta(without)
+    setTabAutoSearchTicks(without)
+  }, [playlistTabs, sessionProvider, setActiveKeyFor, setInputFor])
+
+  // "+" de la barra de pestañas: deja la actual abierta y vuelve al buscador vacío;
+  // lo próximo que se busque o cargue se abre en una pestaña nueva.
+  const newPlaylistTab = useCallback(() => {
+    setActiveKeyFor(sessionProvider, null)
+    setInputFor(sessionProvider, '')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    requestAnimationFrame(() => document.getElementById('source-input')?.focus())
+  }, [sessionProvider, setActiveKeyFor, setInputFor])
 
   const refreshPlaylistTab = useCallback((key) => {
     setTabRefreshTicks((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
@@ -283,8 +310,9 @@ function App() {
   // Persistir tabs abiertas + activa.
   useEffect(() => {
     if (!bootstrapped) return
-    savePlaylistTabs(playlistTabs, activePlaylistKey)
-  }, [bootstrapped, playlistTabs, activePlaylistKey])
+    // Se guarda la activa de la sección actual (o la de cualquiera, si no hay).
+    savePlaylistTabs(playlistTabs, activePlaylistKey || activeKeys.spotify || activeKeys.soulseek)
+  }, [bootstrapped, playlistTabs, activePlaylistKey, activeKeys])
 
   // ---- effects ----
   useEffect(() => {
@@ -299,7 +327,8 @@ function App() {
   // ---- playlist loading / picking ----
   const preview = (event) => {
     event.preventDefault()
-    openPlaylist(inputUrl, searchProvider)
+    if (!sessionProvider) return
+    openPlaylist(inputUrls[sessionProvider], sessionProvider)
   }
 
   // El modal se abre al instante (con lo que haya en memoria) y la lista se
@@ -473,18 +502,17 @@ function App() {
     [diagnostics]
   )
   const libraryFolders = useMemo(() => diagnostics?.download_directories || [], [diagnostics])
-  const localPlaylists = [...new Set([
+  const localPlaylistNames = [...new Set([
     ...libraryFolders,
     ...libraryFiles.map((file) => file.path),
   ].map((path) => String(path).split('/').filter(Boolean)[0]).filter((name) => name && !['temp', '.incomplete'].includes(name.toLowerCase())))].sort((a, b) => a.localeCompare(b))
+  // Misma referencia mientras no cambien los nombres: el diagnóstico se refresca a menudo
+  // y un array nuevo obligaría a repintar todas las tarjetas de canciones.
+  const localPlaylistsKey = localPlaylistNames.join('\n')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const localPlaylists = useMemo(() => localPlaylistNames, [localPlaylistsKey])
 
-  // Guardado rápido de temporales desde SourceInput: usa la carpeta de la tab activa.
-  const activeSessionMeta = activePlaylistKey ? sessionMeta[activePlaylistKey] : null
-  const quickSaveTempFromInput = (path) => {
-    const handler = sessionHandlers.current[activePlaylistKey]
-    if (!handler) return false
-    return handler.quickSaveTempFile(path)
-  }
+  const sectionTabs = playlistTabs.filter((t) => tabProvider(t) === sessionProvider)
 
   const coverByPath = useMemo(() => {
     const map = {}
@@ -567,63 +595,68 @@ function App() {
             activeSearchCount={activeSearchCount}
             statusProps={{ config, diagnostics, backendOnline, spotifyAuth, onStartSpotifyAuth: startSpotifyAuth }}
           />
-          {activeTab === 'main' && playlistTabs.length > 0 && (
+          {sessionProvider && sectionTabs.length > 0 && (
             <div className="border-b border-line px-3 py-2 sm:px-4">
             <PlaylistTabBar
-              tabs={playlistTabs}
+              tabs={sectionTabs}
               activeKey={activePlaylistKey}
               meta={sessionMeta}
               onSelect={selectPlaylistTab}
               onClose={closePlaylistTab}
               onCloseAll={closeAllPlaylistTabs}
               onRefresh={refreshPlaylistTab}
+              onNew={newPlaylistTab}
             />
             </div>
           )}
         </div>
 
       <div className={fixedView ? 'flex min-h-0 w-full flex-1 flex-col p-2' : 'w-full px-3 py-3 sm:px-4 sm:py-4'}>
-        {activeTab === 'main' && (
-          <>
-            <SourceInput
-              url={inputUrl}
-              onUrlChange={setInputUrl}
-              loading={false}
-              onSubmit={preview}
-              onLoadSpotifyPlaylists={loadSpotifyPlaylists}
-              spotifyAuthStatus={spotifyAuth.status}
-              searchProvider={searchProvider}
-              onSearchProviderChange={setSearchProvider}
+        {sessionProvider && (
+          <SourceInput
+            provider={sessionProvider}
+            url={inputUrls[sessionProvider]}
+            onUrlChange={(value) => setInputFor(sessionProvider, value)}
+            loading={false}
+            onSubmit={preview}
+            onLoadSpotifyPlaylists={loadSpotifyPlaylists}
+            spotifyAuthStatus={spotifyAuth.status}
+            recommendProps={{
+              pickMode,
+              onPickModeChange: setPickMode,
+              formatPref,
+              onFormatPrefChange: setFormatPref,
+              formatFilters,
+              onFormatFiltersChange: setFormatFilters,
+            }}
+          />
+        )}
+        <PlaylistPicker
+          open={playlistPickerOpen}
+          playlists={spotifyPlaylists}
+          loading={playlistsLoading}
+          onClose={() => setPlaylistPickerOpen(false)}
+          onSelect={(playlistUrl) => {
+            setPlaylistPickerOpen(false)
+            openPlaylist(playlistUrl, 'spotify', { autoSearch: true })
+          }}
+        />
+
+        {/* YouTube y SoundCloud quedan montados: una descarga en curso sigue aunque cambies de sección. */}
+        {['youtube', 'soundcloud'].map((source) => (
+          <div key={source} className={activeTab === source ? '' : 'hidden'}>
+            <ExternalDownloadPanel
+              source={source}
               onDownloadCompleted={fetchDiagnostics}
               localPlaylists={localPlaylists}
-              quickSaveLabel={activeSessionMeta?.quickSaveFolder || ''}
-              onQuickSaveTemp={quickSaveTempFromInput}
               onSaveTemp={saveTemporaryPreviewToLibrary}
               onDeleteTemp={(path) => deleteItem(path, 'previews')}
               storedFileStreamUrl={storedFileStreamUrl}
               storedFileUrl={storedFileUrl}
               onRevealFile={(path) => revealFile(path, 'previews')}
-              recommendProps={{
-                pickMode,
-                onPickModeChange: setPickMode,
-                formatPref,
-                onFormatPrefChange: setFormatPref,
-                formatFilters,
-                onFormatFiltersChange: setFormatFilters,
-              }}
             />
-            <PlaylistPicker
-              open={playlistPickerOpen}
-              playlists={spotifyPlaylists}
-              loading={playlistsLoading}
-              onClose={() => setPlaylistPickerOpen(false)}
-              onSelect={(playlistUrl) => {
-                setPlaylistPickerOpen(false)
-                openPlaylist(playlistUrl, 'spotify')
-              }}
-            />
-          </>
-        )}
+          </div>
+        ))}
 
         {activeTab === 'settings' && (
           <SoulseekAccountForm
@@ -645,22 +678,23 @@ function App() {
         )}
 
         {/* main grid: cards + monitor */}
-        {activeTab === 'main' && (
+        {sessionProvider && sectionTabs.length > 0 && (
           <div className="mb-3">
-            <h2 className="text-xl font-semibold text-slate-100">2. Revisar y descargar canciones</h2>
+            <h2 className="text-xl font-semibold text-slate-100">Revisar y descargar canciones</h2>
             <p className="mt-1 text-sm leading-relaxed text-slate-300">Selecciona pistas, busca versiones disponibles y elige escuchar o descargar cada resultado.</p>
           </div>
         )}
         <div className={fixedView ? 'flex min-h-0 flex-1 flex-col' : 'grid grid-cols-1 gap-4'}>
           {/* Las sesiones quedan montadas aunque cambies de tab para que las
               búsquedas y descargas sigan en segundo plano. */}
-          <div className={`min-w-0 ${activeTab === 'main' ? '' : 'hidden'}`}>
+          <div className={`min-w-0 ${sessionProvider ? '' : 'hidden'}`}>
             {playlistTabs.map((tab) => (
               <PlaylistSession
                 key={tab.key}
                 session={tab}
-                active={activeTab === 'main' && tab.key === activePlaylistKey}
+                active={tabProvider(tab) === sessionProvider && tab.key === activePlaylistKey}
                 refreshTick={tabRefreshTicks[tab.key] || 0}
+                autoSearchTick={tabAutoSearchTicks[tab.key] || 0}
                 initialSnapshot={seededSnapshots[tab.key]}
                 onMeta={handleSessionMeta}
                 onRegister={handleSessionRegister}
@@ -684,7 +718,7 @@ function App() {
           </div>
 
           {/* monitor column */}
-          <div className={activeTab === 'main' ? 'hidden' : fixedView ? 'flex min-h-0 flex-1 flex-col' : 'min-w-0 grid grid-cols-1 gap-4'}>
+          <div className={!['library', 'logs'].includes(activeTab) ? 'hidden' : fixedView ? 'flex min-h-0 flex-1 flex-col' : 'min-w-0 grid grid-cols-1 gap-4'}>
             <div className={activeTab === 'library' ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
               <LibraryPanel
                 newLibraryFolderName={newLibraryFolderName}

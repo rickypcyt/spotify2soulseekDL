@@ -44,6 +44,21 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             statuses = dict(zip(unique_usernames, pool.map(state.slskd.user_status, unique_usernames)))
         return jsonify({"statuses": statuses})
 
+    @bp.route("/api/soulseek/users/directory", methods=["POST"])
+    def api_soulseek_user_directory():
+        """«Ir a carpeta»: lista la carpeta remota de un resultado de búsqueda."""
+        data = request.get_json() or {}
+        username = str(data.get("username", "")).strip()
+        directory = str(data.get("directory", "")).strip()
+        if not username or not directory:
+            return jsonify({"error": "Faltan username y directory"}), 400
+        if len(directory) > 1024:
+            return jsonify({"error": "Ruta demasiado larga"}), 400
+        if not state.slskd.ensure_available():
+            return jsonify({"error": state.slskd.unavailable_message()}), 503
+        body, status = state.slskd.browse_directory(username, directory)
+        return jsonify(body), status
+
     @bp.route("/api/search_soulseek/<search_id>", methods=["GET", "DELETE"])
     @bp.route("/api/search_slskr/<search_id>", methods=["GET", "DELETE"])
     def api_get_search_soulseek(search_id):

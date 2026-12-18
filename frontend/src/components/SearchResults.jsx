@@ -1,41 +1,16 @@
 import AudioPlayer from './AudioPlayer'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Download, Loader2, RefreshCw, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { CheckCircle2, ChevronDown, Copy, Download, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
 import { apiUrl, requestJson } from '../api/client'
+import { toast } from 'react-toastify'
 import { Chip } from './ui'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import SearchActions from './SearchActions'
+import FolderBrowserModal from './FolderBrowserModal'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
 import { extOf, pickBest, rankResults } from '../utils/resultPicker'
-
-const LOSSLESS_EXTS = new Set(['flac', 'wav', 'alac', 'aiff', 'aif', 'ape', 'wv'])
-
-function splitPath(fullName) {
-  const parts = String(fullName).split(/[\\/]/).filter(Boolean)
-  const file = parts.pop() || String(fullName)
-  const base = file.replace(/\.[a-z0-9]{2,5}$/i, '') || file
-  // Solo las dos últimas carpetas: suelen ser "Artista\Álbum".
-  const folder = parts.slice(-2).join(' / ')
-  return { base, folder }
-}
-
-function qualityTier(res) {
-  const ext = extOf(res)
-  const kbps = res.bitrate ? Math.round(res.bitrate / 1000) : null
-  if (LOSSLESS_EXTS.has(ext)) {
-    const depth = res.bitDepth || res.bit_depth
-    const rate = res.sampleRate || res.sample_rate
-    const sub = depth && rate ? `${depth}/${Math.round(rate / 100) / 10}` : 'lossless'
-    return { sub, label: 'Sin pérdida', text: 'text-accent' }
-  }
-  if (kbps && kbps >= 256) {
-    return { sub: `${kbps}k`, label: `${kbps} kbps`, text: 'text-fg' }
-  }
-  if (kbps) {
-    return { sub: `${kbps}k`, label: `${kbps} kbps · calidad baja`, text: 'text-amber-300' }
-  }
-  return { sub: '—', label: 'Bitrate desconocido', text: 'text-muted' }
-}
+import { fileStem, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
 
 function formatEta(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return null
@@ -47,27 +22,6 @@ function formatEta(seconds) {
   const hours = Math.floor(minutes / 60)
   const remainingMinutes = minutes % 60
   return remainingMinutes ? `${hours}h ${remainingMinutes}m` : `${hours}h`
-}
-
-function previewStatusLabel(preview) {
-  const rawState = String(preview.transferState || '').toLowerCase()
-  if (preview.state === 'encolando' || ['queued', 'queue', 'pending'].some((state) => rawState.includes(state))) {
-    return 'en cola · esperando conexión'
-  }
-  if (['connecting', 'initializing', 'requested', 'negotiating'].some((state) => rawState.includes(state))) {
-    return `conectando · ${Math.round(preview.percent || 0)}%`
-  }
-  if (rawState.includes('downloading') || rawState.includes('transferring')) {
-    const speed = preview.transferSpeed ? formatSpeed(preview.transferSpeed) : 'sin velocidad todavía'
-    const eta = preview.bytesRemaining && preview.transferSpeed
-      ? formatEta(preview.bytesRemaining / preview.transferSpeed)
-      : null
-    return `descargando ${Math.round(preview.percent || 0)}% · ${speed}${eta ? ` · quedan ${eta}` : ''}`
-  }
-  if (rawState === 'unknown' || !rawState || rawState === 'starting') {
-    return `consultando estado · ${Math.round(preview.percent || 0)}%`
-  }
-  return `${preview.transferState} · ${Math.round(preview.percent || 0)}%`
 }
 
 export default function SearchResults({
@@ -83,6 +37,7 @@ export default function SearchResults({
   trackDownloads,
   localPlaylists = [],
   formatFilters = [],
+  libraryNames,
   previews = {},
   onStartPreview,
   onSavePreview,
@@ -115,6 +70,47 @@ export default function SearchResults({
   const [presences, setPresences] = useState({})
   const [openSavePlaylistMenu, setOpenSavePlaylistMenu] = useState(null)
   const audioRef = useRef(null)
+  // Clic derecho en un resultado: { x, y, res }. «Ir a carpeta» abre folderTarget.
+  const [contextMenu, setContextMenu] = useState(null)
+  const [folderTarget, setFolderTarget] = useState(null)
+
+  useEffect(() => {
+    if (!contextMenu) return undefined
+    const close = () => setContextMenu(null)
+    const onKey = (event) => {
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [contextMenu])
+
+  const openFolder = (res) => {
+    const directory = remoteDirectoryOf(res.filename)
+    if (!res.username || !directory) {
+      toast.error('Este resultado no tiene carpeta')
+      return
+    }
+    setContextMenu(null)
+    setFolderTarget({ username: res.username, directory, filename: res.filename })
+  }
+
+  const copyPath = async (res) => {
+    setContextMenu(null)
+    try {
+      await navigator.clipboard.writeText(res.filename)
+      toast.success('Ruta copiada')
+    } catch {
+      toast.error('No se pudo copiar la ruta')
+    }
+  }
 
   useEffect(() => {
     const usernames = usernameKey ? usernameKey.split("\u001f") : []
@@ -141,6 +137,8 @@ export default function SearchResults({
     )
   }
   const total = allResults.length
+  const isInLibrary = (res) => Boolean(libraryNames?.size) && libraryNames.has(fileStem(res.filename))
+  const inLibraryCount = libraryNames?.size ? allResults.filter(isInLibrary).length : 0
 
   if (s.raw.error || s.raw.status === 'error') {
     return (
@@ -198,6 +196,9 @@ export default function SearchResults({
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-2.5 py-2 text-[11px] text-muted [&::-webkit-details-marker]:hidden">
         <span style={{ fontFamily: FONT_MONO }}>
           {total} {total === 1 ? 'resultado' : 'resultados'} en Soulseek
+          {inLibraryCount > 0 && (
+            <span className="ml-2 text-emerald-400">· {inLibraryCount} ya en tu biblioteca</span>
+          )}
         </span>
         <ChevronDown size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-180" />
       </summary>
@@ -222,13 +223,20 @@ export default function SearchResults({
         const ext = extOf(res)
         const quality = qualityTier(res)
         const isBest = res === bestPick
+        const inLibrary = isInLibrary(res)
         const duration = formatResultDuration(res)
         const isTransferring = isThisPreview && ['encolando', 'descargando'].includes(activePreview.state)
         const previewProgress = isTransferring ? Math.min(100, Math.max(0, Number(activePreview.percent || 0))) : 0
         return (
         <div
           key={`${res.username || 'unknown'}|${res.filename || res.path || i}|${res.size || 0}`}
-          className={`relative px-3 py-2.5 transition-colors ${isBest
+          onContextMenu={(event) => {
+            event.preventDefault()
+            setContextMenu({ x: event.clientX, y: event.clientY, res })
+          }}
+          className={`relative px-3 py-2.5 transition-colors ${inLibrary
+            ? 'border-l-2 border-l-emerald-400 bg-emerald-400/[0.07]'
+            : isBest
             ? 'border-l-2 border-l-accent bg-accent/[0.04]'
             : isThisPreview
               ? 'bg-surface'
@@ -249,16 +257,29 @@ export default function SearchResults({
                 <p className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-[13px] font-medium leading-snug text-fg" title={fullName}>
                   {base}
                 </p>
-                {isBest && (
+                {inLibrary && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 rounded border border-emerald-400/40 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-emerald-300"
+                    title="Ya tienes un archivo con este nombre en la biblioteca"
+                  >
+                    <CheckCircle2 size={11} /> En tu biblioteca
+                  </span>
+                )}
+                {isBest && !inLibrary && (
                   <span className="shrink-0 pt-0.5 text-[10px] font-medium uppercase tracking-wider text-accent">
                     Recomendado
                   </span>
                 )}
               </div>
               {folder && (
-                <p className="mt-0.5 truncate [direction:rtl] text-left text-[11px] text-dim" title={folder}>
+                <button
+                  type="button"
+                  onClick={() => openFolder(res)}
+                  className="btn-icon mt-0.5 block w-full truncate !p-0 [direction:rtl] text-left text-[11px] text-dim transition-colors hover:text-fg hover:underline"
+                  title={`Ir a carpeta: ${folder}`}
+                >
                   {folder}
-                </p>
+                </button>
               )}
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted tabular-nums" style={{ fontFamily: FONT_MONO }}>
                 {res.username && (
@@ -468,6 +489,77 @@ export default function SearchResults({
       })}
       </div>
       </div>
+      {contextMenu && createPortal(
+        <div
+          role="menu"
+          aria-label="Opciones del resultado"
+          className="fixed z-[400] w-80 overflow-hidden rounded-xl border border-line-strong bg-surface shadow-[0_18px_48px_rgba(0,0,0,0.6)]"
+          style={{
+            // Que no se salga de la pantalla por la derecha ni por abajo.
+            left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 328)),
+            top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 230)),
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <div className="border-b border-line bg-sunken px-4 py-3">
+            <p className="truncate text-sm font-medium text-fg" title={contextMenu.res.filename}>
+              {splitPath(contextMenu.res.filename || '').base}
+            </p>
+            <p className="mt-0.5 truncate text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
+              {contextMenu.res.username}
+            </p>
+          </div>
+          <div className="p-1.5">
+            {[
+              {
+                icon: FolderOpen,
+                iconClass: 'text-accent',
+                label: 'Ir a carpeta',
+                hint: 'Ver el resto de archivos de esa carpeta',
+                onClick: () => openFolder(contextMenu.res),
+              },
+              {
+                icon: Copy,
+                iconClass: 'text-muted',
+                label: 'Copiar ruta',
+                hint: 'Ruta completa del archivo en Soulseek',
+                onClick: () => copyPath(contextMenu.res),
+              },
+            ].map(({ icon: Icon, iconClass, label, hint, onClick }) => (
+              <button
+                key={label}
+                type="button"
+                role="menuitem"
+                onClick={onClick}
+                className="btn-icon flex w-full items-center gap-3.5 !rounded-lg !px-3 !py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-line">
+                  <Icon size={18} className={iconClass} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-medium text-fg">{label}</span>
+                  <span className="block truncate text-xs text-muted">{hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>,
+        document.body,
+      )}
+      <FolderBrowserModal
+        key={folderTarget ? `${folderTarget.username}|${folderTarget.directory}` : 'closed'}
+        target={folderTarget}
+        onClose={() => setFolderTarget(null)}
+        previews={previews}
+        onStartPreview={(file, isOrigin) => onStartPreview(file, '', { asTrack: isOrigin })}
+        onCancelPreview={onCancelPreview}
+        onSavePreview={onSavePreview}
+        quickSaveLabel={quickSaveLabel}
+        onQuickSavePreview={onQuickSavePreview}
+        onDiscardPreview={onDiscardPreview}
+        storedFileStreamUrl={storedFileStreamUrl}
+      />
     </details>
   )
 }

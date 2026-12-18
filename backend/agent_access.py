@@ -58,7 +58,7 @@ def _origin_of(url: str) -> str:
 
 def allowed_origins() -> set[str]:
     """Orígenes web que pueden hablar con la API local."""
-    origins = {_origin_of(web_url()), "http://localhost:5173", "http://127.0.0.1:5173"}
+    origins = {_origin_of(web_url()), "http://localhost:5317", "http://127.0.0.1:5317"}  # Vite de dev.ps1
     extra = os.getenv("SOULSEEK_WEB_ORIGINS", "")
     origins.update(o.strip().rstrip("/") for o in extra.split(",") if o.strip())
     origins.discard("")

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
 import { getSpotifyTrackId } from '../utils/spotify'
@@ -260,12 +260,15 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
               // Mientras busca: solo el progreso (ligero). Los resultados, una vez al terminar.
               const light = await (await request(`/api/search_soulseek/${s.searchId}?light=1`)).json()
               if (!isSearchDone(light)) {
+                const nextStatus = light.status || light.state || s.status
+                // Sin cambios: no tocar el estado, así la tarjeta no se vuelve a pintar.
+                if (nextStatus && nextStatus === s.status && (light.resultsCount || 0) === (s.resultsCount || 0) && s.raw) return
                 updates[s.searchId] = {
                   ...s,
                   raw: { ...light, results: [] },
                   pollCount: (s.pollCount || 0) + 1,
                   resultsCount: light.resultsCount || 0,
-                  status: light.status || light.state || s.status,
+                  status: nextStatus,
                 }
                 return
               }
@@ -366,11 +369,15 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
     toast.info('Búsqueda cancelada')
   }, [bulkStep])
 
-  const getTrackSearch = useCallback((i) => {
-    // última búsqueda asociada a este índice de pista
-    const list = searches.filter((s) => s.trackIndex === i)
-    return list[list.length - 1] || null
+  // Última búsqueda de cada pista, indexada: cada tarjeta la consulta en O(1)
+  // en vez de recorrer todas las búsquedas (con cientos de pistas bloqueaba la página).
+  const searchByTrack = useMemo(() => {
+    const map = new Map()
+    searches.forEach((search) => map.set(search.trackIndex, search))
+    return map
   }, [searches])
+
+  const getTrackSearch = useCallback((i) => searchByTrack.get(i) || null, [searchByTrack])
 
   const resetSearches = useCallback(() => {
     bulkRef.current = null

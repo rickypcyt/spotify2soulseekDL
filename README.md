@@ -123,7 +123,7 @@ Hay dos formas de usar la interfaz:
 | | Dónde | Para qué |
 |---|---|---|
 | **Release** | <https://spotify2soulseek-dl.vercel.app/> | Usuarios: la web pública + el exe como motor en el PC |
-| **Dev interna** | `http://localhost:5173` (`.\dev.ps1`) | Desarrollo: Vite con hot reload y backend desde fuente |
+| **Dev interna** | `http://localhost:5317` (`.\dev.ps1`) | Desarrollo: Vite con hot reload y backend desde fuente |
 
 El exe no trae interfaz propia: si alguien abre `http://127.0.0.1:5000`, lo redirige a la web.
 Soulseek no puede funcionar dentro de un navegador, así que la web se conecta al servidor que corre en tu PC:

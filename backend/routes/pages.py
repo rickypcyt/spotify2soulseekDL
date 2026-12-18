@@ -1,7 +1,7 @@
 """Página principal: el build de React (la interfaz de la ventana del programa).
 
 El exe lo lleva dentro (frontend/dist) y su ventana carga http://127.0.0.1:5000.
-Desde el código se usa dev.ps1 (Vite, http://localhost:5173) o un build local.
+Desde el código se usa dev.ps1 (Vite, http://localhost:5317) o un build local.
 """
 
 from __future__ import annotations
@@ -24,6 +24,9 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
     @bp.route("/settings")
     @bp.route("/logs")
     @bp.route("/library")
+    @bp.route("/soulseek")
+    @bp.route("/youtube")
+    @bp.route("/soundcloud")
     def index():
         # Anti DNS rebinding: la interfaz solo se sirve a hosts locales.
         if not host_allowed(request.host):
