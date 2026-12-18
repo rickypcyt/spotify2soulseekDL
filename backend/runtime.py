@@ -12,6 +12,7 @@ from backend.backend_config import BackendSettings
 from backend.library_service import LibraryService
 from backend.local_config import LocalConfigStore
 from backend.log_service import LogService
+from backend.metadata_service import MetadataService
 from backend.slskd_client import SlskdClient
 from backend.spotify_auth import SpotifyAuthManager
 
@@ -32,6 +33,7 @@ class RuntimeState:
         self.slskd = SlskdClient(self)
         self.spotify_auth = SpotifyAuthManager(self)
         self.library = LibraryService(self)
+        self.metadata = MetadataService(self)
 
     def set_downloads_dir(self, downloads_dir: str) -> None:
         self.current_downloads_dir = downloads_dir

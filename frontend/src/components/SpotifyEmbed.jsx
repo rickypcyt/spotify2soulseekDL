@@ -2,6 +2,7 @@ import AudioPlayer from './AudioPlayer'
 import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import PlaylistSelectModal from './PlaylistSelectModal'
+import { DEMO_MODE } from '../api/client'
 
 export default function SpotifyEmbed({
   trackId,
@@ -16,7 +17,8 @@ export default function SpotifyEmbed({
 }) {
   const [saveMenuOpen, setSaveMenuOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
-  if (!trackId && !previewUrl) return null
+  // En la demo las canciones son inventadas: el reproductor de Spotify no las encuentra.
+  if (DEMO_MODE || (!trackId && !previewUrl)) return null
 
   const embedUrl = trackId
     ? `https://open.spotify.com/embed/track/${trackId}?utm_source=generator`

@@ -201,6 +201,12 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 cover_url=cover_url,
                 playlist_key=playlist_key or "",
             )
+            state.metadata.tag_download_async(
+                destination,
+                saved_path,
+                track_key or "",
+                {"track_name": track_name, "artists": artists, "cover_url": cover_url},
+            )
             state.logs.add(f"[library] preview guardado en {saved_path}")
             return jsonify({"ok": True, "path": saved_path, "folder": safe_dirname(folder_name)})
         except Exception as exc:

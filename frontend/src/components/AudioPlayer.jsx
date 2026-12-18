@@ -1,5 +1,6 @@
 import { Pause, Play, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import useSeekDrag from '../hooks/useSeekDrag'
 import { claimPlayback, releasePlayback } from '../utils/playback'
 
 const VOLUME_KEY = 'soulseek.player.volume'
@@ -42,7 +43,6 @@ export default function AudioPlayer({
 }) {
   const innerRef = useRef(null)
   const ref = audioRef || innerRef
-  const draggingRef = useRef(false)
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
@@ -80,7 +80,7 @@ export default function AudioPlayer({
         setCurrent(0)
       },
       timeupdate: () => {
-        if (!draggingRef.current) setCurrent(audio.currentTime)
+        setCurrent(audio.currentTime)
       },
       loadedmetadata: syncDuration,
       durationchange: syncDuration,
@@ -133,6 +133,7 @@ export default function AudioPlayer({
     audio.currentTime = value
     setCurrent(value)
   }
+  const { shownTime, rangeProps } = useSeekDrag(current, seek)
 
   const changeVolume = (value) => {
     setVolume(value)
@@ -140,7 +141,7 @@ export default function AudioPlayer({
     storeVolume(value)
   }
 
-  const progress = duration ? Math.min(100, (current / duration) * 100) : 0
+  const progress = duration ? Math.min(100, (shownTime / duration) * 100) : 0
   const effectiveVolume = muted ? 0 : volume
   const VolumeIcon = effectiveVolume === 0 ? VolumeX : effectiveVolume < 0.5 ? Volume1 : Volume2
   const buttonSize = compact ? 'h-8 w-8' : 'h-10 w-10'
@@ -163,7 +164,7 @@ export default function AudioPlayer({
       </button>
 
       <span className="w-10 shrink-0 text-right text-xs tabular-nums text-fg" style={{ fontFamily: "'IBM Plex Mono', monospace" }}>
-        {formatTime(current)}
+        {formatTime(shownTime)}
       </span>
 
       <input
@@ -171,12 +172,9 @@ export default function AudioPlayer({
         min={0}
         max={duration || 0}
         step={0.1}
-        value={Math.min(current, duration || 0)}
+        value={Math.min(shownTime, duration || 0)}
         disabled={!duration}
-        onPointerDown={() => { draggingRef.current = true }}
-        onPointerUp={() => { draggingRef.current = false }}
-        onPointerCancel={() => { draggingRef.current = false }}
-        onChange={(event) => seek(Number(event.target.value))}
+        {...rangeProps}
         aria-label="Posición de reproducción"
         className="player-range min-w-0 flex-1"
         style={{ '--fill': `${progress}%` }}

@@ -324,6 +324,19 @@ def get_library_index(db_path: Path = DB_PATH) -> dict[str, dict[str, str]]:
     }
 
 
+def get_library_track_by_path(path: str, db_path: Path = DB_PATH) -> dict[str, Any] | None:
+    """La canción registrada para un archivo (la que se descargó para él), si la hay."""
+    path = _normalize_rel_path(path)
+    if not path:
+        return None
+    with _connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT * FROM library_tracks WHERE path = ? ORDER BY downloaded_at DESC LIMIT 1",
+            (path,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def get_playlist_track_statuses(playlist_key: str, db_path: Path = DB_PATH) -> dict[str, dict[str, bool]]:
     with _connect(db_path) as connection:
         rows = connection.execute(

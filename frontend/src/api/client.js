@@ -13,6 +13,40 @@ const TOKEN_QUERY = 'agent_token'
 export const REMOTE_MODE = Boolean(BUILD_API_BASE)
 export const AGENT_UNAUTHORIZED_EVENT = 'agent-unauthorized'
 
+// Modo demo: la landing embebe la app en iframes con este nombre (o con `?demo`).
+// La API se responde con datos de ejemplo (src/demo/demoApi.js), sin servidor local.
+// Se marca por el nombre del frame y no por sessionStorage, que la pestaña comparte con
+// la web normal: así abrir la app de verdad después nunca arranca en modo demo.
+export const DEMO_FRAME_NAME = 'spotify2soulseek-demo'
+export const DEMO_MODE = typeof window !== 'undefined' && (
+  window.name === DEMO_FRAME_NAME || new URLSearchParams(window.location.search).has('demo')
+)
+
+if (DEMO_MODE) {
+  // Las preferencias que la demo guarde (vista de biblioteca, volumen…) no deben
+  // pisar las de la app real del visitante, que comparte origen y localStorage.
+  const memory = new Map()
+  const memoryStorage = {
+    get length() { return memory.size },
+    key: (i) => [...memory.keys()][i] ?? null,
+    getItem: (key) => (memory.has(String(key)) ? memory.get(String(key)) : null),
+    setItem: (key, value) => { memory.set(String(key), String(value)) },
+    removeItem: (key) => { memory.delete(String(key)) },
+    clear: () => memory.clear(),
+  }
+  try {
+    Object.defineProperty(window, 'localStorage', { value: memoryStorage, configurable: true })
+  } catch {
+    // si el navegador no lo permite, la demo usa el almacenamiento normal
+  }
+}
+
+let demoApi = null
+async function demoResponse(path, options) {
+  demoApi ||= import('../demo/demoApi.js')
+  return (await demoApi).demoResponse(path, options)
+}
+
 let connection = { apiBase: BUILD_API_BASE, token: '' }
 if (REMOTE_MODE) {
   try {
@@ -51,6 +85,8 @@ export function setAgentConnection(next) {
 
 /** URL absoluta de un recurso de la API, apta para src/href. */
 export function apiUrl(path) {
+  // En la demo no hay archivos que servir: audio e imágenes de /api quedan vacíos.
+  if (DEMO_MODE && typeof path === 'string' && path.startsWith('/api/')) return 'data:,'
   if (!REMOTE_MODE || typeof path !== 'string' || !path.startsWith('/api/')) return path
   const url = `${connection.apiBase}${path}`
   if (!connection.token) return url
@@ -65,6 +101,7 @@ function withAuth(options) {
 }
 
 export async function request(path, options = {}) {
+  if (DEMO_MODE && typeof path === 'string' && path.startsWith('/api/')) return demoResponse(path, options)
   const url = REMOTE_MODE && path.startsWith('/api/') ? `${connection.apiBase}${path}` : path
   const response = await fetch(url, withAuth(options))
   if (REMOTE_MODE && response.status === 401) {

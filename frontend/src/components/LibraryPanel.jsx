@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiUrl, requestJson } from '../api/client'
 import { useConfirm } from './ConfirmDialog.jsx'
 import LibrarySidebar from './LibrarySidebar'
+import MetadataFixButton from './MetadataFixButton'
 import LibraryTrackInfo from './LibraryTrackInfo'
 import LibraryTrackList from './LibraryTrackList'
 import PlaylistSelectModal from './PlaylistSelectModal'
@@ -403,6 +404,9 @@ export default function LibraryPanel({
               <Undo2 size={15} /> Volver a mi biblioteca
             </button>
           ) : (
+            <MetadataFixButton onFinished={onRefresh} />
+          )}
+          {!isExternal && (
             <button
               type="button"
               onClick={() => setRootPickerOpen((open) => !open)}

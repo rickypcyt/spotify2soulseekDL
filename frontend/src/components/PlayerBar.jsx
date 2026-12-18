@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FILE_DRAG_TYPE, FONT_MONO } from '../constants'
+import useSeekDrag from '../hooks/useSeekDrag'
 import { ROOT_PLAYLIST } from '../player/buildPlaylists'
 import { usePlayerState, usePlayerTime } from '../player/usePlayer'
 
@@ -88,20 +89,21 @@ function PlayButton({ playing, onClick, size = 40 }) {
 }
 
 function SeekBar({ currentTime, duration, onSeek, className = '' }) {
-  const progress = duration ? Math.min(100, (currentTime / duration) * 100) : 0
+  const { shownTime, rangeProps } = useSeekDrag(currentTime, onSeek)
+  const progress = duration ? Math.min(100, (shownTime / duration) * 100) : 0
   return (
     <div className={`flex w-full items-center gap-2.5 ${className}`}>
       <span className="w-10 shrink-0 text-right text-xs tabular-nums text-fg" style={{ fontFamily: FONT_MONO }}>
-        {formatTime(currentTime)}
+        {formatTime(shownTime)}
       </span>
       <input
         type="range"
         min={0}
         max={duration || 0}
         step={0.1}
-        value={Math.min(currentTime, duration || 0)}
+        value={Math.min(shownTime, duration || 0)}
         disabled={!duration}
-        onChange={(event) => onSeek(Number(event.target.value))}
+        {...rangeProps}
         aria-label="Posición de reproducción"
         className="player-range min-w-0 flex-1"
         style={{ '--fill': `${progress}%` }}

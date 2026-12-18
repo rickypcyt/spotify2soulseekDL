@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import html
+import re
 import secrets
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlparse
 
 import spotipy
+from spotipy.cache_handler import MemoryCacheHandler
 from spotipy.oauth2 import SpotifyClientCredentials
 
 from backend.paths import data_dir
@@ -76,6 +79,28 @@ class _CallbackServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), _CallbackRequestHandler)
 
 
+# Variantes que siguen siendo la misma grabación. "Live", "Extended Mix" o "Radio Edit"
+# son versiones distintas y no se igualan.
+_SAME_RECORDING = r"remaster(?:ed)?(?: \d{4})?|\d{4} remaster(?:ed)?|original mix|explicit|clean"
+
+
+def normalize_text(text: str) -> str:
+    """Minúsculas, sin acentos ni signos: para comparar nombres de distinta procedencia."""
+    text = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode("ascii").lower()
+    text = text.replace("&", " and ")
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
+
+
+def normalize_title(title: str) -> str:
+    """Título comparable: sin "(feat. X)", "- Remastered 2011", "(Original Mix)" y similares."""
+    title = str(title or "")
+    title = re.sub(r"[\(\[][^\)\]]*\b(?:feat|ft|with)\b[^\)\]]*[\)\]]", " ", title, flags=re.IGNORECASE)
+    title = re.sub(r"\b(?:feat|ft)\.?\s.*$", " ", title, flags=re.IGNORECASE)
+    title = normalize_text(title)
+    title = re.sub(rf"\b(?:{_SAME_RECORDING})\b", " ", title)
+    return " ".join(title.split())
+
+
 class SpotifyAuthManager:
     """Manages the Spotify OAuth flow and cached token state."""
 
@@ -86,6 +111,32 @@ class SpotifyAuthManager:
         self._pending_since: float = 0.0
         self._callback_server: _CallbackServer | None = None
         self._lock = threading.Lock()
+        # Cliente con credenciales de la app (sin usuario), reutilizado entre llamadas:
+        # así el token se pide una vez por hora y no en cada búsqueda.
+        self._app_client_key: tuple[str, str] | None = None
+        self._app_client_cache: spotipy.Spotify | None = None
+        self._track_cache: dict[str, dict] = {}
+        self._genre_cache: dict[str, str] = {}
+        self._client_lock = threading.Lock()
+
+    def _app_client(self) -> spotipy.Spotify:
+        config = self.state.config_store.get()
+        client_id = config.get("spotify_client_id", "")
+        client_secret = self.state.config_store.get_secret("spotify_client_secret")
+        if not client_id or not client_secret:
+            raise RuntimeError("Configura Spotify Client ID y Client Secret en Configuración.")
+        key = (client_id, client_secret)
+        with self._client_lock:
+            if self._app_client_cache is None or self._app_client_key != key:
+                auth = SpotifyClientCredentials(
+                    client_id=client_id,
+                    client_secret=client_secret,
+                    # En memoria: por defecto spotipy escribe un archivo .cache en la carpeta actual.
+                    cache_handler=MemoryCacheHandler(),
+                )
+                self._app_client_cache = spotipy.Spotify(auth_manager=auth, requests_timeout=15)
+                self._app_client_key = key
+            return self._app_client_cache
 
     def _oauth(self) -> LocalSpotifyOAuth:
         config = self.state.config_store.get()
@@ -228,13 +279,7 @@ class SpotifyAuthManager:
             return dict(self.auth_state), 202
 
     def search_tracks(self, query: str, limit: int = 10) -> list[dict[str, str]]:
-        config = self.state.config_store.get()
-        client_id = config.get("spotify_client_id", "")
-        client_secret = self.state.config_store.get_secret("spotify_client_secret")
-        if not client_id or not client_secret:
-            raise RuntimeError("Configura Spotify Client ID y Client Secret en Settings.")
-        auth = SpotifyClientCredentials(client_id=client_id, client_secret=client_secret)
-        spotify = spotipy.Spotify(auth_manager=auth)
+        spotify = self._app_client()
         items = spotify.search(q=query, type="track", limit=limit).get("tracks", {}).get("items", [])
         tracks: list[dict[str, str]] = []
         for track in items:
@@ -254,13 +299,7 @@ class SpotifyAuthManager:
         return tracks
 
     def search_track_metadata(self, query: str) -> dict[str, str]:
-        config = self.state.config_store.get()
-        client_id = config.get("spotify_client_id", "")
-        client_secret = self.state.config_store.get_secret("spotify_client_secret")
-        if not client_id or not client_secret:
-            raise RuntimeError("Configura Spotify Client ID y Client Secret en Settings.")
-        auth = SpotifyClientCredentials(client_id=client_id, client_secret=client_secret)
-        spotify = spotipy.Spotify(auth_manager=auth)
+        spotify = self._app_client()
         results = spotify.search(q=query, type="track", limit=1).get("tracks", {}).get("items", [])
         if not results:
             raise RuntimeError("No se encontró el track en Spotify.")
@@ -277,13 +316,7 @@ class SpotifyAuthManager:
     def get_track_metadata(self, track_key: str) -> dict[str, str]:
         if not track_key or len(track_key) != 22 or ":" in track_key:
             raise RuntimeError("track_key no es un ID de Spotify")
-        config = self.state.config_store.get()
-        client_id = config.get("spotify_client_id", "")
-        client_secret = self.state.config_store.get_secret("spotify_client_secret")
-        if not client_id or not client_secret:
-            raise RuntimeError("Configura Spotify Client ID y Client Secret en Settings.")
-        auth = SpotifyClientCredentials(client_id=client_id, client_secret=client_secret)
-        spotify = spotipy.Spotify(auth_manager=auth)
+        spotify = self._app_client()
         track = spotify.track(track_key)
         album = track.get("album") or {}
         images = album.get("images") or []
@@ -296,15 +329,82 @@ class SpotifyAuthManager:
             "cover_url": str(images[0].get("url") if images else ""),
         }
 
+    def _artist_genre(self, spotify: spotipy.Spotify, artist_id: str) -> str:
+        """Primer género del artista (Spotify no da géneros por canción). Vacío si no hay."""
+        if not artist_id:
+            return ""
+        if artist_id not in self._genre_cache:
+            try:
+                genres = spotify.artist(artist_id).get("genres") or []
+            except Exception:
+                genres = []
+            self._genre_cache[artist_id] = str(genres[0]).title() if genres else ""
+        return self._genre_cache[artist_id]
+
+    def get_full_track_metadata(self, track_key: str) -> dict[str, object]:
+        """Todos los datos de una canción de Spotify listos para escribir como tags.
+
+        Devuelve los campos de audio_tags.TAG_FIELDS más track_key, track_name,
+        artists (formato de la app, unidos por espacio) y cover_url.
+        """
+        if not track_key or len(track_key) != 22 or ":" in track_key:
+            raise RuntimeError("track_key no es un ID de Spotify")
+        cached = self._track_cache.get(track_key)
+        if cached is not None:
+            return dict(cached)
+        spotify = self._app_client()
+        track = spotify.track(track_key)
+        album = track.get("album") or {}
+        artists = [a for a in track.get("artists") or [] if a.get("name")]
+        album_artists = [a.get("name", "") for a in album.get("artists") or [] if a.get("name")]
+        images = album.get("images") or []
+        metadata = {
+            "track_key": str(track.get("id") or track_key),
+            "track_name": str(track.get("name") or ""),
+            "artists": " ".join(a["name"] for a in artists),
+            "cover_url": str(images[0].get("url") if images else ""),
+            "title": str(track.get("name") or ""),
+            "artist": ", ".join(a["name"] for a in artists),
+            "album": str(album.get("name") or ""),
+            "album_artist": ", ".join(album_artists),
+            "track_number": track.get("track_number") or 0,
+            "track_total": album.get("total_tracks") or 0,
+            "disc_number": track.get("disc_number") or 0,
+            "date": str(album.get("release_date") or ""),
+            "isrc": str((track.get("external_ids") or {}).get("isrc") or ""),
+            "genre": self._artist_genre(spotify, str(artists[0].get("id") or "")) if artists else "",
+        }
+        if len(self._track_cache) > 2000:
+            self._track_cache.clear()
+        self._track_cache[track_key] = metadata
+        return dict(metadata)
+
+    def find_track_id(self, title: str, artist: str) -> str:
+        """ID de Spotify solo si la coincidencia es clara (mismo título y artista); si no, ""."""
+        title_n = normalize_title(title)
+        artist_n = normalize_text(artist)
+        if not title_n or not artist_n:
+            return ""
+        spotify = self._app_client()
+        items = spotify.search(q=f"{artist} {title}", type="track", limit=5).get("tracks", {}).get("items", [])
+        for track in items:
+            if normalize_title(track.get("name", "")) != title_n:
+                continue
+            names = [normalize_text(a.get("name", "")) for a in track.get("artists") or []]
+            if any(name and (name in artist_n or artist_n in name) for name in names):
+                return str(track.get("id") or "")
+        return ""
+
     def search_bpm(self, track_key: str, track_name: str, artists: str) -> float:
-        config = self.state.config_store.get()
-        client_id = config.get("spotify_client_id", "")
-        client_secret = self.state.config_store.get_secret("spotify_client_secret")
-        if not client_id or not client_secret:
-            raise RuntimeError("Configura Spotify Client ID y Client Secret en Settings.")
-        auth = SpotifyClientCredentials(client_id=client_id, client_secret=client_secret)
-        spotify = spotipy.Spotify(auth_manager=auth)
-        features = spotify.audio_features([track_key])[0]
+        spotify = self._app_client()
+        try:
+            features = spotify.audio_features([track_key])[0]
+        except spotipy.SpotifyException as exc:
+            if exc.http_status in (403, 404):
+                raise RuntimeError(
+                    "Spotify ya no da el BPM a las apps nuevas. Escríbelo a mano en la ficha de la canción."
+                ) from exc
+            raise
         if features and features.get("tempo"):
             return round(float(features["tempo"]), 2)
         query = f"track:{track_name} artist:{artists}".strip()
@@ -312,19 +412,20 @@ class SpotifyAuthManager:
         if not results:
             raise RuntimeError("No se encontró el track en Spotify para obtener el BPM.")
         spotify_id = results[0].get("id")
-        fallback = spotify.audio_features([spotify_id])[0] if spotify_id else None
+        try:
+            fallback = spotify.audio_features([spotify_id])[0] if spotify_id else None
+        except spotipy.SpotifyException as exc:
+            if exc.http_status in (403, 404):
+                raise RuntimeError(
+                    "Spotify ya no da el BPM a las apps nuevas. Escríbelo a mano en la ficha de la canción."
+                ) from exc
+            raise
         if not fallback or not fallback.get("tempo"):
             raise RuntimeError("Spotify no proporcionó el BPM de este track.")
         return round(float(fallback["tempo"]), 2)
 
     def search_cover(self, track_name: str, artists: str) -> str:
-        config = self.state.config_store.get()
-        client_id = config.get("spotify_client_id", "")
-        client_secret = self.state.config_store.get_secret("spotify_client_secret")
-        if not client_id or not client_secret:
-            raise RuntimeError("Configura Spotify Client ID y Client Secret en Settings.")
-        auth = SpotifyClientCredentials(client_id=client_id, client_secret=client_secret)
-        spotify = spotipy.Spotify(auth_manager=auth)
+        spotify = self._app_client()
         query = f"track:{track_name} artist:{artists}".strip()
         results = spotify.search(q=query, type="track", limit=1).get("tracks", {}).get("items", [])
         if not results:
@@ -336,13 +437,7 @@ class SpotifyAuthManager:
 
     def search_cover_candidates(self, query: str, limit: int = 8) -> list[dict[str, str]]:
         """Devuelve varias portadas candidatas (una por álbum) para elegir a mano."""
-        config = self.state.config_store.get()
-        client_id = config.get("spotify_client_id", "")
-        client_secret = self.state.config_store.get_secret("spotify_client_secret")
-        if not client_id or not client_secret:
-            raise RuntimeError("Configura Spotify Client ID y Client Secret en Configuración.")
-        auth = SpotifyClientCredentials(client_id=client_id, client_secret=client_secret)
-        spotify = spotipy.Spotify(auth_manager=auth)
+        spotify = self._app_client()
         items = spotify.search(q=query, type="track", limit=limit).get("tracks", {}).get("items", [])
         candidates: list[dict[str, str]] = []
         seen: set[str] = set()

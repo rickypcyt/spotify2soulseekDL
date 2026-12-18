@@ -22,7 +22,6 @@ import requests
 
 from backend.database import record_completed_download
 from backend.fs_utils import safe_dirname
-from backend.library_service import write_audio_metadata
 from backend.paths import data_dir
 
 if TYPE_CHECKING:
@@ -46,6 +45,8 @@ SEARCH_QUEUE_TIMEOUT_SECONDS = 120
 LOGIN_RETRY_COOLDOWN_SECONDS = 20
 _TERMINAL_SEARCH_STATES = {"completed", "complete", "finished", "failed", "error", "cancelled", "canceled"}
 _COMPLETED_TRANSFER_STATES = {"completed", "complete", "succeeded", "finished"}
+# Estados de slskd en los que el archivo todavía no está en disco.
+_ACTIVE_TRANSFER_WORDS = ("queued", "requested", "initializing", "inprogress")
 
 
 class SlskdClient:
@@ -801,6 +802,11 @@ class SlskdClient:
 
     def preview_status(self, username: str, filename: str) -> dict[str, Any]:
         transfer = self._find_transfer(username, filename)
+        state_text = str(transfer.get("state", "")).lower()
+        # Mientras slskd siga en cola o descargando, el archivo aún no existe:
+        # evitamos el glob recursivo en cada consulta.
+        if any(word in state_text for word in _ACTIVE_TRANSFER_WORDS):
+            return transfer
         base = os.path.basename(filename.replace("\\", "/").replace("/", os.sep))
         matches = glob.glob(os.path.join(self.state.previews_dir, "**", glob.escape(base)), recursive=True)
         if matches:
@@ -882,9 +888,8 @@ class SlskdClient:
                     os.rename(latest, new_path)
                     latest = new_path
                     self.state.logs.add(f"[slskd] archivo renombrado: {new_base}")
-                    write_audio_metadata(latest, track_name, artists, metadata.get("album", ""))
             except Exception as e:
-                self.state.logs.add(f"[slskd] error al renombrar/retaggear: {e}")
+                self.state.logs.add(f"[slskd] error al renombrar: {e}")
 
         rel = os.path.relpath(latest, self.state.current_downloads_dir).replace("\\", "/")
         metadata = self.pending_metadata.pop(download_key, {})
@@ -901,6 +906,18 @@ class SlskdClient:
         except Exception as exc:
             # El archivo ya está en disco: un fallo al guardarlo en la base no debe romper la descarga.
             self.state.logs.add(f"[library] Error al registrar la descarga: {exc}")
+        # Tags completos y portada desde Spotify, en segundo plano (no retrasa la respuesta).
+        self.state.metadata.tag_download_async(
+            latest,
+            rel,
+            str(metadata.get("track_key") or ""),
+            {
+                "track_name": str(metadata.get("track_name") or ""),
+                "artists": str(metadata.get("artists") or ""),
+                "album": str(metadata.get("album") or ""),
+                "cover_url": str(metadata.get("cover_url") or ""),
+            },
+        )
         self.pending_folders.pop(download_key, None)
         return {"state": "Completed", "path": rel, "saved": True, "percentComplete": 100}
 

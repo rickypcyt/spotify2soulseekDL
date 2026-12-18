@@ -1,5 +1,6 @@
 import { AudioLines, Check, Download, FileDown, Globe, ShieldAlert, ShieldCheck } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { DEMO_FRAME_NAME } from '../api/client'
 import { APP_BASE } from '../utils/tabs'
 
 // Nombre del producto en un solo sitio (para renombrarlo fácilmente).
@@ -19,16 +20,64 @@ const FAQ = [
   { q: 'How do I uninstall it?', a: 'Like any other program: Windows Settings → Apps → spotify2soulseek → Uninstall. Your music is not touched.' },
 ]
 
-const shot = (name) => `${import.meta.env.BASE_URL}landing/${name}`
-
-const SHOTS = [
+// La app real en modo demo (datos de ejemplo, ver src/demo/demoApi.js): siempre
+// muestra la interfaz actual, sin capturas que haya que rehacer en cada versión.
+const DEMOS = [
   {
-    file: 'main.webp',
-    alt: 'The main page: Spotify playlists open in tabs and Soulseek search',
+    path: '/',
+    label: 'Spotify',
     title: 'Find it.',
-    text: 'Paste a Spotify playlist or search Soulseek directly; the best result is picked for you.',
+    text: 'Open a Spotify playlist and every track is searched on Soulseek; the best result is picked for you.',
+  },
+  {
+    path: '/library',
+    label: 'Library',
+    title: 'Keep it.',
+    text: 'Your downloads land in a library built for DJs: playlists as folders, covers, BPM and a built-in player.',
   },
 ]
+
+// Ancho de escritorio con el que se pinta la app; el iframe se escala para caber.
+const DEMO_WIDTH = 1280
+const DEMO_HEIGHT = 780
+
+function DemoFrame({ path, label }) {
+  const boxRef = useRef(null)
+  const [scale, setScale] = useState(0)
+
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box) return undefined
+    const update = () => setScale(Math.min(1, box.clientWidth / DEMO_WIDTH))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-sunken shadow-2xl">
+      <div className="flex items-center gap-1.5 border-b border-line bg-surface-2 px-3 py-2">
+        <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
+        <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
+        <span className="h-2.5 w-2.5 rounded-full bg-line-strong" />
+        <span className="ml-3 truncate text-xs text-dim">{label} · live demo with sample data</span>
+      </div>
+      <div ref={boxRef} className="relative w-full overflow-hidden" style={{ height: DEMO_HEIGHT * scale || DEMO_HEIGHT / 2 }}>
+        {scale > 0 && (
+          <iframe
+            name={DEMO_FRAME_NAME}
+            src={`${APP_BASE}${path}?demo=1`}
+            title={`${BRAND} · ${label} (demo)`}
+            loading="lazy"
+            className="absolute left-0 top-0 origin-top-left border-0 bg-bg"
+            style={{ width: DEMO_WIDTH, height: DEMO_HEIGHT, transform: `scale(${scale})` }}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
 
 function useLatestVersion() {
   const [version, setVersion] = useState('')
@@ -203,9 +252,9 @@ export default function Landing() {
           </div>
         </div>
         <div className="relative mx-auto flex max-w-5xl flex-col gap-14 px-5 pb-16">
-          {SHOTS.map(({ file, alt, title, text }) => (
-            <figure key={file}>
-              <img src={shot(file)} alt={alt} className="w-full rounded-xl border border-line shadow-2xl" />
+          {DEMOS.map(({ path, label, title, text }) => (
+            <figure key={path}>
+              <DemoFrame path={path} label={label} />
               <figcaption className="mt-4 text-center">
                 <span className="font-semibold text-fg">{title}</span>{' '}
                 <span className="text-muted">{text}</span>
