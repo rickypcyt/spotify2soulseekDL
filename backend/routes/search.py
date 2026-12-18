@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 from flask import Blueprint, jsonify, request
@@ -37,13 +38,11 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             return jsonify({"error": "usernames debe ser una lista"}), 400
         unique_usernames = list(dict.fromkeys(
             str(username).strip() for username in usernames if str(username).strip()
-        ))[:50]
-        return jsonify({
-            "statuses": {
-                username: state.slskd.user_status(username)
-                for username in unique_usernames
-            }
-        })
+        ))[:30]
+        # En paralelo: en serie, 30 usuarios a 5 s de timeout bloqueaban la petición.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            statuses = dict(zip(unique_usernames, pool.map(state.slskd.user_status, unique_usernames)))
+        return jsonify({"statuses": statuses})
 
     @bp.route("/api/search_soulseek/<search_id>", methods=["GET", "DELETE"])
     @bp.route("/api/search_slskr/<search_id>", methods=["GET", "DELETE"])
@@ -55,7 +54,8 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if request.method == "DELETE":
             body, status = state.slskd.cancel_search(search_id)
             return jsonify(body), status
-        body, status = state.slskd.get_search(search_id)
+        light = request.args.get("light") in {"1", "true"}
+        body, status = state.slskd.get_search(search_id, light=light)
         return jsonify(body), status
 
     return bp

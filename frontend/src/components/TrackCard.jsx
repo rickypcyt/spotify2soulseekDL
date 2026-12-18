@@ -178,7 +178,14 @@ export default function TrackCard({
           {trackDownloads.map((download) => (
             <span key={download.id}>
               {download.state === 'encolando' && <Chip tone="queued">encolando · {download.filename}</Chip>}
-              {download.state === 'descargando' && <Chip tone="active">descargando {Math.round(download.percent || 0)}% · {download.filename}</Chip>}
+              {download.state === 'descargando' && (
+                download.queued
+                  ? <Chip tone="queued">esperando a {download.username}…</Chip>
+                  : <Chip tone="active">descargando {Math.round(download.percent || 0)}% · {download.filename}</Chip>
+              )}
+              {download.state === 'reintentando' && <Chip tone="neutral">{download.error} · probando otra fuente</Chip>}
+              {download.state === 'timeout' && <Chip tone="amber">sin respuesta · ninguna fuente funcionó</Chip>}
+              {download.state === 'eliminado' && <Chip tone="neutral">eliminada al revisar</Chip>}
               {download.state === 'completado' && (
                 <>
                   <Chip tone="teal">descargado{download.path ? ` · ${download.path}` : ''}</Chip>

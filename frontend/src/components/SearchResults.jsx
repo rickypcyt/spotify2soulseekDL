@@ -97,9 +97,21 @@ export default function SearchResults({
   onCancelSearch,
 }) {
   const s = search
+  const rawResults = s.raw?.results
+  // Ordenar miles de resultados es caro: solo cuando cambian ellos o las preferencias.
+  const allResults = useMemo(
+    () => rankResults(rawResults || [], s.query, pickMode, formatPref, formatFilters),
+    [rawResults, s.query, pickMode, formatPref, formatFilters],
+  )
+  const bestPick = useMemo(
+    () => pickBest(allResults, pickMode, formatPref, formatFilters),
+    [allResults, pickMode, formatPref, formatFilters],
+  )
+  // Estado online de los usuarios: solo de los primeros resultados, y la clave
+  // solo cambia cuando cambia ese top (no en cada sondeo).
   const usernameKey = useMemo(() => [...new Set(
-    (s.raw?.results || []).map((result) => result.username).filter(Boolean)
-  )].sort().join("\u001f"), [s.raw?.results])
+    allResults.slice(0, 40).map((result) => result.username).filter(Boolean)
+  )].slice(0, 25).sort().join("\u001f"), [allResults])
   const [presences, setPresences] = useState({})
   const [openSavePlaylistMenu, setOpenSavePlaylistMenu] = useState(null)
   const audioRef = useRef(null)
@@ -128,7 +140,6 @@ export default function SearchResults({
       </div>
     )
   }
-  const allResults = rankResults(s.raw.results || [], s.query, pickMode, formatPref, formatFilters)
   const total = allResults.length
 
   if (s.raw.error || s.raw.status === 'error') {
@@ -152,7 +163,9 @@ export default function SearchResults({
   if (!Array.isArray(allResults) || allResults.length === 0) {
     return stillSearching ? (
       <div className="py-2">
-        <Chip tone="amber">buscando resultados…</Chip>
+        <Chip tone="amber">
+          buscando…{s.raw?.resultsCount ? ` ${s.raw.resultsCount} archivos encontrados` : ''}
+        </Chip>
       </div>
     ) : (
       <p className="py-2 text-xs text-muted">
@@ -162,7 +175,6 @@ export default function SearchResults({
   }
 
   const results = allResults
-  const bestPick = pickBest(allResults, pickMode, formatPref, formatFilters)
   // Si hay un preview sonando en este bloque no lo cerramos al completarse la
   // descarga: el reproductor no debe desaparecer mientras se escucha.
   const hasActivePreview = results.some((res) => {

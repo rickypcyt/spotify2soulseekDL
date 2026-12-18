@@ -29,8 +29,16 @@ if TYPE_CHECKING:
     from backend.runtime import RuntimeState
 
 MAX_SEARCH_QUERY_LENGTH = 200
-MAX_ACTIVE_SEARCHES = 50
-MAX_SEARCH_LIFETIME_SECONDS = 120
+# Búsquedas simultáneas en slskd. Más no acelera "buscar todas": satura la red,
+# el servidor de Soulseek puede expulsar por flood y cada sondeo pesa más.
+MAX_ACTIVE_SEARCHES = 6
+# Límite de archivos por búsqueda: de sobra para elegir el mejor y mantiene
+# las respuestas (y la UI) ligeras con canciones muy populares.
+SEARCH_FILE_LIMIT = 1500
+SEARCH_TIMEOUT_MS = 25000
+# Estado online/offline de usuarios: se cachea para no preguntar a slskd en cada render.
+USER_STATUS_TTL_SECONDS = 120
+MAX_SEARCH_LIFETIME_SECONDS = 60
 SEARCH_QUEUE_TIMEOUT_SECONDS = 120
 # Tras un wait de login fallido, los siguientes intentos fallan rápido durante
 # este intervalo (en vez de bloquear otros ~15s cada uno) mientras slskd no se
@@ -56,6 +64,8 @@ class SlskdClient:
         self.active_search_started: dict[str, float] = {}
         # Cola de búsquedas: las peticiones esperan a que se libere un slot.
         self._search_slot = threading.Condition()
+        # username -> (presence, momento de la consulta); ver USER_STATUS_TTL_SECONDS.
+        self._user_status_cache: dict[str, tuple[str, float]] = {}
         # Cooldown tras un wait de login fallido (ver LOGIN_RETRY_COOLDOWN_SECONDS).
         self._login_wait_failed_at: float = 0.0
         # Pending download tracking (replaces PENDING_DOWNLOADS / *_FOLDERS / *_METADATA).
@@ -410,13 +420,17 @@ class SlskdClient:
     # ------------------------------------------------------------------
     # Search
     # ------------------------------------------------------------------
-    def _prune_active_searches(self) -> None:
+    def _prune_active_searches_locked(self) -> bool:
+        """Olvida búsquedas demasiado antiguas. Devuelve True si liberó alguna."""
         cutoff = time.monotonic() - MAX_SEARCH_LIFETIME_SECONDS
-        expired = [search_id for search_id, started in self.active_search_started.items() if started < cutoff]
+        expired = [search_id for search_id, started in list(self.active_search_started.items()) if started < cutoff]
         for search_id in expired:
             self.active_search_started.pop(search_id, None)
             self.active_search_ids.discard(search_id)
-        if expired:
+        return bool(expired)
+
+    def _prune_active_searches(self) -> None:
+        if self._prune_active_searches_locked():
             with self._search_slot:
                 self._search_slot.notify_all()
 
@@ -447,6 +461,8 @@ class SlskdClient:
         data["query"] = data.get("searchText")
         data["status"] = "completed" if data.get("isComplete") else data.get("state") or data.get("status")
         data["responseCount"] = data.get("responseCount", 0)
+        # Las respuestas crudas ya están aplanadas en "results": no se reenvían.
+        data.pop("responses", None)
         return data
 
     def create_search(self, query: str) -> tuple[dict[str, Any], int]:
@@ -455,8 +471,6 @@ class SlskdClient:
         Si hay demasiadas búsquedas activas, espera a que se libere un slot
         en vez de devolver un error 429.
         """
-        self.state.logs.add(f"[slskd] POST {self.url}/api/v0/searches")
-        self.state.logs.add(f"[slskd] searchText='{query}'")
         if not self.ensure_available():
             message = self.unavailable_message()
             self.state.logs.add(f"[slskd] {message}")
@@ -475,18 +489,29 @@ class SlskdClient:
         # Cola de búsquedas: esperar a que haya un slot libre.
         self._prune_active_searches()
         search_id = str(uuid.uuid4())
+        deadline = time.monotonic() + SEARCH_QUEUE_TIMEOUT_SECONDS
         with self._search_slot:
             while len(self.active_search_ids) >= MAX_ACTIVE_SEARCHES:
-                if not self._search_slot.wait(timeout=SEARCH_QUEUE_TIMEOUT_SECONDS):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     self.state.logs.add("[slskd] Tiempo de espera agotado en la cola de búsquedas")
                     return {"error": "Tiempo de espera agotado esperando un slot de búsqueda"}, 503
+                # Despertar cada pocos segundos: si nadie sondea una búsqueda
+                # (pestaña cerrada), su slot se libera por antigüedad.
+                self._search_slot.wait(timeout=min(remaining, 5))
+                self._prune_active_searches_locked()
             self.active_search_ids.add(search_id)
             self.active_search_started[search_id] = time.monotonic()
         try:
             response = requests.post(
                 f"{self.url}/api/v0/searches",
                 headers=self.headers(),
-                json={"id": search_id, "searchText": query, "searchTimeout": 30000},
+                json={
+                    "id": search_id,
+                    "searchText": query,
+                    "searchTimeout": SEARCH_TIMEOUT_MS,
+                    "fileLimit": SEARCH_FILE_LIMIT,
+                },
                 timeout=10,
             )
         except requests.RequestException as exc:
@@ -496,8 +521,8 @@ class SlskdClient:
             return {"error": f"Error de conexión: {exc}"}, 500
         try:
             data = response.json()
-            self.state.logs.add(f"[slskd] {response.status_code}: {data}")
             if not response.ok:
+                self.state.logs.add(f"[slskd] búsqueda '{query}' rechazada {response.status_code}: {data}")
                 self.active_search_ids.discard(search_id)
                 self.active_search_started.pop(search_id, None)
                 if response.status_code == 409:
@@ -507,6 +532,7 @@ class SlskdClient:
                     )
                     return {"error": message, "details": data, "status": "connecting"}, 409
                 return {"error": f"Error {response.status_code}", "details": data}, response.status_code
+            self.state.logs.add(f"[slskd] buscando: {query}")
             data = self.normalize_search(data)
             data["searchId"] = search_id
             return {
@@ -538,18 +564,27 @@ class SlskdClient:
             self.state.logs.add(f"[slskd] DELETE search error: {exc}")
         return {"ok": True, "cancelled": True}, 200
 
-    def get_search(self, search_id: str) -> tuple[dict[str, Any], int]:
+    def get_search(self, search_id: str, light: bool = False) -> tuple[dict[str, Any], int]:
+        """Estado de una búsqueda. ``light``: sin resultados (solo progreso), para sondear barato."""
         try:
             state_resp = requests.get(
                 f"{self.url}/api/v0/searches/{search_id}",
                 headers=self.headers(),
-                params={"includeResponses": "true"},
+                params={"includeResponses": "false" if light else "true"},
                 timeout=10,
             )
             if not state_resp.ok:
                 self.state.logs.add(f"[slskd] GET state {state_resp.status_code}: searchId={search_id}")
                 return {"error": f"slskd {state_resp.status_code}", "status": "error"}, state_resp.status_code
             data = state_resp.json()
+            if light:
+                data.pop("responses", None)
+                file_count = int(data.get("fileCount") or 0)
+                data = self.normalize_search(data)
+                data["resultsCount"] = file_count
+                data["light"] = True
+                self._release_if_terminal(search_id, data)
+                return data, 200
             if not data.get("responses"):
                 try:
                     resp = requests.get(
@@ -567,20 +602,33 @@ class SlskdClient:
                 except Exception as e:
                     self.state.logs.add(f"[slskd] GET responses error: {e}")
             data = self.normalize_search(data)
-            status = str(data.get("status") or data.get("state") or "").lower()
-            if status in _TERMINAL_SEARCH_STATES:
-                self.active_search_ids.discard(search_id)
-                self.active_search_started.pop(search_id, None)
-                with self._search_slot:
-                    self._search_slot.notify()
-            self.state.logs.add(f"[slskd] GET data (searchId={search_id}): resultados={data['resultsCount']}")
+            self._release_if_terminal(search_id, data)
             return data, 200
         except Exception as e:
             self.state.logs.add(f"[slskd] Error de conexión: {e}")
             return {"error": f"Error de conexión: {e}", "status": "error"}, 200
 
+    def _release_if_terminal(self, search_id: str, data: dict[str, Any]) -> None:
+        """Libera el slot de una búsqueda terminada para que entre la siguiente de la cola."""
+        status = str(data.get("status") or data.get("state") or "").lower()
+        # slskd devuelve estados compuestos ("Completed, TimedOut"): basta con que empiece así.
+        if data.get("isComplete") or status in _TERMINAL_SEARCH_STATES or status.startswith("completed"):
+            if search_id in self.active_search_ids:
+                self.active_search_ids.discard(search_id)
+                self.active_search_started.pop(search_id, None)
+                with self._search_slot:
+                    self._search_slot.notify()
+
     def user_status(self, username: str) -> str:
-        """Return a Soulseek user's presence as Online, Away, Offline or Unknown."""
+        """Return a Soulseek user's presence as Online, Away, Offline or Unknown (cached)."""
+        cached = self._user_status_cache.get(username)
+        if cached and time.monotonic() - cached[1] < USER_STATUS_TTL_SECONDS:
+            return cached[0]
+        status = self._fetch_user_status(username)
+        self._user_status_cache[username] = (status, time.monotonic())
+        return status
+
+    def _fetch_user_status(self, username: str) -> str:
         try:
             response = requests.get(
                 f"{self.url}/api/v0/users/{quote(username, safe='')}/status",

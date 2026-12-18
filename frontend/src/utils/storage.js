@@ -222,6 +222,7 @@ export async function saveSearchCache(url, searches) {
       status: 'completed',
       raw: {
         ...search.raw,
+        responses: undefined, // copia cruda de versiones antiguas: ya está en results
         status: 'completed',
         state: 'completed',
         results: Array.isArray(search.raw.results) ? search.raw.results.slice(0, 100) : [],

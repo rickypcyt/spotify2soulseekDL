@@ -5,9 +5,18 @@ import { getSpotifyTrackId } from '../utils/spotify'
 import { saveSearchCache } from '../utils/storage'
 
 const SEARCH_POLL_INTERVAL_MS = 1500
-const SEARCH_QUEUE_DELAY_MS = 800
+// El backend ya limita las búsquedas simultáneas (espera a que haya hueco):
+// aquí solo un respiro mínimo entre peticiones.
+const SEARCH_QUEUE_DELAY_MS = 150
+const CACHE_SAVE_DEBOUNCE_MS = 3000
 
 const TERMINAL_STATUSES = new Set(['completed', 'complete', 'finished', 'failed', 'error', 'cancelled', 'canceled'])
+
+// slskd da estados compuestos ("Completed, TimedOut"): basta con el prefijo.
+const isSearchDone = (data) => {
+  const status = String(data?.status || data?.state || '').toLowerCase()
+  return Boolean(data?.isComplete) || TERMINAL_STATUSES.has(status) || status.startsWith('completed')
+}
 
 export function useSearches({ tracks, url, initialAutoSearchDone = false, initialSearches = [] }) {
   const [searches, setSearches] = useState(initialSearches)
@@ -18,6 +27,23 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
   const searchPollInFlight = useRef(false)
   const searchQueueRef = useRef([])
   const searchRunningRef = useRef(false)
+  // Progreso de "buscar todas": un único aviso al final en vez de uno por pista.
+  const bulkRef = useRef(null)
+
+  const bulkStep = useCallback((trackIndex, found) => {
+    const bulk = bulkRef.current
+    if (!bulk || !bulk.pending.has(trackIndex)) return
+    bulk.pending.delete(trackIndex)
+    if (found) bulk.found += 1
+    if (bulk.pending.size === 0) {
+      bulkRef.current = null
+      const missing = bulk.total - bulk.found
+      toast.success(
+        `Búsqueda terminada: ${bulk.found} de ${bulk.total} con resultados` +
+        (missing ? ` · ${missing} sin resultados` : ''),
+      )
+    }
+  }, [])
 
   // Sincronizar initialSearches cuando lleguen desde el bootstrap async.
   // useState(initialSearches) solo usa el valor en el primer render; si el
@@ -117,9 +143,12 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
     }, { front: true })
   }, [enqueueSearch, makeSearchEntry, setSearchPlaceholder, clearSearchPlaceholder])
 
-  const autoSearchAll = useCallback(() => {
+  // shouldSkip(track): pistas que no hace falta buscar (ya descargadas o ignoradas).
+  const autoSearchAll = useCallback((shouldSkip) => {
     searchQueueRef.current = []
-    let enqueued = 0
+    const skip = typeof shouldSkip === 'function' ? shouldSkip : () => false
+    const pending = new Set()
+    let skippedDone = 0
     let skippedCached = 0
     let errorShown = false
     const reportError = (message) => {
@@ -128,13 +157,20 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
       toast.error(message)
     }
     tracks.forEach((t, i) => {
-      if (searchesRef.current.some((search) => search.trackIndex === i && search.cached)) {
+      if (skip(t)) {
+        skippedDone += 1
+        return
+      }
+      // Ya buscada (en caché o terminada con resultados): no repetir.
+      if (searchesRef.current.some((search) => search.trackIndex === i && (
+        search.cached || (search.raw && isSearchDone(search.raw) && (search.resultsCount || 0) > 0)
+      ))) {
         skippedCached += 1
         return
       }
       const q = (t.search_query || '').trim()
       if (!q) return
-      enqueued += 1
+      pending.add(i)
       enqueueSearch(async () => {
         setSearchPlaceholder(i, q)
         try {
@@ -147,29 +183,38 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
           if (!r.ok) {
             clearSearchPlaceholder(i)
             reportError(data.error || `Error ${r.status} al buscar`)
+            bulkStep(i, false)
             return
           }
           setSearches((prev) => [
-            ...prev.filter((s) => !(s.trackIndex === i && s.pending)),
+            ...prev.filter((s) => s.trackIndex !== i),
             makeSearchEntry(i, {
               searchId: data.searchId,
               query: data.query,
               resultsCount: data.resultsCount,
               status: data.status || 'buscando',
+              bulk: true,
             }),
           ])
         } catch (err) {
           clearSearchPlaceholder(i)
           reportError('Error: ' + err.message)
+          bulkStep(i, false)
         }
       })
     })
-    if (enqueued > 0) {
-      toast.info(`Buscando ${enqueued} pista(s) en Soulseek…`)
-    } else if (skippedCached > 0) {
-      toast.info('Todas las pistas ya tienen búsqueda en caché')
+    const skippedNote = [
+      skippedDone ? `${skippedDone} ya descargada(s)` : '',
+      skippedCached ? `${skippedCached} ya buscada(s)` : '',
+    ].filter(Boolean).join(' · ')
+    if (pending.size > 0) {
+      bulkRef.current = { total: pending.size, found: 0, pending }
+      toast.info(`Buscando ${pending.size} pista(s) en Soulseek…${skippedNote ? ` (se saltan ${skippedNote})` : ''}`)
+    } else {
+      bulkRef.current = null
+      toast.info(skippedNote ? `No hay nada que buscar: ${skippedNote}` : 'No hay pistas para buscar')
     }
-  }, [tracks, enqueueSearch, makeSearchEntry, setSearchPlaceholder, clearSearchPlaceholder])
+  }, [tracks, enqueueSearch, makeSearchEntry, setSearchPlaceholder, clearSearchPlaceholder, bulkStep])
 
   // Keep a ref in sync so the polling loop always reads the latest searches.
   useEffect(() => {
@@ -177,8 +222,11 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
   }, [searches])
 
   // Persist search cache when the playlist or its searches change.
+  // Con debounce: durante una búsqueda masiva "searches" cambia cada segundo.
   useEffect(() => {
-    if (url && searches.length > 0) saveSearchCache(url, searches)
+    if (!url || searches.length === 0) return undefined
+    const timer = setTimeout(() => saveSearchCache(url, searches), CACHE_SAVE_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
   }, [url, searches])
 
   // Keep one stable polling loop for all Soulseek searches.
@@ -188,6 +236,7 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
     let timer = null
 
     const poll = async () => {
+      if (cancelled) return
       if (searchPollInFlight.current || searchesRef.current.length === 0) {
         timer = setTimeout(poll, SEARCH_POLL_INTERVAL_MS)
         return
@@ -208,20 +257,30 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
         await Promise.all(
           pendingSearches.map(async (s) => {
             try {
+              // Mientras busca: solo el progreso (ligero). Los resultados, una vez al terminar.
+              const light = await (await request(`/api/search_soulseek/${s.searchId}?light=1`)).json()
+              if (!isSearchDone(light)) {
+                updates[s.searchId] = {
+                  ...s,
+                  raw: { ...light, results: [] },
+                  pollCount: (s.pollCount || 0) + 1,
+                  resultsCount: light.resultsCount || 0,
+                  status: light.status || light.state || s.status,
+                }
+                return
+              }
               const r = await request(`/api/search_soulseek/${s.searchId}`)
               const data = await r.json()
               const results = data.results || []
-              const nextStatus = data.isComplete ? 'completed' : data.status || data.state || s.status
-              const wasActive = !s.raw?.isComplete && !TERMINAL_STATUSES.has(String(s.status || '').toLowerCase())
-              const isCompleted = data.isComplete || ['completed', 'complete', 'finished'].includes(String(nextStatus).toLowerCase())
-              if (wasActive && isCompleted) {
-                toast.success(`Búsqueda completada: ${s.query} · ${data.resultsCount ?? results.length} resultado(s)`)
-              }
+              const nextStatus = 'completed'
+              const count = data.resultsCount ?? results.length
+              if (s.bulk) bulkStep(s.trackIndex, count > 0)
+              else toast.success(`Búsqueda completada: ${s.query} · ${count} resultado(s)`)
               updates[s.searchId] = {
                 ...s,
-                raw: data,
+                raw: { ...data, isComplete: true },
                 pollCount: (s.pollCount || 0) + 1,
-                resultsCount: data.resultsCount ?? (Array.isArray(results) ? results.length : 0),
+                resultsCount: count,
                 status: nextStatus,
               }
             } catch {}
@@ -241,7 +300,7 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [])
+  }, [bulkStep])
 
   // Limpiar cola de búsquedas al desmontar.
   useEffect(() => {
@@ -297,13 +356,15 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
   }, [])
 
   const cancelSearch = useCallback((searchId) => {
+    const search = searchesRef.current.find((item) => item.searchId === searchId)
+    if (search?.bulk) bulkStep(search.trackIndex, false)
     setSearches((prev) => prev.filter((item) => item.searchId !== searchId))
     // Avisar al backend para que slskd deje de buscar y libere el slot activo.
     if (searchId) {
       request(`/api/search_soulseek/${searchId}`, { method: 'DELETE' }).catch(() => {})
     }
     toast.info('Búsqueda cancelada')
-  }, [])
+  }, [bulkStep])
 
   const getTrackSearch = useCallback((i) => {
     // última búsqueda asociada a este índice de pista
@@ -312,6 +373,7 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
   }, [searches])
 
   const resetSearches = useCallback(() => {
+    bulkRef.current = null
     searchQueueRef.current = []
     searchRunningRef.current = false
     setSearches([])

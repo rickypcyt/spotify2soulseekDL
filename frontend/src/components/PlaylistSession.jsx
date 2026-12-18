@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
+import { Folder, FolderPlus } from 'lucide-react'
+import DownloadReview from './DownloadReview'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import TrackList from './TrackList'
 import { isLibraryFile } from '../constants'
@@ -12,6 +14,9 @@ import { usePreview } from '../hooks/usePreview'
 import { useSearches } from '../hooks/useSearches'
 
 const TERMINAL_SEARCH_STATUSES = ['completed', 'complete', 'finished', 'failed', 'error', 'cancelled', 'canceled']
+// Fuentes a probar por canción en la descarga masiva (la mejor + alternativas).
+const MAX_SOURCES_PER_TRACK = 3
+const ACTIVE_DOWNLOAD_STATES = new Set(['encolando', 'descargando', 'reintentando'])
 
 // Una sesión = una pestaña de playlist. Se mantiene montada aunque no sea la
 // pestaña activa para que búsquedas/descargas sigan en segundo plano.
@@ -49,7 +54,9 @@ export default function PlaylistSession({
   const [initialSearches, setInitialSearches] = useState([])
   const [missingFolder, setMissingFolder] = useState(null)   // { save, folder, playlistName }
   const [relocateFolder, setRelocateFolder] = useState(null) // { save, playlistName }
-  const downloadSelectedTimers = useRef([])
+  // Revisión de descargas: ids de tareas ya decididas y las aplazadas ("después").
+  const [reviewedTasks, setReviewedTasks] = useState(() => new Set())
+  const [deferredTasks, setDeferredTasks] = useState(() => [])
   const snapshotPromiseRef = useRef(null)
   const prevRefreshTickRef = useRef(refreshTick)
 
@@ -81,7 +88,7 @@ export default function PlaylistSession({
     if (!hasTrackPreview(i)) collapseTrackResults(i)
   }, [hasTrackPreview, collapseTrackResults])
 
-  const { downloads, enqueueDownload, cancelTrackDownload, getTrackDownloads, resetDownloads } = useDownloads({
+  const { downloads, enqueueBulk, cancelTrackDownload, getTrackDownloads, resetDownloads, updateDownloadTask } = useDownloads({
     tracks,
     outputFolderName,
     playlistKey: session.url,
@@ -197,18 +204,16 @@ export default function PlaylistSession({
     return () => { cancelled = true }
   }, [session.url])
 
-  // Limpiar timeouts pendientes de descarga masiva al desmontar (cerrar tab).
-  useEffect(() => {
-    return () => {
-      downloadSelectedTimers.current.forEach(clearTimeout)
-      downloadSelectedTimers.current = []
-    }
-  }, [])
-
   // ---- guardado rápido: carpeta destino de esta playlist ----
   const quickSaveFolder = currentPlaylistName
     ? (folderOverrides[currentPlaylistName] || currentPlaylistName)
     : ''
+  // Si ya hay en la biblioteca una playlist con ese nombre (sin distinguir
+  // mayúsculas), las descargas van ahí en vez de crear una carpeta nueva.
+  const existingPlaylistFolder = quickSaveFolder
+    ? localPlaylists.find((name) => name.toLowerCase() === quickSaveFolder.toLowerCase()) || ''
+    : ''
+  const downloadFolder = outputFolderName.trim() || existingPlaylistFolder || quickSaveFolder
 
   const quickSavePreview = (preview) => {
     if (!quickSaveFolder) return
@@ -307,19 +312,120 @@ export default function PlaylistSession({
   const selectAll = (checked) =>
     setSelected(checked ? new Set(tracks.map((_, i) => i)) : new Set())
 
+  const isTrackDone = (track) => {
+    const key = trackIdentity(track)
+    return manualDownloadedTracks.has(key) || ignoredTracks.has(key) || isTrackDownloaded(track)
+  }
+
+  // Descarga masiva: todas a la vez (la cola respeta el límite de simultáneas),
+  // con alternativas por si una fuente no responde, y a la carpeta de la playlist.
   const downloadSelected = () => {
-    const list = tracks.map((_, i) => i).filter((i) => selected.has(i))
-    downloadSelectedTimers.current.forEach(clearTimeout)
-    downloadSelectedTimers.current = []
-    list.forEach((i, n) => {
-      const s = getTrackSearch(i)
-      const results = rankResults(s?.raw?.results || [], s?.query, pickMode, formatPref, formatFilters)
-      const best = pickBest(results, pickMode, formatPref, formatFilters)
-      if (best) {
-        const id = setTimeout(() => enqueueDownload(i, best), n * 400)
-        downloadSelectedTimers.current.push(id)
+    if (!downloadFolder) {
+      toast.error('Esta playlist no tiene nombre de carpeta: elige una antes de descargar')
+      return
+    }
+    const items = []
+    let skipped = 0
+    let noResults = 0
+    tracks.forEach((track, i) => {
+      if (!selected.has(i)) return
+      const busy = getTrackDownloads(i).some((task) => ACTIVE_DOWNLOAD_STATES.has(task.state) || task.state === 'completado')
+      if (busy || isTrackDone(track)) {
+        skipped += 1
+        return
       }
+      const s = getTrackSearch(i)
+      const ranked = rankResults(s?.raw?.results || [], s?.query, pickMode, formatPref, formatFilters)
+      const best = pickBest(ranked, pickMode, formatPref, formatFilters)
+      if (!best) {
+        noResults += 1
+        return
+      }
+      // Alternativas de otros usuarios: si uno no responde, otro sí.
+      const users = new Set([best.username])
+      const alternates = []
+      for (const res of ranked) {
+        if (alternates.length >= MAX_SOURCES_PER_TRACK - 1) break
+        if (res === best || users.has(res.username)) continue
+        users.add(res.username)
+        alternates.push(res)
+      }
+      items.push({ index: i, result: best, alternates })
     })
+    const notes = [
+      skipped ? `${skipped} ya descargada(s)` : '',
+      noResults ? `${noResults} sin resultados (búscalas primero)` : '',
+    ].filter(Boolean).join(' · ')
+    if (items.length === 0) {
+      toast.info(notes ? `Nada que descargar: ${notes}` : 'Nada que descargar')
+      return
+    }
+    enqueueBulk(items, downloadFolder)
+    if (notes) toast.info(`Se saltan ${notes}`)
+  }
+
+  // ---- revisión de descargas ----
+  const reviewQueue = (() => {
+    const pending = []
+    Object.entries(downloads).forEach(([index, value]) => {
+      const tasks = Array.isArray(value) ? value : value ? [value] : []
+      tasks.forEach((task) => {
+        if (task.state === 'completado' && task.path && !reviewedTasks.has(task.id)) {
+          pending.push({ task, index: Number(index), track: tracks[Number(index)] })
+        }
+      })
+    })
+    const deferred = new Set(deferredTasks)
+    return [...pending.filter((item) => !deferred.has(item.task.id)), ...pending.filter((item) => deferred.has(item.task.id))]
+  })()
+  const reviewItem = reviewQueue[0]
+
+  const markReviewed = (taskId) => {
+    setReviewedTasks((current) => new Set(current).add(taskId))
+    setDeferredTasks((current) => current.filter((id) => id !== taskId))
+  }
+
+  const keepReviewed = () => {
+    if (reviewItem) markReviewed(reviewItem.task.id)
+  }
+
+  const deferReviewed = () => {
+    if (!reviewItem || reviewQueue.length < 2) return
+    setDeferredTasks((current) => [...current.filter((id) => id !== reviewItem.task.id), reviewItem.task.id])
+  }
+
+  const deleteReviewed = async () => {
+    if (!reviewItem) return
+    const { task, index, track } = reviewItem
+    markReviewed(task.id)
+    try {
+      await requestJson('/api/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: task.path, dir: 'downloads' }),
+      })
+      updateDownloadTask(index, task.id, { state: 'eliminado', path: null })
+      const key = trackIdentity(track)
+      setManualDownloadedTracks((current) => {
+        const next = new Set(current)
+        next.delete(key)
+        return next
+      })
+      await requestJson('/api/playlist/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playlist_key: session.url, track_key: key, downloaded: false }),
+      }).catch(() => {})
+      fetchDiagnostics()
+      toast.info(`Eliminada: ${track?.track_name || task.filename}. Queda pendiente para probar otra versión.`)
+    } catch (err) {
+      setReviewedTasks((current) => {
+        const next = new Set(current)
+        next.delete(task.id)
+        return next
+      })
+      toast.error('No se pudo eliminar: ' + err.message)
+    }
   }
 
   const isTrackDownloaded = (track) => {
@@ -396,6 +502,27 @@ export default function PlaylistSession({
           {error}
         </div>
       )}
+      {tracks.length > 0 && downloadFolder && (
+        <p className="mb-3 flex items-center gap-1.5 text-xs text-muted">
+          {existingPlaylistFolder || outputFolderName.trim() ? <Folder size={13} /> : <FolderPlus size={13} />}
+          Las descargas se guardan en <span className="font-medium text-fg">{downloadFolder}</span>
+          <span className="text-dim">
+            {existingPlaylistFolder || outputFolderName.trim() ? '· carpeta de tu biblioteca' : '· se creará al descargar'}
+          </span>
+        </p>
+      )}
+      {reviewItem && (
+        <DownloadReview
+          item={reviewItem}
+          position={1}
+          total={reviewQueue.length}
+          folder={String(reviewItem.task.path).split('/').slice(0, -1).join('/')}
+          streamUrl={(path) => storedFileStreamUrl('downloads', path)}
+          onKeep={keepReviewed}
+          onDelete={deleteReviewed}
+          onLater={deferReviewed}
+        />
+      )}
       <TrackList
         tracks={tracks}
         singleColumn={session.provider === 'soulseek'}
@@ -405,7 +532,7 @@ export default function PlaylistSession({
         selected={selected}
         onSelectAll={selectAll}
         onDownloadSelected={downloadSelected}
-        onAutoSearchAll={autoSearchAll}
+        onAutoSearchAll={() => autoSearchAll(isTrackDone)}
         getTrackSearch={getTrackSearch}
         isTrackDownloaded={isTrackDownloaded}
         manualDownloadedTracks={manualDownloadedTracks}
