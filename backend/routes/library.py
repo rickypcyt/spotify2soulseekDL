@@ -13,6 +13,7 @@ from flask import Blueprint, Response, jsonify, request
 
 from backend.audio_conversion import AudioConversionError, convert_to_flac
 from backend.fs_utils import move_file_with_retry, remove_file_with_retry, safe_dirname, safe_join
+from backend.audio_tags import read_tags
 from backend.library_service import embed_cover, extract_embedded_cover, write_audio_metadata, write_bpm
 
 if TYPE_CHECKING:
@@ -37,6 +38,12 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         return max(entries, key=_score)
 
     def metadata_for_file(rel: str) -> dict[str, str]:
+        linked = state.metadata.linked_track_key(rel)
+        if linked:
+            try:
+                return state.spotify_auth.get_full_track_metadata(linked)
+            except Exception as exc:
+                state.logs.add(f"[metadata] Spotify no respondió para {rel}, se usan los datos locales: {exc}")
         entry = _best_library_entry(rel)
         track_name = str(entry.get("track_name", "")).strip()
         artists = str(entry.get("artists", "")).strip()
@@ -272,21 +279,34 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             return jsonify({"error": "Path inválido"}), 403
         if not os.path.isfile(full):
             return jsonify({"error": "El archivo no existe"}), 404
-        entry = _best_library_entry(rel)
-        query = " ".join(filter(None, [str(entry.get("artists", "")).strip(), str(entry.get("track_name", "")).strip()]))
-        if not query:
-            query = os.path.splitext(os.path.basename(rel))[0].replace("_", " ")
         try:
-            metadata = state.spotify_auth.search_track_metadata(query)
-            write_audio_metadata(full, metadata["track_name"], metadata["artists"], metadata.get("album", ""))
-            state.library.register_track(
-                metadata["track_key"], metadata["track_name"], metadata["artists"], rel, metadata.get("cover_url", "")
-            )
+            tags = read_tags(full)
+            track_key = state.metadata.find_track_key(rel, tags)
+            if not track_key:
+                # Sin coincidencia segura: el mejor resultado de Spotify, como hacía este botón.
+                entry = _best_library_entry(rel)
+                query = " ".join(filter(None, [
+                    tags.get("artist") or str(entry.get("artists", "")).strip(),
+                    tags.get("title") or str(entry.get("track_name", "")).strip(),
+                ]))
+                if not query:
+                    query = os.path.splitext(os.path.basename(rel))[0].replace("_", " ")
+                track_key = state.spotify_auth.search_track_metadata(query)["track_key"]
+            metadata = state.metadata.apply(full, rel, track_key)
             state.logs.add(f"[library] metadata Spotify guardada: {rel}")
             return jsonify({"ok": True, "path": rel, **metadata})
         except (OSError, RuntimeError, ValueError) as exc:
             state.logs.add(f"[library] error buscando metadata Spotify: {exc}")
             return jsonify({"error": str(exc)}), 400
+
+    @bp.route("/api/library/metadata/fix", methods=["GET", "POST", "DELETE"])
+    def api_fix_library_metadata():
+        """GET: progreso. POST: empieza a revisar toda la biblioteca. DELETE: lo detiene."""
+        if request.method == "POST":
+            return jsonify(state.metadata.start_fix_library()), 202
+        if request.method == "DELETE":
+            return jsonify(state.metadata.cancel_fix())
+        return jsonify(state.metadata.fix_status())
 
     @bp.route("/api/library/bpm/sync", methods=["POST"])
     def api_sync_library_bpm():

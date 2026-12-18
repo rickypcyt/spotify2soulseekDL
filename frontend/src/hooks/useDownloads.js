@@ -91,8 +91,11 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
   // Una canción de la descarga masiva terminó (bien, o sin más fuentes que probar).
   const bulkTrackDone = useCallback((trackIndex, ok) => {
     const bulk = bulkRef.current
-    if (!bulk || !bulk.pending.has(trackIndex)) return
-    bulk.pending.delete(trackIndex)
+    // pending: índice de pista -> descargas de la tanda que le quedan (puede haber varias por pista).
+    const left = bulk?.pending.get(trackIndex) || 0
+    if (!left) return
+    if (left > 1) bulk.pending.set(trackIndex, left - 1)
+    else bulk.pending.delete(trackIndex)
     if (ok) bulk.ok += 1
     else bulk.failed += 1
     renderBulkToast()
@@ -305,14 +308,14 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
     if (items.length === 0) return
     if (bulkRef.current) {
       // Ya hay una en curso: se suman a la misma cuenta.
-      items.forEach(({ index }) => bulkRef.current.pending.add(index))
+      items.forEach(({ index }) => bulkRef.current.pending.set(index, (bulkRef.current.pending.get(index) || 0) + 1))
       bulkRef.current.total += items.length
     } else {
       bulkRef.current = {
         total: items.length,
         ok: 0,
         failed: 0,
-        pending: new Set(items.map(({ index }) => index)),
+        pending: items.reduce((map, { index }) => map.set(index, (map.get(index) || 0) + 1), new Map()),
         toastId: toast.loading(`Descargando 0/${items.length}…`),
       }
     }

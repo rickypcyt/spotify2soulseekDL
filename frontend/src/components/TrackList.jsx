@@ -10,7 +10,7 @@ const NO_DOWNLOADS = []
 // estables que llaman siempre a la versión más reciente: así el memo de la
 // tarjeta funciona aunque el padre las recree en cada render.
 const CARD_HANDLERS = [
-  'onToggleSelect', 'onToggleManualDownloaded', 'onToggleIgnored', 'onToggleExpandedSearch',
+  'onToggleSelect', 'onTogglePick', 'onToggleManualDownloaded', 'onToggleIgnored', 'onToggleExpandedSearch',
   'onToggleCollapsedSearch', 'onUpdateQuery', 'onCopy', 'onSearchTrack', 'onStartPreview',
   'onSavePreview', 'onQuickSavePreview', 'onDiscardPreview', 'onCancelPreview', 'onSaveSpotifyPreview',
   'storedFileStreamUrl', 'storedFileUrl', 'onCancelDownload', 'onEmbedCover', 'onRefreshSearch', 'onCancelSearch',
@@ -37,6 +37,7 @@ export default function TrackList(props) {
   libraryNames,
   loading,
   selected,
+  picks,
   onSelectAll,
   onDownloadSelected,
   onAutoSearchAll,
@@ -120,6 +121,8 @@ export default function TrackList(props) {
         libraryNames={libraryNames}
         selected={selected.has(i)}
         onToggleSelect={handlers.onToggleSelect}
+        picks={picks?.[i]}
+        onTogglePick={handlers.onTogglePick}
         actualDownloaded={isTrackDownloaded(t)}
         manuallyDownloaded={manualDownloadedTracks.has(trackIdentity(t))}
         onToggleManualDownloaded={handlers.onToggleManualDownloaded}

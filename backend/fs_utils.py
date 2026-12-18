@@ -107,10 +107,35 @@ def serve_file_range(path: str, mimetype: str) -> Response:
         except ValueError:
             start, end = 0, size - 1  # header malformado: servir entero
     length = max(end - start + 1, 0)
-    with open(path, "rb") as f:
-        f.seek(start)
-        data = f.read(length)
-    headers = {"Accept-Ranges": "bytes"}
+    headers = {"Accept-Ranges": "bytes", "Content-Length": str(length)}
     if status == 206:
         headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-    return Response(data, status=status, mimetype=mimetype, headers=headers)
+    return Response(_iter_file_range(path, start, length), status=status, mimetype=mimetype,
+                    headers=headers, direct_passthrough=True)
+
+
+_STREAM_CHUNK = 256 * 1024
+
+
+def _iter_file_range(path: str, start: int, length: int):
+    """Yield ``length`` bytes from ``start`` in small chunks.
+
+    Streaming lets the browser start decoding (and seeking) as soon as the first
+    chunk arrives instead of waiting for the whole rest of the file to be read
+    into memory; when the browser jumps elsewhere it drops the connection and
+    the generator stops. The file is reopened per chunk so no handle stays open
+    between writes, keeping Windows free to move/rename/delete it.
+    """
+    position, remaining = start, length
+    while remaining > 0:
+        try:
+            with open(path, "rb") as f:
+                f.seek(position)
+                chunk = f.read(min(_STREAM_CHUNK, remaining))
+        except OSError:
+            return
+        if not chunk:
+            return
+        position += len(chunk)
+        remaining -= len(chunk)
+        yield chunk

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ArrowUpCircle, CheckCircle2, Download, LoaderCircle, MonitorSmartphone, Play, RefreshCw } from 'lucide-react'
 import {
   AGENT_UNAUTHORIZED_EVENT,
+  DEMO_MODE,
   REMOTE_MODE,
   getAgentConnection,
   isLoopbackApiBase,
@@ -440,5 +441,5 @@ function AgentGateRemote({ children }) {
 
 /** En el build web exige un servidor local emparejado; servido por el exe, no hace nada. */
 export default function AgentGate({ children }) {
-  return REMOTE_MODE ? <AgentGateRemote>{children}</AgentGateRemote> : children
+  return REMOTE_MODE && !DEMO_MODE ? <AgentGateRemote>{children}</AgentGateRemote> : children
 }

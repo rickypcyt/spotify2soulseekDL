@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { CheckCircle2, ChevronDown, Copy, Download, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
 import { apiUrl, requestJson } from '../api/client'
 import { toast } from 'react-toastify'
-import { Chip } from './ui'
+import { Checkbox, Chip } from './ui'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
@@ -35,6 +35,9 @@ export default function SearchResults({
   onToggleCollapsed,
   trackDownloaded,
   trackDownloads,
+  trackSelected = false,
+  pickedKeys,        // claves `usuario|archivo` marcadas; sin definir = el recomendado
+  onTogglePick,      // (key, bestKey) => marca/desmarca un resultado para la descarga
   localPlaylists = [],
   formatFilters = [],
   libraryNames,
@@ -223,6 +226,8 @@ export default function SearchResults({
         const ext = extOf(res)
         const quality = qualityTier(res)
         const isBest = res === bestPick
+        const pickKey = `${res.username}|${res.filename}`
+        const isPicked = trackSelected && (pickedKeys ? pickedKeys.includes(pickKey) : isBest)
         const inLibrary = isInLibrary(res)
         const duration = formatResultDuration(res)
         const isTransferring = isThisPreview && ['encolando', 'descargando'].includes(activePreview.state)
@@ -243,6 +248,16 @@ export default function SearchResults({
               : 'hover:bg-surface'}`}
         >
           <div className="flex items-start gap-2.5">
+            {onTogglePick && (
+              <span className="pt-0.5">
+                <Checkbox
+                  size={16}
+                  checked={isPicked}
+                  onChange={() => onTogglePick(pickKey, bestPick ? `${bestPick.username}|${bestPick.filename}` : null)}
+                  title={isPicked ? 'Quitar de «descargar seleccionadas»' : 'Incluir en «descargar seleccionadas»'}
+                />
+              </span>
+            )}
             <div
               className={`w-14 shrink-0 pt-0.5 leading-tight ${quality.text}`}
               style={{ fontFamily: FONT_MONO }}

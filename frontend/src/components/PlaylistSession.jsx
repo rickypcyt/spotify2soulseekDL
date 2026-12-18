@@ -18,6 +18,7 @@ const TERMINAL_SEARCH_STATUSES = ['completed', 'complete', 'finished', 'failed',
 // Fuentes a probar por canción en la descarga masiva (la mejor + alternativas).
 const MAX_SOURCES_PER_TRACK = 3
 const ACTIVE_DOWNLOAD_STATES = new Set(['encolando', 'descargando', 'reintentando'])
+const resultKey = (res) => `${res.username}|${res.filename}`
 
 // Una sesión = una pestaña de playlist. Se mantiene montada aunque no sea la
 // pestaña activa para que búsquedas/descargas sigan en segundo plano.
@@ -49,6 +50,9 @@ export default function PlaylistSession({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(new Set())
+  // Resultados marcados por pista: índice -> claves `usuario|archivo`. Si una pista
+  // seleccionada no tiene entrada, cuenta el resultado recomendado.
+  const [picks, setPicks] = useState({})
   const [manualDownloadedTracks, setManualDownloadedTracks] = useState(() => new Set())
   const [ignoredTracks, setIgnoredTracks] = useState(() => new Set())
   const [outputFolderName, setOutputFolderName] = useState('')
@@ -124,7 +128,8 @@ export default function PlaylistSession({
       const cachedSearches = await loadSearchCache(session.url, loaded)
       setSearches(cachedSearches)
       setTracks(loaded)
-      setSelected(new Set(loaded.map((_, i) => i)))
+      setSelected(new Set())
+      setPicks({})
       if (data.source === 'soulseek') {
         // En "Soulseek directo" el texto ya es la query: lanzar la búsqueda
         // al cargar la card para no tener que pulsar "buscar" otra vez.
@@ -163,7 +168,8 @@ export default function PlaylistSession({
         setSearches(cached)
         setInitialSearches(cached)
         setTracks(snapshotTracks)
-        setSelected(new Set(snapshotTracks.map((_, i) => i)))
+        setSelected(new Set())
+        setPicks({})
         setOutputFolderName(snapshot.outputFolderName || '')
         setCurrentPlaylistName(snapshot.playlist_name || session.name || '')
       } else {
@@ -310,16 +316,51 @@ export default function PlaylistSession({
     setTracks((prev) => prev.map((track, index) => index === i ? { ...track, search_query: newQuery } : track))
   }
 
-  const toggleSelect = (i) =>
+  const clearPicks = (i) =>
+    setPicks((prev) => {
+      if (!(i in prev)) return prev
+      const next = { ...prev }
+      delete next[i]
+      return next
+    })
+
+  const toggleSelect = (i) => {
+    // Al volver a seleccionarla se parte otra vez del recomendado.
+    clearPicks(i)
     setSelected((prev) => {
       const next = new Set(prev)
       if (next.has(i)) next.delete(i)
       else next.add(i)
       return next
     })
+  }
 
-  const selectAll = (checked) =>
+  const selectAll = (checked) => {
+    setPicks({})
     setSelected(checked ? new Set(tracks.map((_, i) => i)) : new Set())
+  }
+
+  // Buscar una pista la selecciona (con el recomendado de los nuevos resultados).
+  const searchAndSelect = (i, query) => {
+    clearPicks(i)
+    setSelected((prev) => (prev.has(i) ? prev : new Set(prev).add(i)))
+    searchTrack(i, query)
+  }
+
+  // Marcar/desmarcar un resultado concreto. bestKey: el recomendado, que cuenta como
+  // marcado mientras la pista esté seleccionada y no se haya tocado ninguno.
+  const togglePick = (i, key, bestKey) => {
+    const current = picks[i] ?? (selected.has(i) && bestKey ? [bestKey] : [])
+    const next = current.includes(key) ? current.filter((k) => k !== key) : [...current, key]
+    if (next.length === 0) clearPicks(i)
+    else setPicks((prev) => ({ ...prev, [i]: next }))
+    setSelected((prev) => {
+      const set = new Set(prev)
+      if (next.length) set.add(i)
+      else set.delete(i)
+      return set
+    })
+  }
 
   const isTrackDone = (track) => {
     const key = trackIdentity(track)
@@ -360,28 +401,44 @@ export default function PlaylistSession({
     let noResults = 0
     tracks.forEach((track, i) => {
       if (!selected.has(i)) return
-      const busy = getTrackDownloads(i).some((task) => ACTIVE_DOWNLOAD_STATES.has(task.state) || task.state === 'completado')
-      if (busy || isTrackDone(track)) {
+      if (isTrackDone(track)) {
         skipped += 1
         return
       }
       const s = getTrackSearch(i)
       const ranked = rankResults(s?.raw?.results || [], s?.query, pickMode, formatPref, formatFilters)
       const best = pickBest(ranked, pickMode, formatPref, formatFilters)
-      if (!best) {
+      const chosenKeys = picks[i]
+      const chosen = chosenKeys
+        ? ranked.filter((res) => chosenKeys.includes(resultKey(res)))
+        : best ? [best] : []
+      if (chosen.length === 0) {
         noResults += 1
         return
       }
-      // Alternativas de otros usuarios: si uno no responde, otro sí.
-      const users = new Set([best.username])
-      const alternates = []
-      for (const res of ranked) {
-        if (alternates.length >= MAX_SOURCES_PER_TRACK - 1) break
-        if (res === best || users.has(res.username)) continue
-        users.add(res.username)
-        alternates.push(res)
-      }
-      items.push({ index: i, result: best, alternates })
+      const tasks = getTrackDownloads(i)
+      chosen.forEach((result) => {
+        // El mismo archivo ya en cola, bajando o bajado: no repetirlo.
+        const busy = tasks.some((task) => task.username === result.username && task.filename === result.filename
+          && (ACTIVE_DOWNLOAD_STATES.has(task.state) || task.state === 'completado'))
+        if (busy) {
+          skipped += 1
+          return
+        }
+        // Con el recomendado por defecto se añaden alternativas de otros usuarios
+        // (si uno no responde, otro sí). Lo marcado a mano se baja tal cual.
+        const alternates = []
+        if (!chosenKeys) {
+          const users = new Set([result.username])
+          for (const res of ranked) {
+            if (alternates.length >= MAX_SOURCES_PER_TRACK - 1) break
+            if (res === result || users.has(res.username)) continue
+            users.add(res.username)
+            alternates.push(res)
+          }
+        }
+        items.push({ index: i, result, alternates })
+      })
     })
     const notes = [
       skipped ? `${skipped} ya descargada(s)` : '',
@@ -571,6 +628,8 @@ export default function PlaylistSession({
         libraryNames={libraryNames}
         loading={loading}
         selected={selected}
+        picks={picks}
+        onTogglePick={togglePick}
         onSelectAll={selectAll}
         onDownloadSelected={downloadSelected}
         onAutoSearchAll={() => autoSearchAll(isTrackDone)}
@@ -586,7 +645,7 @@ export default function PlaylistSession({
         onToggleIgnored={toggleIgnored}
         onUpdateQuery={updateQuery}
         onCopy={copy}
-        onSearchTrack={searchTrack}
+        onSearchTrack={searchAndSelect}
         pickMode={pickMode}
         formatPref={formatPref}
         expandedSearches={expandedSearches}

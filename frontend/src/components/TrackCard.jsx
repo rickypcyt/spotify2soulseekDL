@@ -16,6 +16,8 @@ function TrackCard({
   libraryNames,
   selected,
   onToggleSelect,
+  picks,
+  onTogglePick,
   actualDownloaded,
   manuallyDownloaded,
   onToggleManualDownloaded,
@@ -420,6 +422,9 @@ function TrackCard({
             onToggleCollapsed={onToggleCollapsedSearch}
             trackDownloaded={downloaded}
             trackDownloads={trackDownloads}
+            trackSelected={selected}
+            pickedKeys={picks}
+            onTogglePick={(key, bestKey) => onTogglePick(i, key, bestKey)}
             previews={previews}
             localPlaylists={localPlaylists}
             formatFilters={formatFilters}
