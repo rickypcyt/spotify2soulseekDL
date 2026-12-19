@@ -415,6 +415,82 @@ class SpotifyAuthManager:
                 return str(track.get("id") or "")
         return ""
 
+    def match_track(self, artist: str, title: str, artist_is_guess: bool = False) -> dict[str, object] | None:
+        """Busca «artista - título» (nombre de un archivo) y devuelve solo una coincidencia fiable.
+
+        Comprueba título y artista de cada resultado en vez de fiarse del primero de Spotify.
+        Si el archivo es una versión («(X Edit)», «- Y Remix») que Spotify no tiene, vale la
+        original con ``exact: False``. ``artist_is_guess``: el artista sale de una carpeta y
+        puede ser basura; entonces se admite también una coincidencia solo por título.
+        """
+        version = " ".join(re.findall(r"[\(\[]([^\)\]]*)[\)\]]", title))
+        dash = re.split(r"\s+-\s+", title, maxsplit=1)
+        if len(dash) == 2:
+            version = f"{version} {dash[1]}"
+        core = re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", dash[0])
+        core = " ".join(core.split())
+        core_n = normalize_title(core)
+        artist_n = normalize_text(artist)
+        version_n = normalize_title(version)
+        if not core_n:
+            return None
+
+        def core_of(name: str) -> str:
+            name = re.split(r"\s+-\s+", str(name or ""), maxsplit=1)[0]
+            return normalize_title(re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", name))
+
+        def artist_ok(track: dict) -> bool:
+            names = [normalize_text(a.get("name", "")) for a in track.get("artists") or []]
+            return any(name and (name in artist_n or artist_n in name) for name in names)
+
+        queries: list[tuple[str, bool]] = []  # (búsqueda, exige artista)
+        if artist_n:
+            if version_n:
+                queries.append((f"{artist} {core} {version}", True))
+            queries.append((f'track:"{core}" artist:"{artist}"', True))
+            queries.append((f"{artist} {core}", True))
+        if not artist_n or artist_is_guess:
+            queries.append((core, False))
+
+        spotify = self._app_client()
+        seen: set[tuple[str, bool]] = set()
+        best: tuple[int, dict] | None = None
+        for query, need_artist in queries:
+            items = spotify.search(q=query[:250], type="track", limit=10).get("tracks", {}).get("items", [])
+            for track in items:
+                track_id = str(track.get("id") or "")
+                if not track_id or (track_id, need_artist) in seen:
+                    continue
+                seen.add((track_id, need_artist))
+                if core_of(track.get("name", "")) != core_n:
+                    continue
+                has_artist = artist_ok(track) if artist_n else False
+                if need_artist and not has_artist:
+                    continue
+                full_n = normalize_text(track.get("name", ""))
+                same_version = (
+                    all(word in full_n.split() for word in version_n.split()) if version_n
+                    else normalize_title(track.get("name", "")) == core_n
+                )
+                score = (4 if has_artist else 0) + (2 if same_version else 0) + int(track.get("popularity") or 0) / 100
+                if best is None or score > best[0]:
+                    best = (score, {**track, "_exact": same_version, "_artist": has_artist})
+            if best and best[1]["_artist"] and best[1]["_exact"]:
+                break
+        if best is None:
+            return None
+        track = best[1]
+        images = (track.get("album") or {}).get("images") or []
+        return {
+            "track_key": str(track.get("id") or ""),
+            "track_name": str(track.get("name") or ""),
+            "artists": ", ".join(a.get("name", "") for a in track.get("artists", [])),
+            "album": str((track.get("album") or {}).get("name") or ""),
+            "cover_url": str(images[0].get("url") if images else ""),
+            "exact": bool(track["_exact"]),
+            "artist_verified": bool(track["_artist"]),
+        }
+
     def search_cover(self, track_name: str, artists: str) -> str:
         spotify = self._app_client()
         query = f"track:{track_name} artist:{artists}".strip()

@@ -4,6 +4,7 @@ import { Bookmark, BookmarkCheck, FolderOpen, Loader2, RefreshCw, X } from 'luci
 import { toast } from 'react-toastify'
 import AudioPlayer from './AudioPlayer'
 import PreviewButton from './PreviewButton'
+import { SpotifyLookupButton, SpotifyLookupPanel, useSpotifyLookups } from './SpotifyLookup'
 import { Chip } from './ui'
 import { apiUrl, requestJson } from '../api/client'
 import { FONT_MONO, formatResultDuration, formatSize } from '../constants'
@@ -39,6 +40,7 @@ export default function FolderBrowserModal({
   const { folders: savedFolders } = useSavedFolders()
   // Un ref por archivo (AudioPlayer necesita un objeto ref, no una función).
   const [audioRefs] = useState(() => new Map())
+  const { lookups: spotifyLookups, toggle: toggleSpotify } = useSpotifyLookups()
 
   useEffect(() => {
     if (!target) return undefined
@@ -182,10 +184,10 @@ export default function FolderBrowserModal({
               return (
                 <div
                   key={key}
-                  className={`px-6 py-2.5 ${isOrigin ? 'border-l-2 border-l-accent bg-accent/[0.04]' : 'hover:bg-surface-2'}`}
+                  className={`px-6 py-2.5 transition-colors ${isOrigin ? 'border-l-2 border-l-accent bg-accent/[0.04]' : preview ? 'bg-surface-2' : 'hover:bg-surface-2'}`}
                 >
-                  <div className="flex items-center gap-3">
-                    <div className={`w-12 shrink-0 leading-tight ${quality.text}`} style={{ fontFamily: FONT_MONO }} title={quality.label}>
+                  <div className="flex items-start gap-2.5">
+                    <div className={`w-14 shrink-0 pt-0.5 leading-tight ${quality.text}`} style={{ fontFamily: FONT_MONO }} title={quality.label}>
                       <span className="block text-[12px] font-semibold">{(ext || '?').toUpperCase().slice(0, 4)}</span>
                       <span className="block text-[10px] opacity-75">{quality.sub}</span>
                     </div>
@@ -193,22 +195,25 @@ export default function FolderBrowserModal({
                       <p className="break-words [overflow-wrap:anywhere] text-[13px] font-medium leading-snug text-fg" title={file.filename}>
                         {fileNameOf(file.filename)}
                       </p>
-                      <p className="mt-0.5 flex gap-2.5 text-[11px] text-muted tabular-nums" style={{ fontFamily: FONT_MONO }}>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted tabular-nums" style={{ fontFamily: FONT_MONO }}>
                         {file.size ? <span>{formatSize(file.size)}</span> : null}
                         {duration && <span>{duration}</span>}
                         {isOrigin && <span className="text-accent">resultado de la búsqueda</span>}
                         {file.isLocked && <span className="text-amber-300">bloqueado</span>}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 flex-col items-end gap-1">
                       <PreviewButton
                         preview={preview}
                         onStart={() => onStartPreview(file, isOrigin)}
                         onCancel={() => onCancelPreview(file)}
                         disabled={file.isLocked}
                       />
+                      <SpotifyLookupButton lookup={spotifyLookups[key]} onToggle={() => toggleSpotify(key, file.filename)} />
                     </div>
                   </div>
+
+                  <SpotifyLookupPanel lookup={spotifyLookups[key]} />
 
                   {transferring && (
                     <div className="mt-2">

@@ -1,6 +1,6 @@
 import AudioPlayer from './AudioPlayer'
 import PreviewButton from './PreviewButton'
-import SpotifyEmbed from './SpotifyEmbed'
+import { SpotifyLookupButton, SpotifyLookupPanel, useSpotifyLookups } from './SpotifyLookup'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckCircle2, ChevronDown, Copy, FolderOpen, Gem, RefreshCw, Search, X, Zap } from 'lucide-react'
@@ -12,10 +12,7 @@ import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
 import { extOf, observedQueuesFrom, pickBest, pickBestQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
-import { fileStem, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, spotifyQueriesFor, splitPath } from '../utils/resultFormat'
-
-// Coincidencias de Spotify ya buscadas (búsquedas → track), para no repetir peticiones.
-const spotifyMatchCache = new Map()
+import { fileStem, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
 
 // Vista de página (búsqueda directa en Soulseek): cuántas filas se pintan de una vez.
 const PAGE_CHUNK = 150
@@ -188,37 +185,8 @@ export default function SearchResults({
     setFolderTarget({ username: res.username, directory, filename: res.filename })
   }
 
-  // Embed de Spotify por resultado (vista de página): { [usuario|archivo]: { status, data, error } }.
-  const [spotifyLookups, setSpotifyLookups] = useState({})
-  const toggleSpotify = async (res, key) => {
-    if (spotifyLookups[key]) {
-      setSpotifyLookups(({ [key]: _closed, ...rest }) => rest)
-      return
-    }
-    const queries = spotifyQueriesFor(res.filename || '')
-    const cacheKey = queries.join('\u001f')
-    const set = (value) => setSpotifyLookups((previous) => ({ ...previous, [key]: value }))
-    if (!queries.length) {
-      set({ status: 'error', error: 'No se pudo sacar el nombre del archivo.' })
-      return
-    }
-    if (spotifyMatchCache.has(cacheKey)) {
-      set({ status: 'ok', data: spotifyMatchCache.get(cacheKey) })
-      return
-    }
-    set({ status: 'loading' })
-    try {
-      const params = new URLSearchParams()
-      queries.forEach((q) => params.append('q', q))
-      const data = await requestJson(`/api/spotify/find-track?${params}`)
-      spotifyMatchCache.set(cacheKey, data)
-      setSpotifyLookups((previous) => (previous[key] ? { ...previous, [key]: { status: 'ok', data } } : previous))
-    } catch (error) {
-      setSpotifyLookups((previous) => (previous[key]
-        ? { ...previous, [key]: { status: 'error', error: error.message || 'No se encontró en Spotify.' } }
-        : previous))
-    }
-  }
+  // Embed de Spotify por resultado (vista de página).
+  const { lookups: spotifyLookups, toggle: toggleSpotify } = useSpotifyLookups()
 
   const copyPath = async (res) => {
     setContextMenu(null)
@@ -479,36 +447,12 @@ export default function SearchResults({
                 isBest={isBest}
               />
               {page && (
-                <button
-                  type="button"
-                  onClick={() => toggleSpotify(res, pickKey)}
-                  aria-pressed={Boolean(spotifyLookup)}
-                  title={spotifyLookup ? 'Cerrar el reproductor de Spotify' : 'Buscar la canción en Spotify y escucharla ahí'}
-                  className={`rounded border px-2 py-1 text-[10px] font-medium transition-colors ${spotifyLookup
-                    ? 'border-[#1DB954]/60 bg-[#1DB954]/10 text-[#1DB954]'
-                    : 'border-line text-muted hover:border-[#1DB954]/50 hover:text-[#1DB954]'}`}
-                >
-                  {spotifyLookup?.status === 'loading' ? 'Buscando…' : 'Spotify'}
-                </button>
+                <SpotifyLookupButton lookup={spotifyLookup} onToggle={() => toggleSpotify(pickKey, res.filename)} />
               )}
             </div>
           </div>
 
-          {spotifyLookup?.status === 'error' && (
-            <p className="mt-2 text-[11px] text-amber-300">{spotifyLookup.error}</p>
-          )}
-          {spotifyLookup?.status === 'ok' && (
-            <div className="mt-2">
-              <p className="mb-1 truncate text-[10.5px] text-muted" title="Coincidencia encontrada en Spotify">
-                Spotify: {[spotifyLookup.data.artists, spotifyLookup.data.track_name].filter(Boolean).join(' — ')}
-              </p>
-              <SpotifyEmbed
-                trackId={spotifyLookup.data.track_key}
-                spotifyUrl={`https://open.spotify.com/track/${spotifyLookup.data.track_key}`}
-                open
-              />
-            </div>
-          )}
+          <SpotifyLookupPanel lookup={spotifyLookup} />
 
           {isTransferring && (
             <div className="mt-2">

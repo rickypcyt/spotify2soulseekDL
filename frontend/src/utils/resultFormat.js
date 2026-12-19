@@ -24,23 +24,28 @@ function cleanName(text) {
 }
 
 /**
- * Búsquedas en Spotify para un archivo de Soulseek, de más a menos precisa.
- * «Artista/Álbum/01 Canción.flac» → ["Artista Canción", "Canción"];
- * «01 - Artista - Canción.mp3» → ["Artista Canción"].
+ * Artista y título de un archivo de Soulseek, para buscarlo en Spotify.
+ * «02. Artista - Canción (X Edit).flac» → { artist: 'Artista', title: 'Canción (X Edit)' };
+ * «Artista/Álbum/01 Canción.flac» → { artist: 'Artista', title: 'Canción', artistGuess: true }.
+ * ``artistGuess``: el artista sale de una carpeta y puede no ser el real.
  */
-export function spotifyQueriesFor(fullName) {
+export function spotifyGuessFor(fullName) {
   const parts = String(fullName).split(/[\\/]/).filter(Boolean)
   const file = parts.pop() || ''
   const base = cleanName(file.replace(/\.[a-z0-9]{2,5}$/i, ''))
-  if (!base) return []
-  if (/\s-\s/.test(base)) return [base.replace(/\s+-\s+/g, ' ')]
+  if (!base) return null
+  const pieces = base.split(/\s+-\s+/)
+  if (pieces.length >= 2) {
+    // «Artista - Título - Remix»: el resto del guion es parte del título (la versión).
+    return { artist: pieces[0], title: pieces.slice(1).join(' - '), artistGuess: false }
+  }
   // Sin «Artista - Título» en el archivo: el artista suele ser la carpeta de arriba,
   // o lo que va antes del guion en «Artista - Álbum».
   const album = cleanName(parts[parts.length - 1])
   const artist = album.includes(' - ')
     ? album.split(' - ')[0]
     : cleanName(parts[parts.length - 2])
-  return artist ? [`${artist} ${base}`, base] : [base]
+  return { artist, title: base, artistGuess: true }
 }
 
 export function qualityTier(res) {

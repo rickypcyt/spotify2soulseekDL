@@ -47,24 +47,24 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
     def api_spotify_find_track():
         """Busca un archivo de Soulseek en Spotify para escuchar su embed.
 
-        Acepta varios ``q`` (de más a menos preciso) y devuelve el primero que encuentre.
+        ``artist`` y ``title`` salen del nombre del archivo; ``artist_guess=1`` si el artista
+        se dedujo de una carpeta. Solo devuelve coincidencias comprobadas, nunca «lo primero».
         """
-        queries = [q.strip() for q in request.args.getlist("q") if q.strip()][:3]
-        if not queries:
-            return jsonify({"error": "Falta q"}), 400
-        last_error = "No se encontró la canción en Spotify."
-        for query in queries:
-            try:
-                return jsonify(state.spotify_auth.search_track_metadata(query[:200]))
-            except RuntimeError as exc:
-                last_error = str(exc)
-                if "Configura Spotify" in last_error:
-                    break
-            except Exception as exc:
-                state.logs.add(f"[spotify] Error al buscar «{query}»: {exc}")
-                last_error = "Spotify no respondió."
-                break
-        return jsonify({"error": last_error}), 404
+        artist = request.args.get("artist", "").strip()[:200]
+        title = request.args.get("title", "").strip()[:200]
+        if not title:
+            return jsonify({"error": "Falta title"}), 400
+        try:
+            match = state.spotify_auth.match_track(artist, title, request.args.get("artist_guess") == "1")
+        except RuntimeError as exc:
+            return jsonify({"error": str(exc)}), 400
+        except Exception as exc:
+            state.logs.add(f"[spotify] Error al buscar «{artist} - {title}»: {exc}")
+            return jsonify({"error": "Spotify no respondió."}), 502
+        if not match:
+            who = f"«{artist} - {title}»" if artist else f"«{title}»"
+            return jsonify({"error": f"{who} no está en Spotify."}), 404
+        return jsonify(match)
 
     @bp.route("/api/playlist/status", methods=["GET", "POST"])
     def api_playlist_status():
