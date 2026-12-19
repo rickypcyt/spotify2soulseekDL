@@ -83,7 +83,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                     "cover_url": "",
                 }]
                 state.logs.add(f"[web] búsqueda de texto directo: {url}")
-                return jsonify({"tracks": tracks, "playlist_name": "Búsqueda Soulseek", "source": "soulseek"})
+                return jsonify({"tracks": tracks, "playlist_name": url, "source": "soulseek"})
 
             _fetch_csv(url)
             tracks = read_tracks(state.settings.csv_output)

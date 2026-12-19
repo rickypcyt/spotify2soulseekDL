@@ -15,7 +15,8 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
       {tabs.map((tab) => {
         const isActive = tab.key === activeKey
         const info = meta[tab.key] || {}
-        const label = info.name || tab.name || tab.url
+        // En Soulseek el título es siempre el texto buscado (la pestaña se identifica por él).
+        const label = tab.provider === 'soulseek' ? tab.url : (info.name || tab.name || tab.url)
         const busy = Boolean(info.loading)
         const activity = (info.queued || 0) + (info.active || 0) + (info.searches || 0)
         return (

@@ -307,7 +307,7 @@ export default function PlaylistSession({
   const activeSearchCount = searches.filter(
     (s) => s.searchId && !s.raw?.isComplete && !TERMINAL_SEARCH_STATUSES.includes(String(s.status || '').toLowerCase())
   ).length
-  const displayName = currentPlaylistName || session.name || ''
+  const displayName = session.provider === 'soulseek' ? session.url : (currentPlaylistName || session.name || '')
 
   useEffect(() => {
     onMeta?.(session.key, {
