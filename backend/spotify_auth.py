@@ -415,35 +415,6 @@ class SpotifyAuthManager:
                 return str(track.get("id") or "")
         return ""
 
-    def search_bpm(self, track_key: str, track_name: str, artists: str) -> float:
-        spotify = self._app_client()
-        try:
-            features = spotify.audio_features([track_key])[0]
-        except spotipy.SpotifyException as exc:
-            if exc.http_status in (403, 404):
-                raise RuntimeError(
-                    "Spotify ya no da el BPM a las apps nuevas. Escríbelo a mano en la ficha de la canción."
-                ) from exc
-            raise
-        if features and features.get("tempo"):
-            return round(float(features["tempo"]), 2)
-        query = f"track:{track_name} artist:{artists}".strip()
-        results = spotify.search(q=query, type="track", limit=1).get("tracks", {}).get("items", [])
-        if not results:
-            raise RuntimeError("No se encontró el track en Spotify para obtener el BPM.")
-        spotify_id = results[0].get("id")
-        try:
-            fallback = spotify.audio_features([spotify_id])[0] if spotify_id else None
-        except spotipy.SpotifyException as exc:
-            if exc.http_status in (403, 404):
-                raise RuntimeError(
-                    "Spotify ya no da el BPM a las apps nuevas. Escríbelo a mano en la ficha de la canción."
-                ) from exc
-            raise
-        if not fallback or not fallback.get("tempo"):
-            raise RuntimeError("Spotify no proporcionó el BPM de este track.")
-        return round(float(fallback["tempo"]), 2)
-
     def search_cover(self, track_name: str, artists: str) -> str:
         spotify = self._app_client()
         query = f"track:{track_name} artist:{artists}".strip()

@@ -82,6 +82,11 @@ def _ffmpeg_executable() -> str:
     )
 
 
+def ffmpeg_executable() -> str:
+    """Ruta de ffmpeg (lo descarga la primera vez si hace falta)."""
+    return _ffmpeg_executable()
+
+
 def convert_to_flac(source: str | Path) -> Path:
     source_path = Path(source)
     if source_path.suffix.lower() not in {".m4a", ".mp4"}:

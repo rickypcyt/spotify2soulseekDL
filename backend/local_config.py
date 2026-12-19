@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Any
 
+from backend.bpm_service import normalize_range
 from backend.database import DB_PATH, get_settings, initialize_database, update_settings
 
 try:
@@ -64,6 +65,7 @@ class LocalConfigStore:
             "slskd_path": public.get("slskd_path", ""),
             "download_concurrency": _as_concurrency(public.get("download_concurrency")),
         }
+        result["bpm_min"], result["bpm_max"] = normalize_range(public.get("bpm_min", 70), public.get("bpm_max", 180))
         for name in SECRET_NAMES:
             result[f"{name}_configured"] = bool(self._get_secret(name))
         return result
@@ -81,6 +83,8 @@ class LocalConfigStore:
             "downloads_dir",
             "slskd_path",
             "download_concurrency",
+            "bpm_min",
+            "bpm_max",
         }
         public_values = {
             key: str(values[key]).strip()

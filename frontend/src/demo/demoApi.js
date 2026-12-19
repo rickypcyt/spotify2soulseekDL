@@ -271,6 +271,7 @@ export async function demoResponse(path, options = {}) {
   if (route === '/api/storage/history') return json(method === 'GET' ? [{ url: PLAYLIST_URL, name: PLAYLIST_NAME }] : { ok: true })
   if (route === '/api/storage/search-preferences') return json(method === 'GET' ? { pickMode: 'quality', formatPref: 'any', formatFilters: ['mp3', 'wav', 'aiff', 'flac'] } : { ok: true })
   if (route === '/api/storage/output-folder') return json({ folderName: null })
+  if (route === '/api/storage/saved-folders') return json(method === 'GET' ? { folders: [] } : { ok: true })
   if (route === '/api/playlist/status') return json({ statuses: {} })
 
   // Cualquier otra playlist o texto: devuelve la de ejemplo.

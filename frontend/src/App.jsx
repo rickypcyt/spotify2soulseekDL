@@ -8,6 +8,7 @@ import LibraryPanel from './components/LibraryPanel'
 import LogsPanel from './components/LogsPanel'
 import PlaylistPicker from './components/PlaylistPicker'
 import PlaylistSession from './components/PlaylistSession'
+import SavedFoldersPanel from './components/SavedFoldersPanel'
 import PlayerBar from './components/PlayerBar'
 import PlaylistTabBar from './components/PlaylistTabBar'
 import { usePlayerState } from './player/usePlayer'
@@ -666,6 +667,15 @@ function App() {
             />
           </div>
         ))}
+
+        {/* Queda montada: las escuchas en curso siguen aunque cambies de sección. */}
+        <div className={activeTab === 'folders' ? '' : 'hidden'}>
+          <SavedFoldersPanel
+            localPlaylists={localPlaylists}
+            fetchDiagnostics={fetchDiagnostics}
+            storedFileStreamUrl={storedFileStreamUrl}
+          />
+        </div>
 
         {activeTab === 'settings' && (
           <SoulseekAccountForm

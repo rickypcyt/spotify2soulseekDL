@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import requests
@@ -330,71 +330,73 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             return jsonify(state.metadata.cancel_fix())
         return jsonify(state.metadata.fix_status())
 
-    @bp.route("/api/library/bpm/sync", methods=["POST"])
-    def api_sync_library_bpm():
-        data = request.get_json() or {}
-        rel = str(data.get("path", "")).strip().lstrip("/\\")
+    def _library_file(rel: str) -> tuple[str | None, tuple[Any, int] | None]:
+        """Ruta completa de un archivo de la biblioteca, o la respuesta de error."""
+        rel = rel.strip().lstrip("/\\")
         if not rel:
-            return jsonify({"error": "Falta el archivo"}), 400
+            return None, (jsonify({"error": "Falta el archivo"}), 400)
         try:
             full = safe_join(state.current_downloads_dir, rel)
         except ValueError:
-            return jsonify({"error": "Path inválido"}), 403
+            return None, (jsonify({"error": "Path inválido"}), 403)
         if not os.path.isfile(full):
-            return jsonify({"error": "El archivo no existe"}), 404
+            return None, (jsonify({"error": "El archivo no existe"}), 404)
+        return full, None
+
+    @bp.route("/api/library/bpm/sync", methods=["POST"])
+    def api_sync_library_bpm():
+        """Calcula el BPM (Deezer por ISRC o análisis del audio) y lo guarda en el archivo."""
+        data = request.get_json() or {}
+        rel = str(data.get("path", "")).strip().lstrip("/\\")
+        full, error = _library_file(rel)
+        if error:
+            return error
         try:
-            metadata = metadata_for_file(rel)
-            bpm = state.spotify_auth.search_bpm(metadata["track_key"], metadata["track_name"], metadata["artists"])
-            write_bpm(full, bpm)
-            state.library.register_track(
-                metadata["track_key"],
-                metadata["track_name"],
-                metadata["artists"],
-                rel,
-                metadata.get("cover_url", ""),
-            )
-            state.library.update_bpm(metadata["track_key"], bpm)
-            state.logs.add(f"[library] BPM {bpm} guardado: {rel}")
-            return jsonify({"ok": True, "path": rel, "bpm": bpm})
+            linked = state.metadata.linked_track_key(rel)
+            isrc = ""
+            if linked:
+                try:
+                    isrc = str(state.spotify_auth.get_full_track_metadata(linked).get("isrc") or "")
+                except Exception:
+                    pass  # sin Spotify se usa el ISRC del archivo o se analiza el audio
+            found = state.metadata.detect_bpm(full, rel, isrc, force=True)
+            state.logs.add(f"[library] BPM {found['bpm']} ({found['source']}) guardado: {rel}")
+            return jsonify({"ok": True, "path": rel, **found})
         except (OSError, RuntimeError, ValueError) as exc:
-            state.logs.add(f"[library] error guardando BPM: {exc}")
+            state.logs.add(f"[library] error calculando BPM: {exc}")
             return jsonify({"error": str(exc)}), 400
 
     @bp.route("/api/library/bpm", methods=["POST"])
     def api_update_library_bpm():
+        """Guarda un BPM escrito a mano (o el actual ×2 / ÷2)."""
         data = request.get_json() or {}
         rel = str(data.get("path", "")).strip().lstrip("/\\")
-        bpm = data.get("bpm")
-        if not rel:
-            return jsonify({"error": "Falta el archivo"}), 400
         try:
-            bpm = float(bpm)
-            if bpm <= 0:
+            bpm = round(float(data.get("bpm")), 2)
+            if not 30 <= bpm <= 300:
                 raise ValueError
         except (TypeError, ValueError):
-            return jsonify({"error": "BPM inválido"}), 400
+            return jsonify({"error": "BPM inválido (entre 30 y 300)"}), 400
+        full, error = _library_file(rel)
+        if error:
+            return error
         try:
-            full = safe_join(state.current_downloads_dir, rel)
-        except ValueError:
-            return jsonify({"error": "Path inválido"}), 403
-        if not os.path.isfile(full):
-            return jsonify({"error": "El archivo no existe"}), 404
-        try:
-            metadata = metadata_for_file(rel)
             write_bpm(full, bpm)
-            state.library.register_track(
-                metadata["track_key"],
-                metadata["track_name"],
-                metadata["artists"],
-                rel,
-                metadata.get("cover_url", ""),
-            )
-            state.library.update_bpm(metadata["track_key"], bpm)
+            state.library.update_bpm(rel, bpm)
             state.logs.add(f"[library] BPM {bpm} guardado manualmente: {rel}")
-            return jsonify({"ok": True, "path": rel, "bpm": bpm})
+            return jsonify({"ok": True, "path": rel, "bpm": bpm, "source": "manual"})
         except (OSError, RuntimeError, ValueError) as exc:
             state.logs.add(f"[library] error guardando BPM manual: {exc}")
             return jsonify({"error": str(exc)}), 400
+
+    @bp.route("/api/library/bpm/scan", methods=["GET", "POST", "DELETE"])
+    def api_scan_library_bpm():
+        """GET: progreso. POST: calcula el BPM de los archivos que no lo tienen. DELETE: lo detiene."""
+        if request.method == "POST":
+            return jsonify(state.metadata.start_bpm_scan()), 202
+        if request.method == "DELETE":
+            return jsonify(state.metadata.cancel_bpm_scan())
+        return jsonify(state.metadata.bpm_scan_status())
 
     @bp.route("/api/library/folder", methods=["POST"])
     def api_library_folder():

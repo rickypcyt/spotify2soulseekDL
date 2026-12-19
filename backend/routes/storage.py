@@ -62,6 +62,32 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         save_playlist_snapshot(playlist_key, data.get("snapshot") or {})
         return jsonify({"ok": True})
 
+    # ---- carpetas de Soulseek guardadas (usuario + ruta remota) ----
+    @bp.route("/api/storage/saved-folders", methods=["GET", "PUT"])
+    def api_saved_folders():
+        if request.method == "GET":
+            data = get_metadata_value("saved_folders", [])
+            return jsonify({"folders": data if isinstance(data, list) else []})
+        data = request.get_json() or {}
+        folders = []
+        seen = set()
+        for item in data.get("folders", []) if isinstance(data.get("folders"), list) else []:
+            if not isinstance(item, dict):
+                continue
+            username = str(item.get("username", "")).strip()
+            directory = str(item.get("directory", "")).strip()
+            if not username or not directory or (username, directory) in seen:
+                continue
+            seen.add((username, directory))
+            folders.append({
+                "username": username,
+                "directory": directory,
+                "name": str(item.get("name", "")).strip()[:200],
+                "savedAt": str(item.get("savedAt", ""))[:40],
+            })
+        set_metadata_value("saved_folders", folders[:500])
+        return jsonify({"ok": True})
+
     # ---- url history ----
     @bp.route("/api/storage/history", methods=["GET", "PUT", "DELETE"])
     def api_url_history():

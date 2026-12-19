@@ -14,6 +14,7 @@ export const TAB_PATHS = {
   youtube: `${APP_BASE}/youtube`,
   soundcloud: `${APP_BASE}/soundcloud`,
   library: `${APP_BASE}/library`,
+  folders: `${APP_BASE}/folders`,
   logs: `${APP_BASE}/logs`,
   settings: `${APP_BASE}/settings`,
 }

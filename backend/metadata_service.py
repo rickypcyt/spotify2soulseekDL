@@ -3,6 +3,9 @@
 - Cada descarga terminada se etiqueta en segundo plano (tag_download_async).
 - "Arreglar metadatos" recorre la biblioteca y completa los archivos a los que les
   falta título, artista, álbum o portada (start_fix_library / fix_status).
+- BPM: tras etiquetar cada descarga se calcula si el archivo no lo trae (Deezer por
+  ISRC o análisis del audio, ver bpm_service), y "Calcular BPM" hace lo mismo con
+  toda la biblioteca (start_bpm_scan / bpm_scan_status).
 """
 
 from __future__ import annotations
@@ -17,7 +20,18 @@ from urllib.parse import urlparse
 
 import requests
 
-from backend.audio_tags import TAG_FIELDS, can_write_tags, embed_cover, is_audio_path, read_tags, write_tags
+from backend.audio_tags import (
+    TAG_FIELDS,
+    can_write_tags,
+    embed_cover,
+    is_audio_path,
+    read_bpm,
+    read_isrc,
+    read_tags,
+    write_bpm,
+    write_tags,
+)
+from backend.bpm_service import BpmError, find_bpm, normalize_range
 from backend.database import get_library_track_by_path, register_library_track
 
 if TYPE_CHECKING:
@@ -27,6 +41,7 @@ _MAX_COVER_BYTES = 10 * 1024 * 1024
 _COVER_MIMES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 _SKIP_DIRS = {"temp", ".incomplete"}
 _MAX_LISTED = 200  # archivos sin coincidencia que se devuelven a la interfaz
+_SOURCE_LABELS = {"deezer": "Deezer", "analysis": "análisis del audio", "tags": "tags"}
 
 
 def is_spotify_id(value: str) -> bool:
@@ -81,6 +96,8 @@ class MetadataService:
         self._job_lock = threading.Lock()
         self._cancel = threading.Event()
         self._job: dict[str, Any] = {"running": False}
+        self._bpm_cancel = threading.Event()
+        self._bpm_job: dict[str, Any] = {"running": False}
 
     # ---- un archivo ------------------------------------------------------------------
     def apply(
@@ -144,6 +161,7 @@ class MetadataService:
             "album": metadata.get("album", ""),
             "cover_url": cover_url,
             "cover_embedded": cover_embedded,
+            "isrc": str(metadata.get("isrc") or ""),
         }
 
     def linked_track_key(self, rel: str) -> str:
@@ -169,14 +187,119 @@ class MetadataService:
     def _tag_download(self, full_path: str, rel: str, track_key: str, fallback: dict[str, Any]) -> None:
         if not os.path.isfile(full_path) or not can_write_tags(full_path):
             return
-        if not is_spotify_id(track_key) and not fallback.get("track_name"):
-            return
+        isrc = ""
+        if is_spotify_id(track_key) or fallback.get("track_name"):
+            try:
+                result = self.apply(full_path, rel, track_key, fallback)
+                isrc = result["isrc"]
+                cover = " + portada" if result["cover_embedded"] else ""
+                self.state.logs.add(f"[metadata] etiquetado{cover}: {rel}")
+            except Exception as exc:
+                self.state.logs.add(f"[metadata] no se pudo etiquetar {rel}: {exc}")
         try:
-            result = self.apply(full_path, rel, track_key, fallback)
-            cover = " + portada" if result["cover_embedded"] else ""
-            self.state.logs.add(f"[metadata] etiquetado{cover}: {rel}")
+            found = self.detect_bpm(full_path, rel, isrc)
+            if found["source"] != "tags":
+                self.state.logs.add(f"[bpm] {found['bpm']} ({_SOURCE_LABELS[found['source']]}): {rel}")
         except Exception as exc:
-            self.state.logs.add(f"[metadata] no se pudo etiquetar {rel}: {exc}")
+            self.state.logs.add(f"[bpm] no se pudo calcular el BPM de {rel}: {exc}")
+
+    # ---- BPM ---------------------------------------------------------------------------
+    def bpm_range(self) -> tuple[float, float]:
+        config = self.state.config_store.get()
+        return normalize_range(config.get("bpm_min"), config.get("bpm_max"))
+
+    def detect_bpm(self, full_path: str, rel: str, isrc: str = "", force: bool = False) -> dict[str, Any]:
+        """BPM del archivo: el de sus tags (salvo force), o Deezer / análisis, y lo guarda.
+
+        Devuelve {"bpm": 124.0, "source": "tags" | "deezer" | "analysis"}.
+        """
+        if not force:
+            existing = read_bpm(full_path)
+            if existing:
+                return {"bpm": existing, "source": "tags"}
+        found = find_bpm(full_path, isrc or read_isrc(full_path), self.bpm_range())
+        write_bpm(full_path, found["bpm"])
+        self.state.library.update_bpm(rel, found["bpm"])
+        return found
+
+    def bpm_scan_status(self) -> dict[str, Any]:
+        with self._job_lock:
+            return dict(self._bpm_job)
+
+    def start_bpm_scan(self) -> dict[str, Any]:
+        with self._job_lock:
+            if self._bpm_job.get("running"):
+                return dict(self._bpm_job)
+            self._bpm_cancel.clear()
+            self._bpm_job = {
+                "running": True,
+                "cancelled": False,
+                "total": 0,
+                "processed": 0,
+                "found": 0,
+                "from_deezer": 0,
+                "from_analysis": 0,
+                "already_ok": 0,
+                "unsupported": 0,
+                "errors": 0,
+                "current": "",
+                "started_at": _now(),
+                "finished_at": None,
+            }
+        threading.Thread(target=self._run_bpm_scan, name="bpm-scan", daemon=True).start()
+        return self.bpm_scan_status()
+
+    def cancel_bpm_scan(self) -> dict[str, Any]:
+        self._bpm_cancel.set()
+        return self.bpm_scan_status()
+
+    def _bpm_count(self, *fields: str) -> None:
+        with self._job_lock:
+            for field in fields:
+                self._bpm_job[field] += 1
+            self._bpm_job["processed"] += 1
+
+    def _run_bpm_scan(self) -> None:
+        root = self.state.current_downloads_dir
+        try:
+            files = self._library_files(root) if os.path.isdir(root) else []
+            with self._job_lock:
+                self._bpm_job["total"] = len(files)
+            for rel in files:
+                if self._bpm_cancel.is_set():
+                    break
+                with self._job_lock:
+                    self._bpm_job["current"] = rel
+                full = os.path.join(root, rel)
+                try:
+                    if not can_write_tags(full):
+                        self._bpm_count("unsupported")
+                        continue
+                    found = self.detect_bpm(full, rel)
+                    if found["source"] == "tags":
+                        self._bpm_count("already_ok")
+                    else:
+                        self._bpm_count("found", f"from_{found['source']}")
+                except (BpmError, OSError, ValueError) as exc:
+                    self._bpm_count("errors")
+                    self.state.logs.add(f"[bpm] {rel}: {exc}")
+                except Exception as exc:
+                    self._bpm_count("errors")
+                    self.state.logs.add(f"[bpm] error inesperado en {rel}: {exc}")
+        finally:
+            with self._job_lock:
+                self._bpm_job.update(
+                    running=False,
+                    current="",
+                    cancelled=self._bpm_cancel.is_set(),
+                    finished_at=_now(),
+                )
+                summary = dict(self._bpm_job)
+            self.state.logs.add(
+                f"[bpm] biblioteca revisada: {summary['found']} calculados "
+                f"({summary['from_deezer']} de Deezer, {summary['from_analysis']} por análisis), "
+                f"{summary['already_ok']} ya tenían BPM, {summary['errors']} errores"
+            )
 
     # ---- arreglar toda la biblioteca ---------------------------------------------
     def fix_status(self) -> dict[str, Any]:

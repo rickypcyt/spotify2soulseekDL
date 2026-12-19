@@ -1,6 +1,6 @@
 import AppControls from './AppControls'
 import StatusMenu from './StatusMenu'
-import { AudioLines, CheckCircle2, Cloud, Library, ListMusic, LoaderCircle, ScrollText, Search, Settings, Youtube } from 'lucide-react'
+import { AudioLines, Bookmark, CheckCircle2, Cloud, Library, ListMusic, LoaderCircle, ScrollText, Search, Settings, Youtube } from 'lucide-react'
 
 import { TAB_PATHS } from '../utils/tabs'
 
@@ -10,6 +10,7 @@ const TAB_ICONS = {
   youtube: Youtube,
   soundcloud: Cloud,
   library: Library,
+  folders: Bookmark,
   settings: Settings,
   logs: ScrollText,
 }
@@ -56,6 +57,7 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, pendingDo
           {tabButton('soundcloud', 'SoundCloud')}
           <span className="mx-1.5 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
           {tabButton('library', 'Biblioteca')}
+          {tabButton('folders', 'Carpetas')}
           {tabButton('logs', 'Logs')}
         </nav>
 

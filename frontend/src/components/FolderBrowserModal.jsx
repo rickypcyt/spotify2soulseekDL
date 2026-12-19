@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
+import { Bookmark, BookmarkCheck, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
+import { toast } from 'react-toastify'
 import AudioPlayer from './AudioPlayer'
 import PreviewButton from './PreviewButton'
 import { Chip } from './ui'
 import { apiUrl, requestJson } from '../api/client'
 import { FONT_MONO, formatResultDuration, formatSize } from '../constants'
 import { extOf } from '../utils/resultPicker'
+import { removeFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
 import { previewHint, previewStatusLabel, qualityTier } from '../utils/resultFormat'
 
 const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'aiff', 'aif', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'ape', 'wv', 'wma'])
@@ -34,6 +36,7 @@ export default function FolderBrowserModal({
 }) {
   const [state, setState] = useState({ loading: true, error: '', files: [], locked: false })
   const [reloadKey, setReloadKey] = useState(0)
+  const { folders: savedFolders } = useSavedFolders()
   // Un ref por archivo (AudioPlayer necesita un objeto ref, no una función).
   const [audioRefs] = useState(() => new Map())
 
@@ -70,6 +73,16 @@ export default function FolderBrowserModal({
   const audioFiles = state.files.filter((file) => AUDIO_EXTS.has(extOf(file)))
   const otherCount = state.files.length - audioFiles.length
   const folderLabel = target.directory.split(/[\\/]/).filter(Boolean).slice(-2).join(' / ')
+  const saved = savedFolders.some((folder) => folder.username === target.username && folder.directory === target.directory)
+  const toggleSaved = () => {
+    if (saved) {
+      removeFolder(target)
+      toast.info('Carpeta quitada de Carpetas guardadas')
+    } else {
+      saveFolder({ username: target.username, directory: target.directory, name: folderLabel })
+      toast.success('Carpeta guardada en Carpetas')
+    }
+  }
 
   const audioRefFor = (key) => {
     if (!audioRefs.has(key)) audioRefs.set(key, { current: null })
@@ -106,6 +119,16 @@ export default function FolderBrowserModal({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleSaved}
+              aria-pressed={saved}
+              title={saved ? 'Quitar de Carpetas guardadas' : 'Guardar esta carpeta para volver luego'}
+              className={`btn-icon flex h-9 items-center gap-1.5 rounded-lg !px-2.5 text-xs font-medium transition-colors hover:bg-line ${saved ? 'text-accent' : 'text-muted hover:text-fg'}`}
+            >
+              {saved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
+              <span className="hidden sm:inline">{saved ? 'Guardada' : 'Guardar carpeta'}</span>
+            </button>
             <button
               type="button"
               onClick={() => {

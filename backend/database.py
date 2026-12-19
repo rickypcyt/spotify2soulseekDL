@@ -427,6 +427,15 @@ def update_library_bpm(track_key: str, bpm: float, db_path: Path = DB_PATH) -> N
         )
 
 
+def update_library_bpm_by_path(path: str, bpm: float, db_path: Path = DB_PATH) -> None:
+    """BPM del archivo en la biblioteca (si está registrado; si no, basta con el tag)."""
+    path = _normalize_rel_path(path)
+    if not path:
+        return
+    with _connect(db_path) as connection:
+        connection.execute("UPDATE library_tracks SET bpm = ? WHERE path = ?", (float(bpm), path))
+
+
 def _flag(value: bool | None) -> int | None:
     return None if value is None else (1 if value else 0)
 

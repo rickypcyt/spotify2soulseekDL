@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiUrl, requestJson } from '../api/client'
 import { useConfirm } from './ConfirmDialog.jsx'
 import LibrarySidebar from './LibrarySidebar'
+import BpmScanButton from './BpmScanButton'
 import MetadataFixButton from './MetadataFixButton'
 import LibraryTrackInfo from './LibraryTrackInfo'
 import LibraryTrackList from './LibraryTrackList'
@@ -396,7 +397,8 @@ export default function LibraryPanel({
     streamUrl: streamUrlFor(panelFile.path),
     coverSourceUrl: coverSourceByPath?.[panelFile.path] || '',
     onRevealFile,
-    bpm: bpmByPath?.[panelFile.path] || null,
+    // El tag del archivo manda; la base de datos solo cubre archivos aún sin leer.
+    bpm: panelFile.bpm || bpmByPath?.[panelFile.path] || null,
     onEmbedCover,
     onSearchCover,
     onRenameFile,
@@ -507,7 +509,10 @@ export default function LibraryPanel({
               <Undo2 size={15} /> Volver a mi biblioteca
             </button>
           ) : (
-            <MetadataFixButton onFinished={onRefresh} />
+            <>
+              <MetadataFixButton onFinished={onRefresh} />
+              <BpmScanButton onFinished={onRefresh} />
+            </>
           )}
           {!isExternal && (
             <button

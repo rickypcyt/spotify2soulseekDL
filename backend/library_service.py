@@ -32,7 +32,7 @@ from backend.database import (
 from backend.database import (
     remove_library_paths as _remove_database_paths,
 )
-from backend.database import update_library_bpm as _update_database_bpm
+from backend.database import update_library_bpm_by_path as _update_database_bpm
 from backend.database import update_library_metadata_by_path as _update_database_metadata
 
 if TYPE_CHECKING:
@@ -130,8 +130,8 @@ class LibraryService:
     def move_path(self, old_path: str, new_path: str) -> None:
         _move_database_path(old_path, new_path)
 
-    def update_bpm(self, track_key: str, bpm: float) -> None:
-        _update_database_bpm(track_key, bpm)
+    def update_bpm(self, path: str, bpm: float) -> None:
+        _update_database_bpm(path, bpm)
 
     def update_metadata(self, path: str, track_name: str, artists: str) -> None:
         _update_database_metadata(path, track_name, artists)

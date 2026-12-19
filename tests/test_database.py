@@ -106,6 +106,13 @@ def test_downloaded_at_keeps_first_download_date(path):
     assert _rows(path, "SELECT downloaded_at, bpm, path FROM library_tracks") == [(first, 128.0, "b/song.mp3")]
 
 
+def test_update_library_bpm_by_path(path):
+    db.register_library_track("k", "Song", "Artist", "a/song.mp3", db_path=path)
+    db.update_library_bpm_by_path("a\song.mp3", 174.0, path)
+    db.update_library_bpm_by_path("otra/cancion.mp3", 90.0, path)  # no registrada: no hace nada
+    assert _rows(path, "SELECT bpm FROM library_tracks") == [(174.0,)]
+
+
 def test_move_folder_updates_its_contents_only(path):
     db.register_library_track("1", "", "", "folder_x/a.mp3", db_path=path)
     db.register_library_track("2", "", "", "folder_x/sub/b.mp3", db_path=path)

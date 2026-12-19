@@ -330,10 +330,45 @@ def tag_field(audio: Any, *names: str) -> str:
             value = value.text
         if isinstance(value, list):
             value = value[0] if value else ""
+        if isinstance(value, bytes):  # MP4 freeform (----:com.apple.iTunes:ISRC)
+            value = value.decode("utf-8", "replace")
         text = str(value).strip()
         if text:
             return text
     return ""
+
+
+_BPM_TAGS = ("TBPM", "BPM", "bpm", "tmpo")
+_ISRC_TAGS = ("TSRC", "ISRC", "isrc", "----:com.apple.iTunes:ISRC")
+
+
+def parse_bpm(text: Any) -> float | None:
+    """BPM de un tag ("124", "123,5"); 0 o valores absurdos cuentan como sin BPM."""
+    try:
+        value = float(str(text).strip().replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+    return value if 30 <= value <= 300 else None
+
+
+def bpm_from_audio(audio: Any) -> float | None:
+    """BPM guardado en los tags de un archivo ya abierto con mutagen."""
+    return parse_bpm(tag_field(audio, *_BPM_TAGS))
+
+
+def _open(path: str) -> Any:
+    try:
+        return MutagenFile(path)
+    except Exception:
+        return None
+
+
+def read_bpm(path: str) -> float | None:
+    return bpm_from_audio(_open(path))
+
+
+def read_isrc(path: str) -> str:
+    return tag_field(_open(path), *_ISRC_TAGS).upper().replace("-", "")
 
 
 def read_tags(path: str) -> dict[str, Any]:
