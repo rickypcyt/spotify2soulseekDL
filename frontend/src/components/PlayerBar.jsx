@@ -5,6 +5,7 @@ import {
   Music,
   Pause,
   Play,
+  Shuffle,
   SkipBack,
   SkipForward,
   Volume1,
@@ -53,8 +54,8 @@ function Cover({ item, size }) {
   )
 }
 
-function IconButton({ title, onClick, disabled = false, active = false, size = 'md', children }) {
-  const dimension = size === 'lg' ? 'h-11 w-11' : 'h-9 w-9'
+function IconButton({ title, onClick, disabled = false, active = false, size = 'md', className = '', children }) {
+  const dimension = size === 'lg' ? 'h-11 w-11' : size === 'xl' ? 'h-10 w-10' : 'h-9 w-9'
   return (
     <button
       type="button"
@@ -63,8 +64,8 @@ function IconButton({ title, onClick, disabled = false, active = false, size = '
       title={title}
       aria-label={title}
       className={`btn-icon flex ${dimension} shrink-0 items-center justify-center rounded-full !p-0 transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
-        active ? 'text-accent' : 'text-fg hover:text-[#FFFFFF]'
-      }`}
+        active ? 'text-accent is-active' : 'text-fg hover:text-[#FFFFFF]'
+      } ${className}`}
     >
       {children}
     </button>
@@ -301,7 +302,7 @@ export default function PlayerBar() {
   const [collapsed, setCollapsedState] = useState(readCollapsed)
   const [queueOpen, setQueueOpen] = useState(false)
   const barRef = useRef(null)
-  const { now, item, playing, volume, muted, hasPrev, hasNext, actions } = player
+  const { now, item, playing, volume, muted, shuffle, hasPrev, hasNext, actions } = player
 
   const setCollapsed = (value) => {
     setCollapsedState(value)
@@ -321,14 +322,25 @@ export default function PlayerBar() {
   const VolumeIcon = effectiveVolume === 0 ? VolumeX : effectiveVolume < 0.5 ? Volume1 : Volume2
   const progress = duration ? Math.min(100, (currentTime / duration) * 100) : 0
 
+  // Botones laterales del transporte: misma diagonal que el play, con sombreado circular.
+  const sideBtn = 'player-side'
   const transport = (
     <>
-      <IconButton title="Anterior" onClick={actions.prev} disabled={!hasPrev && currentTime <= 3}>
-        <SkipBack size={20} fill="currentColor" strokeWidth={0} />
+      <IconButton
+        title={shuffle ? 'Aleatorio activado' : 'Aleatorio desactivado'}
+        onClick={actions.toggleShuffle}
+        active={shuffle}
+        size="xl"
+        className={sideBtn}
+      >
+        <Shuffle size={18} />
+      </IconButton>
+      <IconButton title="Anterior" onClick={actions.prev} disabled={!hasPrev && currentTime <= 3} size="xl" className={sideBtn}>
+        <SkipBack size={20} />
       </IconButton>
       <PlayButton playing={playing} onClick={actions.toggle} size={collapsed ? 44 : 40} />
-      <IconButton title="Siguiente" onClick={actions.next} disabled={!hasNext}>
-        <SkipForward size={20} fill="currentColor" strokeWidth={0} />
+      <IconButton title="Siguiente" onClick={actions.next} disabled={!hasNext} size="xl" className={sideBtn}>
+        <SkipForward size={20} />
       </IconButton>
     </>
   )

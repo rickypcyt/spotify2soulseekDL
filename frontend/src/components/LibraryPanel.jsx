@@ -55,6 +55,7 @@ export default function LibraryPanel({
   newLibraryFolderName,
   onNewFolderNameChange,
   onCreateFolder,
+  onRenameFolder,
   onDeleteFolder,
   config,
   onRefresh,
@@ -100,7 +101,6 @@ export default function LibraryPanel({
   const [selection, setSelection] = useState(() => new Set())
   const [anchorIndex, setAnchorIndex] = useState(null)
   const [activePath, setActivePath] = useState(null)
-  const [infoOpen, setInfoOpen] = useState(false)
   const [movePaths, setMovePaths] = useState(null)
 
   const setMode = useCallback((next) => {
@@ -198,7 +198,6 @@ export default function LibraryPanel({
     } else {
       setSelection(new Set([file.path]))
       setAnchorIndex(index)
-      setInfoOpen(true)
     }
     setActivePath(file.path)
   }
@@ -289,11 +288,14 @@ export default function LibraryPanel({
     ? allFiles.find((file) => file.path === player.now.path) || null
     : null
   const activeFile = clickedFile || playingFile
-  const infoCardProps = activeFile && !isExternal ? {
-    streamUrl: streamUrlFor(activeFile.path),
-    coverSourceUrl: coverSourceByPath?.[activeFile.path] || '',
+  // El panel de detalles es un sidepanel permanente: si no hay canción
+  // pulsada ni sonando, muestra la primera de la lista.
+  const panelFile = activeFile || allFiles[0] || null
+  const infoCardProps = panelFile && !isExternal ? {
+    streamUrl: streamUrlFor(panelFile.path),
+    coverSourceUrl: coverSourceByPath?.[panelFile.path] || '',
     onRevealFile,
-    bpm: bpmByPath?.[activeFile.path] || null,
+    bpm: bpmByPath?.[panelFile.path] || null,
     onEmbedCover,
     onSearchCover,
     onRenameFile,
@@ -305,18 +307,18 @@ export default function LibraryPanel({
   } : {}
   const infoPanel = (
     <LibraryTrackInfo
-      file={activeFile}
+      file={panelFile}
       selectionCount={selection.size}
-      coverUrl={activeFile ? coverFor(activeFile.path) : ''}
-      metadata={activeFile ? metadataByPath?.[activeFile.path] || {} : {}}
+      coverUrl={panelFile ? coverFor(panelFile.path) : ''}
+      metadata={panelFile ? metadataByPath?.[panelFile.path] || {} : {}}
       sourceId={sourceId}
       readOnly={isExternal}
       cardProps={infoCardProps}
       onOpenPlaylist={openView}
-      onMoveRequest={() => requestMove(selection.size > 1 ? [...selection] : activeFile ? [activeFile.path] : [])}
-      onDeleteRequest={() => requestDelete(selection.size > 1 ? [...selection] : activeFile ? [activeFile.path] : [])}
+      onMoveRequest={() => requestMove(selection.size > 1 ? [...selection] : panelFile ? [panelFile.path] : [])}
+      onDeleteRequest={() => requestDelete(selection.size > 1 ? [...selection] : panelFile ? [panelFile.path] : [])}
       onClearSelection={clearSelection}
-      onClose={() => setInfoOpen(false)}
+      onClose={() => { setActivePath(null); clearSelection() }}
     />
   )
 
@@ -469,7 +471,8 @@ export default function LibraryPanel({
       {!diagnostics && !isExternal ? (
         <p className="text-sm text-muted" style={{ fontFamily: FONT_MONO }}>cargando…</p>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
+        <div className="flex min-h-0 flex-1 gap-2">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-row">
           {mode !== 'library' && (
             <div className={`grid min-h-0 min-w-0 ${mode === 'playlists' ? 'mx-auto w-full max-w-2xl flex-1' : 'max-h-[45vh] md:max-h-none md:w-[17rem] md:shrink-0'}`}>
               <LibrarySidebar
@@ -482,6 +485,7 @@ export default function LibraryPanel({
                 newFolderName={newLibraryFolderName}
                 onNewFolderNameChange={onNewFolderNameChange}
                 onCreateFolder={onCreateFolder}
+                onRenameFolder={onRenameFolder}
                 onDeleteFolder={onDeleteFolder}
               />
             </div>
@@ -507,15 +511,14 @@ export default function LibraryPanel({
               />
             </div>
           )}
-        </div>
-      )}
-
-      {/* Detalles de la canción: panel lateral en cualquier tamaño de pantalla. */}
-      {infoOpen && (clickedFile || selection.size > 1) && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-sunken/60" onClick={() => setInfoOpen(false)}>
-          <div className="flex h-full w-[min(92vw,24rem)] flex-col p-3" onClick={(event) => event.stopPropagation()}>
-            {infoPanel}
           </div>
+          {/* Detalles de la canción: sidepanel permanente a la derecha.
+              En pantallas pequeñas flota como overlay sobre la lista. */}
+          {panelFile && (
+            <aside className="flex w-[min(92vw,24rem)] shrink-0 flex-col p-1 max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:bg-sunken max-md:p-3 max-md:shadow-2xl">
+              {infoPanel}
+            </aside>
+          )}
         </div>
       )}
 

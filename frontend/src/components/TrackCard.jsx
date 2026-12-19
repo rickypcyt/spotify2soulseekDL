@@ -57,12 +57,13 @@ function TrackCard({
   const downloaded = actualDownloaded || manuallyDownloaded || trackDownloads.some((download) => download.state === 'completado')
   const localCoverUrl = trackDownloads.find((download) => download.state === 'completado' && download.coverUrl)?.coverUrl
 
-  // Preview activo de Soulseek en los resultados de este track: no debe
-  // cortarse ni taparse cuando la descarga del track termina.
+  // Preview de Soulseek aún en transferencia en los resultados de este
+  // track: no debe cortarse cuando la descarga del track termina. Mismo
+  // criterio que TrackList: un preview completado no retiene la tarjeta.
   const hasActivePreview = Boolean(
     search && (search.raw?.results || []).some((res) => {
       const preview = previews[`${res.username}|${res.filename}`]
-      return preview && preview.state !== 'error'
+      return preview && ['encolando', 'descargando'].includes(preview.state)
     })
   )
 

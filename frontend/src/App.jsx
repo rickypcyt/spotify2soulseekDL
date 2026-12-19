@@ -182,11 +182,11 @@ function App() {
 
   const {
     newLibraryFolderName, setNewLibraryFolderName,
-    deleteItem, cleanupAll, cancelTransfer, saveTemporaryPreviewToLibrary, moveLibraryFile, moveLibraryFiles, deleteLibraryFiles, renameLibraryFile, createLibraryFolder, deleteLibraryFolder,
+    deleteItem, cleanupAll, cancelTransfer, saveTemporaryPreviewToLibrary, moveLibraryFile, moveLibraryFiles, deleteLibraryFiles, renameLibraryFile, createLibraryFolder, renameLibraryFolder, deleteLibraryFolder,
   } = useLibraryOps({ fetchDiagnostics })
 
   // ---- playlist tabs ----
-  const openPlaylist = useCallback((rawUrl, provider, { autoSearch = false } = {}) => {
+  const openPlaylist = useCallback((rawUrl, provider, { autoSearch = false, name = '' } = {}) => {
     const target = (rawUrl || '').trim()
     if (!target) return
     const identity = tabIdentity(provider, target)
@@ -196,7 +196,9 @@ function App() {
     if (!existing) {
       setPlaylistTabs((prev) => (prev.some((t) => t.key === key)
         ? prev
-        : [...prev, { key, url: target, provider: section, name: '' }]))
+        : [...prev, { key, url: target, provider: section, name }]))
+    } else if (name && !existing.name) {
+      setPlaylistTabs((prev) => prev.map((t) => (t.key === key ? { ...t, name } : t)))
     }
     // Una búsqueda de texto repetida reutiliza su pestaña (el estado de cada tab se
     // identifica por su texto) pero se vuelve a lanzar, para que "buscar" siempre haga algo.
@@ -292,6 +294,13 @@ function App() {
       }
       return { ...prev, [key]: meta }
     })
+    // Guardar el nombre real de la playlist en la pestaña: así el título
+    // persiste entre sesiones aunque la sesión aún no haya cargado.
+    if (meta?.name) {
+      setPlaylistTabs((prev) => (prev.some((t) => t.key === key && t.name !== meta.name)
+        ? prev.map((t) => (t.key === key ? { ...t, name: meta.name } : t))
+        : prev))
+    }
   }, [])
 
   const handleSessionRegister = useCallback((key, handlers) => {
@@ -636,9 +645,9 @@ function App() {
           playlists={spotifyPlaylists}
           loading={playlistsLoading}
           onClose={() => setPlaylistPickerOpen(false)}
-          onSelect={(playlistUrl) => {
+          onSelect={(playlist) => {
             setPlaylistPickerOpen(false)
-            openPlaylist(playlistUrl, 'spotify', { autoSearch: true })
+            openPlaylist(playlist.url, 'spotify', { autoSearch: true, name: playlist.name })
           }}
         />
 
@@ -724,6 +733,7 @@ function App() {
                 newLibraryFolderName={newLibraryFolderName}
                 onNewFolderNameChange={setNewLibraryFolderName}
                 onCreateFolder={createLibraryFolder}
+                onRenameFolder={renameLibraryFolder}
                 onDeleteFolder={deleteLibraryFolder}
                 config={config}
                 onRefresh={refreshLibrary}

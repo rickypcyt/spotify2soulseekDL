@@ -80,8 +80,8 @@ export default function LibraryTrackList({
   const playingHere = playable.some(isPlayingFrom) && player.playing
 
   const gridCols = showPlaylistColumn
-    ? 'grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,0.6fr)_4.5rem_4rem_4.5rem]'
-    : 'grid-cols-[2.5rem_minmax(0,1fr)_4.5rem_4rem_4.5rem]'
+    ? 'grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,0.6fr)_4.5rem_4rem_4.5rem]'
+    : 'grid-cols-[5.5rem_minmax(0,1fr)_4.5rem_4rem_4.5rem]'
 
   return (
     <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
@@ -199,8 +199,8 @@ export default function LibraryTrackList({
                     selected ? 'bg-line' : 'hover:bg-surface-2'
                   } ${readOnly ? '' : 'active:cursor-grabbing'}`}
                 >
-                  <span className="relative flex h-8 items-center justify-end">
-                    <span className={`text-xs tabular-nums ${current ? 'text-accent' : 'text-muted'} ${canPlay ? 'group-hover/row:invisible' : ''}`} style={{ fontFamily: FONT_MONO }}>
+                  <span className="flex h-8 items-center gap-0.5">
+                    <span className={`w-5 shrink-0 text-right text-xs tabular-nums ${current ? 'text-accent' : 'text-muted'}`} style={{ fontFamily: FONT_MONO }}>
                       {playingNow ? '♪' : index + 1}
                     </span>
                     {canPlay && (
@@ -212,9 +212,23 @@ export default function LibraryTrackList({
                         }}
                         title={playingNow ? 'Pausar' : 'Reproducir'}
                         aria-label={`${playingNow ? 'Pausar' : 'Reproducir'} ${title}`}
-                        className="btn-icon invisible absolute right-0 flex h-8 w-8 items-center justify-center !p-0 text-fg group-hover/row:visible"
+                        className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center !p-0 text-muted transition-colors hover:text-fg"
                       >
                         {playingNow ? <Pause size={15} fill="currentColor" strokeWidth={0} /> : <Play size={15} fill="currentColor" strokeWidth={0} />}
+                      </button>
+                    )}
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onDeleteRequest(selected ? [...selection] : [file.path])
+                        }}
+                        title="Borrar"
+                        aria-label={`Borrar ${title}`}
+                        className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center !p-0 text-muted transition-colors hover:text-red-300"
+                      >
+                        <Trash2 size={14} />
                       </button>
                     )}
                   </span>
@@ -243,7 +257,7 @@ export default function LibraryTrackList({
                   </span>
                   <span className="flex items-center justify-end gap-1 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
                     {!readOnly && (
-                      <span className="hidden items-center group-hover/row:flex">
+                      <span className="flex items-center">
                         <button
                           type="button"
                           onClick={(event) => {
@@ -252,25 +266,13 @@ export default function LibraryTrackList({
                           }}
                           title="Mover a otra playlist"
                           aria-label={`Mover ${title}`}
-                          className="btn-icon flex h-7 w-7 items-center justify-center !p-0 hover:text-fg"
+                          className="btn-icon flex h-7 w-7 items-center justify-center !p-0 text-muted transition-colors hover:text-fg"
                         >
                           <FolderInput size={14} />
                         </button>
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onDeleteRequest(selected ? [...selection] : [file.path])
-                          }}
-                          title="Borrar"
-                          aria-label={`Borrar ${title}`}
-                          className="btn-icon flex h-7 w-7 items-center justify-center !p-0 hover:text-red-300"
-                        >
-                          <Trash2 size={14} />
-                        </button>
                       </span>
                     )}
-                    <span className={readOnly ? '' : 'group-hover/row:hidden'}>{formatClock(file.duration)}</span>
+                    <span>{formatClock(file.duration)}</span>
                   </span>
                 </div>
               )
