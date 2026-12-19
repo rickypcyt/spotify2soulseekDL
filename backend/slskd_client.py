@@ -47,6 +47,13 @@ _TERMINAL_SEARCH_STATES = {"completed", "complete", "finished", "failed", "error
 _COMPLETED_TRANSFER_STATES = {"completed", "complete", "succeeded", "finished"}
 # Estados de slskd en los que el archivo todavía no está en disco.
 _ACTIVE_TRANSFER_WORDS = ("queued", "requested", "initializing", "inprogress")
+# Campos de una transferencia de slskd que la interfaz usa para informar del estado.
+_TRANSFER_DETAIL_KEYS = (
+    "id", "state", "percentComplete", "bytesRemaining", "bytesTransferred",
+    "averageSpeed", "currentSpeed", "placeInQueue", "exception",
+)
+# Cada cuánto se pregunta al otro usuario por nuestro puesto en su cola.
+QUEUE_POSITION_REFRESH_SECONDS = 20
 
 
 class SlskdClient:
@@ -67,6 +74,8 @@ class SlskdClient:
         self._search_slot = threading.Condition()
         # username -> (presence, momento de la consulta); ver USER_STATUS_TTL_SECONDS.
         self._user_status_cache: dict[str, tuple[str, float]] = {}
+        # Última vez que se pidió al otro usuario nuestro puesto en su cola, por transferencia.
+        self._queue_position_checked: dict[str, float] = {}
         # Cooldown tras un wait de login fallido (ver LOGIN_RETRY_COOLDOWN_SECONDS).
         self._login_wait_failed_at: float = 0.0
         # Pending download tracking (replaces PENDING_DOWNLOADS / *_FOLDERS / *_METADATA).
@@ -791,8 +800,8 @@ class SlskdClient:
         for directory in data.get("directories", []):
             for file_data in directory.get("files", []):
                 if file_data.get("filename") == filename or (file_data.get("filename") or "").endswith(filename):
-                    for key in ("state", "percentComplete", "bytesRemaining", "bytesTransferred", "averageSpeed", "currentSpeed"):
-                        if key in file_data:
+                    for key in _TRANSFER_DETAIL_KEYS:
+                        if file_data.get(key) is not None:
                             details[key] = file_data[key]
                     found = True
                     break
@@ -800,8 +809,47 @@ class SlskdClient:
                 break
         return details
 
-    def preview_status(self, username: str, filename: str) -> dict[str, Any]:
+    def _refresh_queue_position(self, username: str, transfer: dict[str, Any]) -> None:
+        """Pide al otro usuario nuestro puesto en su cola (como mucho cada QUEUE_POSITION_REFRESH_SECONDS)."""
+        transfer_id = str(transfer.get("id") or "")
+        if not transfer_id:
+            return
+        now = time.monotonic()
+        if now - self._queue_position_checked.get(transfer_id, 0) < QUEUE_POSITION_REFRESH_SECONDS:
+            return
+        self._queue_position_checked[transfer_id] = now
+        try:
+            response = requests.get(
+                f"{self.url}/api/v0/transfers/downloads/{quote(username, safe='')}/{quote(transfer_id, safe='')}/position",
+                headers=self.headers(),
+                timeout=5,
+            )
+            if not response.ok:
+                return
+            data = response.json()
+        except (requests.RequestException, ValueError):
+            return
+        # slskd devuelve el puesto como número, o la transferencia actualizada.
+        place = data.get("placeInQueue") if isinstance(data, dict) else data
+        if isinstance(place, int) and place >= 0:
+            transfer["placeInQueue"] = place
+
+    def transfer_details(self, username: str, filename: str) -> dict[str, Any]:
+        """Estado de una transferencia con lo necesario para explicar esperas y fallos:
+        puesto en la cola del otro usuario, motivo del fallo y si el usuario está conectado."""
         transfer = self._find_transfer(username, filename)
+        state_text = str(transfer.get("state", "")).lower()
+        waiting = any(word in state_text for word in ("queued", "requested", "initializing"))
+        if "queued" in state_text and "remotely" in state_text:
+            self._refresh_queue_position(username, transfer)
+        if waiting or any(word in state_text for word in ("rejected", "timedout", "errored", "failed")):
+            transfer["userStatus"] = self.user_status(username)
+        if not waiting:
+            self._queue_position_checked.pop(str(transfer.get("id") or ""), None)
+        return transfer
+
+    def preview_status(self, username: str, filename: str) -> dict[str, Any]:
+        transfer = self.transfer_details(username, filename)
         state_text = str(transfer.get("state", "")).lower()
         # Mientras slskd siga en cola o descargando, el archivo aún no existe:
         # evitamos el glob recursivo en cada consulta.
@@ -822,7 +870,7 @@ class SlskdClient:
         requested_folder: str,
         playlist_name: str,
     ) -> dict[str, Any]:
-        transfer = self._find_transfer(username, filename)
+        transfer = self.transfer_details(username, filename)
         target_state = transfer.get("state", "Unknown")
         if str(target_state).lower() not in _COMPLETED_TRANSFER_STATES:
             return transfer

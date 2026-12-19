@@ -6,7 +6,7 @@ import { Chip } from './ui'
 import { apiUrl, requestJson } from '../api/client'
 import { FONT_MONO, formatResultDuration, formatSize } from '../constants'
 import { extOf } from '../utils/resultPicker'
-import { previewStatusLabel, qualityTier } from '../utils/resultFormat'
+import { previewHint, previewStatusLabel, qualityTier } from '../utils/resultFormat'
 
 const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'aiff', 'aif', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'ape', 'wv', 'wma'])
 
@@ -208,6 +208,7 @@ export default function FolderBrowserModal({
                       <div className="h-1 overflow-hidden rounded-full bg-line">
                         <div className="h-full rounded-full bg-amber-300 transition-[width] duration-500" style={{ width: `${Math.max(progress, 3)}%` }} />
                       </div>
+                      {previewHint(preview) && <p className="mt-1 text-[10.5px] leading-snug text-muted">{previewHint(preview)}</p>}
                     </div>
                   )}
                   {preview?.state === 'completado' && preview.path && (

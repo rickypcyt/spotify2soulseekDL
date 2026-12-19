@@ -29,14 +29,67 @@ export function qualityTier(res) {
   return { sub: '—', label: 'Bitrate desconocido', text: 'text-muted' }
 }
 
+/** «1:05», «12 s»: tiempo transcurrido desde ``since`` (ms). */
+export function formatElapsed(since) {
+  if (!since) return ''
+  const seconds = Math.max(0, Math.round((Date.now() - since) / 1000))
+  if (seconds < 60) return `${seconds} s`
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** Fase de espera de una transferencia según el estado de slskd. */
+export function transferPhase(rawState) {
+  const s = String(rawState || '').toLowerCase()
+  if (s.includes('queued') && s.includes('locally')) return 'local-queue'
+  if (s.includes('queued')) return 'remote-queue'
+  if (s.includes('requested')) return 'requested'
+  if (s.includes('initializing') || s.includes('connecting') || s.includes('negotiating')) return 'connecting'
+  if (s.includes('inprogress') || s.includes('downloading') || s.includes('transferring')) return 'downloading'
+  return 'unknown'
+}
+
+/** Explica en palabras por qué falló una transferencia (estado + excepción de slskd). */
+export function transferFailureReason({ transferState, exception, username, userStatus }) {
+  const s = String(transferState || '').toLowerCase()
+  const ex = String(exception || '').toLowerCase()
+  const who = username || 'el usuario'
+  if (userStatus === 'Offline' || s.includes('offline') || ex.includes('offline')) {
+    return `${who} se desconectó de Soulseek`
+  }
+  if (s.includes('rejected') || ex.includes('reject')) {
+    if (/queue.*full|too many|limit/.test(ex)) return `${who} lo rechazó: su cola está llena`
+    if (/not shared|file not|no such|not found|unavailable/.test(ex)) return `${who} ya no comparte ese archivo`
+    if (/banned|not allowed|denied|privileges|friends/.test(ex)) return `${who} no permite descargas a tu usuario (solo amigos o quien comparte)`
+    return `${who} rechazó la descarga${exception ? ` (${exception})` : ''}`
+  }
+  if (s.includes('timedout') || ex.includes('timed out') || ex.includes('timeout')) {
+    return `Sin respuesta de ${who}: la conexión caducó (puede que alguno de los dos tenga el puerto cerrado)`
+  }
+  if (s.includes('cancel')) return 'Cancelada'
+  if (s.includes('errored') || s.includes('failed') || exception) {
+    return `Fallo en la transferencia con ${who}${exception ? `: ${exception}` : ''}`
+  }
+  return transferState || 'Error desconocido'
+}
+
 export function previewStatusLabel(preview) {
   const rawState = String(preview.transferState || '').toLowerCase()
-  if (preview.state === 'encolando' || ['queued', 'queue', 'pending'].some((state) => rawState.includes(state))) {
-    return 'en cola · esperando conexión'
+  const who = preview.username || 'el usuario'
+  const elapsed = formatElapsed(preview.waitingSince)
+  const time = elapsed ? ` · ${elapsed}` : ''
+  const away = preview.userStatus === 'Away' ? ' · usuario ausente' : ''
+  if (preview.state === 'encolando') return `pidiendo el archivo a ${who}…`
+  const phase = transferPhase(rawState)
+  if (phase === 'local-queue') return `en cola en tu PC · esperando un hueco libre${time}`
+  if (phase === 'remote-queue') {
+    const place = Number.isInteger(preview.placeInQueue) ? preview.placeInQueue : null
+    const placeText = place === null ? 'esperando turno' : place === 0 ? 'eres el siguiente' : `puesto ${place}`
+    const trend = preview.queueAdvancing ? ' · avanzando' : ''
+    return `en la cola de ${who} · ${placeText}${trend}${away}${time}`
   }
-  if (['connecting', 'initializing', 'requested', 'negotiating'].some((state) => rawState.includes(state))) {
-    return `conectando · ${Math.round(preview.percent || 0)}%`
-  }
+  if (phase === 'requested') return `esperando respuesta de ${who}${away}${time}`
+  if (phase === 'connecting') return `conectando con ${who}${away}${time}`
+  if (['queue', 'pending'].some((state) => rawState.includes(state))) return `en cola${time}`
   if (rawState.includes('downloading') || rawState.includes('transferring')) {
     const speed = preview.transferSpeed ? formatSpeed(preview.transferSpeed) : 'sin velocidad todavía'
     const eta = preview.bytesRemaining && preview.transferSpeed
@@ -48,6 +101,22 @@ export function previewStatusLabel(preview) {
     return `consultando estado · ${Math.round(preview.percent || 0)}%`
   }
   return `${preview.transferState} · ${Math.round(preview.percent || 0)}%`
+}
+
+/** Consejo cuando una espera se alarga; vacío si todo va normal. */
+export function previewHint(preview) {
+  if (preview.state !== 'descargando') return ''
+  const waited = preview.waitingSince ? (Date.now() - preview.waitingSince) / 1000 : 0
+  const phase = transferPhase(preview.transferState)
+  if (phase === 'local-queue') return 'Tu programa ya está bajando otros archivos; este empieza cuando acabe alguno.'
+  if (phase === 'connecting' && waited > 20) {
+    return 'Tarda en conectar. Si te pasa a menudo, abre el puerto de Soulseek en el router.'
+  }
+  if (phase === 'remote-queue') {
+    if (preview.placeInQueue > 10) return 'Hay mucha gente delante: otra fuente puede ser más rápida.'
+    if (waited > 45 && !preview.queueAdvancing) return 'La cola no avanza: si tienes prisa, prueba otra fuente.'
+  }
+  return ''
 }
 
 /** Carpeta remota de un resultado: la ruta sin el nombre del archivo. */

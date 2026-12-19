@@ -2,14 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
 import { trackIdentity } from '../utils/spotify'
+import { formatElapsed, transferFailureReason, transferPhase } from '../utils/resultFormat'
 
 function previewKey(username, filename) {
   return `${username}|${filename}`
 }
 
 const POLL_INTERVAL_MS = 2000
-// Si no hay progreso en este tiempo se deja de consultar.
-const STALL_TIMEOUT_MS = 3 * 60 * 1000
+// Cuánto se espera en cada fase antes de rendirse (y cancelar en slskd):
+// descargando sin recibir bytes,
+const STALL_TIMEOUT_MS = 45_000
+// pidiendo el archivo o conectando con el otro usuario,
+const CONNECT_TIMEOUT_MS = 60_000
+// en su cola sin avanzar de puesto (si avanza, se sigue esperando),
+const QUEUE_IDLE_TIMEOUT_MS = 2 * 60_000
+// en su cola en total, aunque avance,
+const QUEUE_MAX_MS = 10 * 60_000
+// y en la cola de tu propio slskd (está ocupado con otras descargas).
+const LOCAL_QUEUE_MAX_MS = 5 * 60_000
 // slskd devuelve estados compuestos ("Completed, Rejected", "Completed, TimedOut"...).
 const FAILED_STATE_WORDS = ['rejected', 'timedout', 'errored', 'error', 'cancelled', 'canceled', 'failed', 'aborted']
 
@@ -163,9 +173,24 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
         error: null,
       })
       stopPreviewTimer(key)
-      let lastProgressAt = Date.now()
-      let lastProgressMark = ''
+      const cancelRemote = () => request('/api/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: res.username, filename: res.filename }),
+      }).catch(() => {})
+      const queuedAt = Date.now()
+      let phase = 'unknown'
+      let phaseSince = Date.now()
+      let lastProgressAt = Date.now() // último byte recibido o puesto ganado en la cola
+      let lastBytes = -1
+      let bestPlace = null
+      let lastAdvanceAt = 0
       let inFlight = false
+      const giveUp = (details, reason) => {
+        stopPreviewTimer(key)
+        cancelRemote()
+        updatePreview(key, { ...base, ...details, state: 'error', path: null, error: reason })
+      }
       previewTimers.current[key] = setInterval(async () => {
         if (inFlight) return
         inFlight = true
@@ -173,27 +198,66 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
           const st = await request(`/api/preview/status?username=${encodeURIComponent(res.username)}&filename=${encodeURIComponent(res.filename)}`)
           const d = await st.json()
           if (!previewTimers.current[key]) return
+          const now = Date.now()
           const percent = d.percentComplete ?? 0
           const transferState = String(d.state || 'Unknown')
           const transferSpeed = Number(d.currentSpeed || d.averageSpeed || 0)
           const bytesRemaining = Number(d.bytesRemaining || 0)
-          const progressMark = `${transferState}|${percent}|${bytesRemaining}`
-          if (progressMark !== lastProgressMark) {
-            lastProgressMark = progressMark
-            lastProgressAt = Date.now()
+          const bytes = Number(d.bytesTransferred || 0)
+          const userStatus = d.userStatus || null
+          const nextPhase = transferPhase(transferState)
+          if (nextPhase !== phase) {
+            phase = nextPhase
+            phaseSince = now
+            lastProgressAt = now
           }
+          if (bytes > lastBytes) {
+            if (lastBytes >= 0) lastProgressAt = now
+            lastBytes = bytes
+          }
+          const place = Number.isInteger(d.placeInQueue) ? d.placeInQueue : null
+          if (place !== null && (bestPlace === null || place < bestPlace)) {
+            if (bestPlace !== null) {
+              lastAdvanceAt = now
+              lastProgressAt = now
+            }
+            bestPlace = place
+          }
+          const details = {
+            transferState, percent, bytesRemaining, transferSpeed, userStatus,
+            placeInQueue: place,
+            queueAdvancing: phase === 'remote-queue' && now - lastAdvanceAt < 60_000,
+            waitingSince: phaseSince,
+          }
+          const failureText = transferFailureReason({ transferState, exception: d.exception || d.error, username: res.username, userStatus })
           const isOffline = transferState.toLowerCase().includes('offline') || String(d.error || '').toLowerCase().includes('offline')
+          const waiting = ['remote-queue', 'local-queue', 'requested', 'connecting'].includes(phase)
           if (d.path) {
             stopPreviewTimer(key)
-            updatePreview(key, { ...base, state: 'completado', transferState, percent, bytesRemaining, transferSpeed, path: d.path, error: null })
+            updatePreview(key, { ...base, ...details, state: 'completado', path: d.path, error: null })
           } else if (isOffline || isFailedTransferState(transferState)) {
             stopPreviewTimer(key)
-            updatePreview(key, { ...base, state: isOffline ? 'offline' : 'error', transferState, percent, bytesRemaining, transferSpeed, path: null, error: d.error || transferState })
-          } else if (Date.now() - lastProgressAt > STALL_TIMEOUT_MS) {
-            stopPreviewTimer(key)
-            updatePreview(key, { ...base, state: 'error', transferState, percent, bytesRemaining, transferSpeed, path: null, error: 'Sin progreso, se dejó de consultar' })
+            updatePreview(key, { ...base, ...details, state: isOffline ? 'offline' : 'error', path: null, error: failureText })
+          } else if (waiting && userStatus === 'Offline') {
+            giveUp(details, `${res.username} se desconectó mientras esperabas`)
+          } else if (phase === 'local-queue' && now - phaseSince > LOCAL_QUEUE_MAX_MS) {
+            giveUp(details, `Tu programa estuvo ocupado ${formatElapsed(phaseSince)} con otras descargas; inténtalo cuando acaben`)
+          } else if (phase === 'remote-queue' && now - lastProgressAt > QUEUE_IDLE_TIMEOUT_MS) {
+            giveUp(details, bestPlace === null
+              ? `${res.username} no te dio turno en ${formatElapsed(phaseSince)} y no informa de su cola`
+              : `La cola de ${res.username} no avanzó en ${formatElapsed(lastProgressAt)} (seguías en el puesto ${bestPlace})`)
+          } else if (phase === 'remote-queue' && now - queuedAt > QUEUE_MAX_MS) {
+            giveUp(details, `Demasiada espera en la cola de ${res.username} (${formatElapsed(queuedAt)}${bestPlace !== null ? `, puesto ${bestPlace}` : ''})`)
+          } else if ((phase === 'requested' || phase === 'connecting') && now - phaseSince > CONNECT_TIMEOUT_MS) {
+            giveUp(details, phase === 'requested'
+              ? `${res.username} no respondió a la petición en ${formatElapsed(phaseSince)}`
+              : `No se pudo conectar con ${res.username} en ${formatElapsed(phaseSince)}: puede que alguno de los dos tenga el puerto cerrado`)
+          } else if (!waiting && now - lastProgressAt > STALL_TIMEOUT_MS) {
+            giveUp(details, phase === 'downloading'
+              ? `La descarga se paró al ${Math.round(percent)}%: ${res.username} dejó de enviar datos`
+              : `slskd no informa del estado (${transferState}) desde hace ${formatElapsed(lastProgressAt)}`)
           } else {
-            updatePreview(key, { ...base, state: 'descargando', transferState, percent, bytesRemaining, transferSpeed, path: null, error: null })
+            updatePreview(key, { ...base, ...details, state: 'descargando', path: null, error: null })
           }
         } catch {
           // ignorar errores puntuales de red

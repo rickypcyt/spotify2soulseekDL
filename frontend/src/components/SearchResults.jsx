@@ -10,7 +10,7 @@ import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
 import { extOf, pickBest, rankResults } from '../utils/resultPicker'
-import { fileStem, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
+import { fileStem, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
 
 function formatEta(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return null
@@ -361,6 +361,9 @@ export default function SearchResults({
                   style={{ width: `${Math.max(previewProgress, 3)}%` }}
                 />
               </div>
+              {previewHint(activePreview) && (
+                <p className="mt-1 text-[10.5px] leading-snug text-muted">{previewHint(activePreview)}</p>
+              )}
             </div>
           )}
           {isThisPreview && (

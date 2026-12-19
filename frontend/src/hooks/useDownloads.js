@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { apiUrl, request } from '../api/client'
 import { trackIdentity } from '../utils/spotify'
+import { transferFailureReason } from '../utils/resultFormat'
 
 const DEFAULT_MAX_CONCURRENT = 4
 const MAX_CONCURRENT_LIMIT = 8
@@ -235,7 +236,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
             return
           }
           if (isCancelled || isOffline || isFailed) {
-            const message = isCancelled ? `Descarga cancelada: ${res.filename}` : isOffline ? `Usuario offline: ${res.username}` : `Error de descarga: ${d.error || d.state}`
+            const message = isCancelled ? `Descarga cancelada: ${res.filename}` : isOffline ? `Usuario offline: ${res.username}` : transferFailureReason({ transferState: d.state, exception: d.exception || d.error, username: res.username, userStatus: d.userStatus })
             dropToast()
             if (isCancelled) {
               updateDownloadTask(i, taskId, { state: 'cancelado', error: message })
