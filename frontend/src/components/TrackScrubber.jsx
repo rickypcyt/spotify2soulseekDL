@@ -10,8 +10,8 @@ function topBarHeight() {
 }
 
 /**
- * Riel flotante a la derecha (al estilo del minimapa de Grok): una marca por pista
- * visible, la actual resaltada. Pasar el mouse muestra el nombre; clic o arrastre
+ * Riel flotante a la derecha (al estilo del minimapa de Grok): una marca por fila
+ * de pistas visible, la actual resaltada. Pasar el mouse muestra el nombre; clic o arrastre
  * salta a esa pista. Arriba y abajo, botones para ir al principio y al final.
  *
  * Lee las tarjetas del DOM (``[data-track-index]`` visibles dentro de ``containerRef``)
@@ -19,20 +19,34 @@ function topBarHeight() {
  * está abierta.
  */
 export default function TrackScrubber({ containerRef, tracks }) {
-  const [items, setItems] = useState([]) // [{ index, element }]
+  const [items, setItems] = useState([]) // filas: [{ indices, element }]
   const [current, setCurrent] = useState(-1) // posición en items
   const [hover, setHover] = useState(null) // { position, y }
   const railRef = useRef(null)
   const draggingRef = useRef(false)
 
+  // Una marca por fila: en el grid de dos columnas, las tarjetas que comparten fila
+  // (mismo contenedor y misma altura) van juntas, así cada paso mueve la vista.
   const collect = useCallback(() => {
     const root = containerRef.current
     if (!root) return
     const elements = [...root.querySelectorAll('[data-track-index]')].filter((el) => el.offsetParent !== null)
+    const rows = []
+    let last = null
+    elements.forEach((element) => {
+      const top = element.offsetTop
+      if (last && last.parent === element.parentElement && Math.abs(last.top - top) < 4) {
+        last.indices.push(Number(element.dataset.trackIndex))
+      } else {
+        last = { parent: element.parentElement, top, element, indices: [Number(element.dataset.trackIndex)] }
+        rows.push(last)
+      }
+    })
+    const key = (row) => row.indices.join(',')
     setItems((previous) => (
-      previous.length === elements.length && previous.every((item, i) => item.element === elements[i])
+      previous.length === rows.length && previous.every((item, i) => item.element === rows[i].element && key(item) === key(rows[i]))
         ? previous
-        : elements.map((element) => ({ index: Number(element.dataset.trackIndex), element }))
+        : rows.map(({ element, indices }) => ({ element, indices }))
     ))
   }, [containerRef])
 
@@ -122,9 +136,10 @@ export default function TrackScrubber({ containerRef, tracks }) {
     if (event.pointerType !== 'mouse') setHover(null)
   }
 
-  if (items.length < MIN_TRACKS) return null
+  const trackCount = items.reduce((total, item) => total + item.indices.length, 0)
+  if (trackCount < MIN_TRACKS) return null
 
-  const hoverTrack = hover ? tracks[items[hover.position]?.index] : null
+  const hoverTracks = hover ? (items[hover.position]?.indices || []).map((index) => tracks[index]).filter(Boolean) : []
   const buttonClass = 'flex h-7 w-7 items-center justify-center rounded-full border border-line bg-surface/90 text-muted shadow-lg backdrop-blur transition-colors hover:border-line-strong hover:text-fg'
 
   return (
@@ -132,14 +147,14 @@ export default function TrackScrubber({ containerRef, tracks }) {
       className="fixed right-1.5 z-20 flex flex-col items-center gap-2 sm:right-3"
       style={{ top: '50%', transform: 'translateY(-50%)', marginTop: 'calc(var(--player-h, 0px) / -2 + 2rem)' }}
     >
-      <button type="button" className={buttonClass} title="Ir a la primera pista" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+      <button type="button" className={buttonClass} title="Ir a la primera fila" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
         <ArrowUp size={14} />
       </button>
 
       <div
         ref={railRef}
         role="slider"
-        aria-label="Navegar entre pistas"
+        aria-label="Navegar entre filas de pistas"
         aria-valuemin={1}
         aria-valuemax={items.length}
         aria-valuenow={current + 1}
@@ -165,7 +180,7 @@ export default function TrackScrubber({ containerRef, tracks }) {
             const active = position === current
             const hovered = hover?.position === position
             return (
-              <span key={item.index} className="flex min-h-0 flex-1 items-center justify-center">
+              <span key={item.indices[0]} className="flex min-h-0 flex-1 items-center justify-center">
                 <span
                   className={`block h-[2px] shrink-0 rounded-full transition-all duration-100 ${
                     active ? 'relative z-10 w-5 bg-accent' : hovered ? 'relative z-10 w-4 bg-fg' : 'w-2.5 bg-dim/60 group-hover:w-3.5 group-hover:bg-muted'
@@ -176,14 +191,18 @@ export default function TrackScrubber({ containerRef, tracks }) {
           })}
         </div>
 
-        {hoverTrack && (
+        {hoverTracks.length > 0 && (
           <div
-            className="pointer-events-none absolute right-full mr-2 max-w-[16rem] -translate-y-1/2 truncate whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1 text-xs text-fg shadow-lg"
+            className="pointer-events-none absolute right-full mr-2 flex max-w-[18rem] -translate-y-1/2 flex-col gap-0.5 whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1 text-xs text-fg shadow-lg"
             style={{ top: hover.y }}
           >
-            <span className="mr-1.5 text-dim">{hover.position + 1}</span>
-            {hoverTrack.track_name}
-            {hoverTrack.artists && <span className="text-muted"> · {hoverTrack.artists}</span>}
+            {hoverTracks.map((track, n) => (
+              <span key={n} className="truncate">
+                {n === 0 && <span className="mr-1.5 text-dim">{hover.position + 1}</span>}
+                {track.track_name}
+                {track.artists && <span className="text-muted"> · {track.artists}</span>}
+              </span>
+            ))}
           </div>
         )}
       </div>
@@ -193,7 +212,7 @@ export default function TrackScrubber({ containerRef, tracks }) {
       <button
         type="button"
         className={buttonClass}
-        title="Ir a la última pista"
+        title="Ir a la última fila"
         onClick={() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })}
       >
         <ArrowDown size={14} />

@@ -351,77 +351,85 @@ function TrackCard({
       title={justDownloaded ? 'Descarga completada · clic para quitar el brillo' : undefined}
     >
       <div className="flex items-start gap-4">
-        <div className="flex shrink-0 flex-col items-center gap-1.5">
+        {/* Izquierda: seleccionar y, debajo, la portada. */}
+        <div className="flex shrink-0 flex-col items-center gap-2.5">
           {selectButton(false)}
+          {(localCoverUrl || t.cover_url) ? (
+            <img
+              src={localCoverUrl || t.cover_url}
+              alt={`Portada de ${t.track_name}`}
+              loading="lazy"
+              className="h-16 w-16 shrink-0 rounded-lg object-cover"
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
+            />
+          ) : null}
         </div>
-        {(localCoverUrl || t.cover_url) ? (
-          <img
-            src={localCoverUrl || t.cover_url}
-            alt={`Portada de ${t.track_name}`}
-            loading="lazy"
-            className="h-16 w-16 shrink-0 rounded-lg object-cover"
-            onError={(event) => {
-              event.currentTarget.style.display = 'none'
-            }}
-          />
-        ) : null}
+
+        {/* Centro: título, artista y álbum en líneas propias. */}
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-semibold leading-tight text-fg">
+          <h3 className="truncate text-base font-semibold leading-tight text-fg" title={t.track_name}>
             {t.track_name}
           </h3>
           {onSearchSoulseek ? (
-            <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1 text-sm text-muted">
-              {splitArtists(t.artists).map((artist, n) => (
-                <span key={artist} className="min-w-0 truncate">
-                  <SoulseekSearchLink query={artist} onSearch={onSearchSoulseek} />
-                  {n < splitArtists(t.artists).length - 1 ? ',' : ''}
-                </span>
-              ))}
+            <>
+              <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1 text-sm text-muted">
+                {splitArtists(t.artists).map((artist, n, all) => (
+                  <span key={artist} className="min-w-0 max-w-full truncate">
+                    <SoulseekSearchLink query={artist} onSearch={onSearchSoulseek} />
+                    {n < all.length - 1 ? ',' : ''}
+                  </span>
+                ))}
+              </p>
               {t.album && (
-                <span className="min-w-0 truncate">
-                  <span className="text-dim">· </span>
+                <p className="mt-0.5 flex min-w-0 text-sm text-dim">
                   <SoulseekSearchLink query={t.album} label="álbum" onSearch={onSearchSoulseek} />
-                </span>
+                </p>
               )}
-            </p>
+            </>
           ) : (
-            <p className="mt-0.5 truncate text-sm text-muted">
-              {t.artists}
-              {t.album ? ` · ${t.album}` : ''}
-            </p>
+            <>
+              <p className="mt-1 truncate text-sm text-muted">{t.artists}</p>
+              {t.album && <p className="mt-0.5 truncate text-sm text-dim">{t.album}</p>}
+            </>
           )}
           <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
             <Clock3 size={14} strokeWidth={1.8} aria-hidden="true" />
             <span>{formatDuration(t.duration_ms)}</span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onToggleManualDownloaded(t, i)}
-          disabled={actualDownloaded}
-          aria-pressed={manuallyDownloaded}
-          aria-label={actualDownloaded ? 'La canción ya está descargada' : manuallyDownloaded ? 'Quitar marca de descargada' : 'Marcar como descargada'}
-          title={actualDownloaded ? 'Detectada en la biblioteca' : manuallyDownloaded ? 'Quitar marca de descargada' : 'Marcar como descargada'}
-          className={`flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3.5 text-sm transition-colors ${downloaded
-            ? 'border-accent/50 bg-accent/10 text-accent hover:border-accent'
-            : 'border-line text-muted hover:border-accent/50 hover:text-fg'} disabled:cursor-default disabled:opacity-100`}
-        >
-          <CheckCircle2 size={16} strokeWidth={2} />
-          <span className="hidden sm:inline">{downloaded ? 'Descargada' : 'Marcar descargada'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onToggleIgnored(t, i)}
-          aria-pressed={ignored}
-          aria-label={ignored ? 'Quitar de ignoradas' : 'Ignorar pista'}
-          title={ignored ? 'Restaurar pista' : 'Ignorar pista'}
-          className={`flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3.5 text-sm transition-colors ${ignored
-            ? 'border-amber-400/50 bg-amber-400/10 text-amber-200 hover:border-amber-400'
-            : 'border-line text-muted hover:border-line-strong hover:text-fg'}`}
-        >
-          {ignored ? <Eye size={16} strokeWidth={2} /> : <EyeOff size={16} strokeWidth={2} />}
-          <span className="hidden sm:inline">{ignored ? 'Restaurar' : 'Ignorar'}</span>
-        </button>
+
+        {/* Derecha: ignorar y marcar descargada, uno debajo del otro. */}
+        <div className="flex shrink-0 flex-col items-stretch gap-2">
+          <button
+            type="button"
+            onClick={() => onToggleIgnored(t, i)}
+            aria-pressed={ignored}
+            aria-label={ignored ? 'Quitar de ignoradas' : 'Ignorar pista'}
+            title={ignored ? 'Restaurar pista' : 'Ignorar pista'}
+            className={`flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm transition-colors ${ignored
+              ? 'border-amber-400/50 bg-amber-400/10 text-amber-200 hover:border-amber-400'
+              : 'border-line text-muted hover:border-line-strong hover:text-fg'}`}
+          >
+            {ignored ? <Eye size={16} strokeWidth={2} /> : <EyeOff size={16} strokeWidth={2} />}
+            <span className="hidden sm:inline">{ignored ? 'Restaurar' : 'Ignorar'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleManualDownloaded(t, i)}
+            disabled={actualDownloaded}
+            aria-pressed={manuallyDownloaded}
+            aria-label={actualDownloaded ? 'La canción ya está descargada' : manuallyDownloaded ? 'Quitar marca de descargada' : 'Marcar como descargada'}
+            title={actualDownloaded ? 'Detectada en la biblioteca' : manuallyDownloaded ? 'Quitar marca de descargada' : 'Marcar como descargada'}
+            className={`flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm transition-colors ${downloaded
+              ? 'border-accent/50 bg-accent/10 text-accent hover:border-accent'
+              : 'border-line text-muted hover:border-accent/50 hover:text-fg'} disabled:cursor-default disabled:opacity-100`}
+          >
+            <CheckCircle2 size={16} strokeWidth={2} />
+            <span className="hidden sm:inline">{downloaded ? 'Descargada' : 'Marcar descargada'}</span>
+          </button>
+        </div>
         <div className="relative z-20">{foldButton}</div>
       </div>
 
