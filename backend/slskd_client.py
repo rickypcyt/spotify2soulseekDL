@@ -34,10 +34,15 @@ MAX_ACTIVE_SEARCHES = 6
 # Límite de archivos por búsqueda: de sobra para elegir el mejor y mantiene
 # las respuestas (y la UI) ligeras con canciones muy populares.
 SEARCH_FILE_LIMIT = 1500
-SEARCH_TIMEOUT_MS = 25000
+# slskd reinicia este temporizador con cada respuesta: la búsqueda acaba tras
+# este tiempo sin respuestas nuevas. Las útiles llegan casi todas en 5-10 s.
+SEARCH_TIMEOUT_MS = 15000
+# Usuarios que responden: de sobra para elegir fuente y corta antes las populares.
+SEARCH_RESPONSE_LIMIT = 200
 # Estado online/offline de usuarios: se cachea para no preguntar a slskd en cada render.
 USER_STATUS_TTL_SECONDS = 120
-MAX_SEARCH_LIFETIME_SECONDS = 60
+# Mayor que la duración real de una búsqueda popular (el timeout se reinicia).
+MAX_SEARCH_LIFETIME_SECONDS = 90
 SEARCH_QUEUE_TIMEOUT_SECONDS = 120
 # Tras un wait de login fallido, los siguientes intentos fallan rápido durante
 # este intervalo (en vez de bloquear otros ~15s cada uno) mientras slskd no se
@@ -538,6 +543,7 @@ class SlskdClient:
                     "searchText": query,
                     "searchTimeout": SEARCH_TIMEOUT_MS,
                     "fileLimit": SEARCH_FILE_LIMIT,
+                    "responseLimit": SEARCH_RESPONSE_LIMIT,
                 },
                 timeout=10,
             )
