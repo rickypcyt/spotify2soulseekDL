@@ -28,7 +28,8 @@ const GROUP_HINTS = {
 }
 
 // Más columnas a medida que hay ancho; las tarjetas son cuadradas.
-const GRID_CLASSES = 'grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'
+const GRID_CLASSES =
+  'grid grid-cols-2 gap-x-2 gap-y-4 sm:grid-cols-3 md:grid-cols-4 md:gap-x-3 md:gap-y-5 lg:grid-cols-5 xl:grid-cols-6'
 
 export default function PlaylistPicker({ open, playlists = [], loading = false, onClose, onSelect }) {
   const [search, setSearch] = useState('')
@@ -82,9 +83,9 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
         className="flex max-h-[95vh] w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-surface shadow-[0_24px_64px_rgba(0,0,0,0.6)] sm:h-[92vh] sm:max-w-[min(96vw,1400px)] sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 px-8 pb-5 pt-6">
+        <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-5 md:px-6 lg:px-8 lg:pb-5 lg:pt-6">
           <div>
-            <h2 className="text-xl font-semibold text-fg">Tus playlists de Spotify</h2>
+            <h2 className="text-lg font-semibold text-fg md:text-xl">Tus playlists de Spotify</h2>
             <p className="mt-1 text-sm text-muted">Elige una para cargarla y buscar sus canciones en Soulseek.</p>
           </div>
           <button
@@ -97,48 +98,65 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
           </button>
         </div>
 
-        {/* Selector de grupo */}
-        <div className="px-8">
-          <div className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-sunken p-1" role="tablist" aria-label="Tipo de playlist">
-            {GROUPS.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={group === value}
-                onClick={() => setGroup(value)}
-                className={`flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2.5 text-sm transition-colors ${
-                  group === value
-                    ? '!bg-line font-medium text-fg shadow-[inset_0_-2px_0_rgb(var(--c-accent))]'
-                    : 'text-muted hover:text-fg'
-                }`}
-              >
-                {label}
-                <span
-                  className={`rounded-full border px-2 py-px text-xs ${group === value ? 'border-accent/50 text-accent' : 'border-line-strong text-dim'}`}
+        {/* Selector de grupo + búsqueda: apilados en móvil, en una fila desde md */}
+        <div className="px-5 pb-4 md:px-6 lg:px-8 lg:pb-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <div
+              className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-line bg-sunken p-1"
+              role="tablist"
+              aria-label="Tipo de playlist"
+            >
+              {GROUPS.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={group === value}
+                  title={GROUP_HINTS[value]}
+                  onClick={() => setGroup(value)}
+                  className={`flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors md:flex-none lg:px-4 ${
+                    group === value
+                      ? '!bg-line font-medium text-fg shadow-[inset_0_-2px_0_rgb(var(--c-accent))]'
+                      : 'text-muted hover:text-fg'
+                  }`}
                 >
-                  {counts[value]}
-                </span>
-              </button>
-            ))}
+                  {label}
+                  <span
+                    className={`rounded-full border px-2 py-px text-xs tabular-nums ${group === value ? 'border-accent/50 text-accent' : 'border-line-strong text-dim'}`}
+                  >
+                    {counts[value]}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-sunken px-4 py-2.5 transition-colors focus-within:border-accent/70">
+              <Search size={16} className="shrink-0 text-dim" />
+              <input
+                autoFocus
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Buscar playlist…"
+                className="input-bare min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Borrar búsqueda"
+                  className="btn-icon shrink-0 !p-0 text-dim hover:text-fg"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
           </div>
-          <p className="mt-2 text-xs text-muted">{GROUP_HINTS[group]}</p>
+          <p className="mt-2 text-xs text-muted">
+            {GROUP_HINTS[group]}
+            {search.trim() && ` · ${filtered.length} resultado${filtered.length === 1 ? '' : 's'}`}
+          </p>
         </div>
 
-        <div className="px-8 pb-5 pt-3">
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-sunken px-4 py-3 transition-colors focus-within:border-accent/70">
-            <Search size={16} className="shrink-0 text-dim" />
-            <input
-              autoFocus
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar playlist…"
-              className="input-bare min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-line p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto border-t border-line p-3 md:p-4 lg:p-6">
           {loading && (
             <p className="mb-3 flex items-center gap-2 text-xs text-muted">
               <LoaderCircle size={14} className="animate-spin text-accent" />
@@ -147,7 +165,7 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
           )}
           {loading && playlists.length === 0 && (
             <div className={GRID_CLASSES} aria-hidden="true">
-              {Array.from({ length: 15 }, (_, index) => (
+              {Array.from({ length: 12 }, (_, index) => (
                 <div key={index} className="animate-pulse">
                   <div className="aspect-square w-full rounded-xl bg-line" />
                   <div className="mt-3 h-3.5 w-3/4 rounded bg-line" />
@@ -162,7 +180,7 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                 key={playlist.id}
                 type="button"
                 onClick={() => onSelect(playlist)}
-                className="group min-w-0 rounded-xl p-2 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
+                className="group min-w-0 rounded-xl p-1.5 text-left md:p-2 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-line shadow-[0_8px_20px_rgba(0,0,0,0.35)]">
                   {playlist.image ? (
@@ -183,10 +201,10 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                     </span>
                   )}
                 </div>
-                <p className="mt-3 line-clamp-2 break-words text-base font-semibold leading-snug text-fg" title={playlist.name}>
+                <p className="mt-2.5 line-clamp-2 break-words text-sm font-semibold leading-snug text-fg lg:mt-3 lg:text-base" title={playlist.name}>
                   {playlist.name}
                 </p>
-                <p className="mt-1 truncate text-sm text-muted">
+                <p className="mt-1 truncate text-xs text-muted lg:text-sm">
                   {[
                     playlist.owner && (playlist.kind === 'followed' ? `de ${playlist.owner}` : playlist.owner),
                     typeof playlist.track_count === 'number' && `${playlist.track_count} canciones`,
