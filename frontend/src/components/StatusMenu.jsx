@@ -12,6 +12,10 @@ const LEVEL_STYLES = {
 
 const LEVEL_ORDER = { error: 3, pending: 2, off: 1, ok: 0 }
 
+// slskd tarda un poco en arrancar (lo lanza la propia app): hasta este tiempo sin
+// responder se muestra «esperando» en vez de error.
+const SLSKD_GRACE_MS = 90_000
+
 function StatusRow({ label, level, stateLabel, description, children }) {
   const style = LEVEL_STYLES[level]
   return (
@@ -57,6 +61,28 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
   const slskdConnecting = slskdReachable && !slskdLoggedIn
   const slskdServerState = status?.slskd?.serverState || ''
   const slskdDisconnected = slskdConnecting && slskdServerState === 'Disconnected'
+  const slskdUnreachable = hasStatus && !slskdReachable
+  const slskdMissing = Boolean(config?.slskd_path && status?.slskd && !status.slskd.executableExists)
+  // Desde cuándo slskd no responde; se reinicia en cuanto vuelve a responder.
+  const [unreachableSince, setUnreachableSince] = useState(null)
+  const [graceOver, setGraceOver] = useState(false)
+  useEffect(() => {
+    if (!slskdUnreachable) {
+      setUnreachableSince(null)
+      setGraceOver(false)
+      return undefined
+    }
+    const since = unreachableSince ?? Date.now()
+    if (unreachableSince === null) setUnreachableSince(since)
+    const left = SLSKD_GRACE_MS - (Date.now() - since)
+    if (left <= 0) {
+      setGraceOver(true)
+      return undefined
+    }
+    const timer = setTimeout(() => setGraceOver(true), left)
+    return () => clearTimeout(timer)
+  }, [slskdUnreachable, unreachableSince])
+  const slskdWaiting = slskdUnreachable && !graceOver && !slskdMissing
   const downloadsReady = hasStatus ? Boolean(status.downloads?.exists) : Boolean(config?.downloads_dir)
   const spotifyStatus = spotifyAuth?.status
   const spotifyCredentials = Boolean(config?.spotify_client_id && config?.spotify_client_secret_configured)
@@ -66,8 +92,8 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
     ? { level: 'ok', label: 'Conectado' }
     : slskdDisconnected
       ? { level: 'error', label: 'Desconectado' }
-      : slskdConnecting || !hasStatus
-        ? { level: 'pending', label: slskdConnecting ? 'Conectando…' : 'Pendiente' }
+      : slskdConnecting || slskdWaiting || !hasStatus
+        ? { level: 'pending', label: slskdConnecting ? 'Conectando…' : slskdWaiting ? 'Esperando…' : 'Pendiente' }
         : { level: 'error', label: 'Revisar' }
   const spotify = spotifyStatus === 'authenticated'
     ? { level: 'ok', label: 'Conectado' }
@@ -138,10 +164,12 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
                   ? `slskd responde pero sigue iniciando sesión en el servidor de Soulseek (${slskdServerState || 'conectando'}). Las búsquedas se habilitan al conectar.`
                   : slskdReady
                     ? `Servicio conectado en ${status.slskd.url}.`
+                    : slskdWaiting
+                      ? 'Esperando a que slskd arranque y responda. Suele tardar unos segundos al abrir la app.'
                     : 'El servicio no responde o falta la API key. Revisa slskd.exe y su URL.'
             }
           >
-            {status?.slskd && !status.slskd.reachable && (
+            {status?.slskd && !status.slskd.reachable && !slskdWaiting && (
               <p className="mt-2 rounded-md border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-100">
                 Para habilitar las búsquedas, inicia slskd o configura la ruta de <strong>slskd.exe</strong> en Configuración y guarda los cambios.
               </p>
@@ -149,7 +177,7 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
             {config?.slskd_path && status?.slskd && !status.slskd.executableExists && (
               <p className="mt-2 text-xs text-red-200">La ruta configurada de slskd.exe no existe: {config.slskd_path}</p>
             )}
-            {!slskdReady && <SoulseekNetworkCheck />}
+            {!slskdReady && !slskdWaiting && <SoulseekNetworkCheck />}
           </StatusRow>
 
           <StatusRow
