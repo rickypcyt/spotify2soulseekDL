@@ -212,13 +212,16 @@ export function useLibraryOps({ fetchDiagnostics }) {
     }
   }, [fetchDiagnostics])
 
-  const deleteLibraryFolder = useCallback(async (folderName) => {
-    if (!await confirm(`¿Eliminar la playlist vacía «${folderName}»?`, { title: 'Eliminar playlist', confirmLabel: 'Eliminar' })) return
+  const deleteLibraryFolder = useCallback(async (folderName, hasContent = false) => {
+    const message = hasContent
+      ? `¿Eliminar la playlist «${folderName}» y todas las canciones y subcarpetas dentro? Esta acción no se puede deshacer.`
+      : `¿Eliminar la playlist vacía «${folderName}»?`
+    if (!await confirm(message, { title: 'Eliminar playlist', confirmLabel: 'Eliminar' })) return
     try {
       await requestJson('/api/library/folder/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder_name: folderName }),
+        body: JSON.stringify({ folder_name: folderName, recursive: hasContent }),
       })
       await fetchDiagnostics()
       toast.success(`Playlist eliminada: ${folderName}`)

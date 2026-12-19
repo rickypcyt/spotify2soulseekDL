@@ -16,6 +16,32 @@ import { ALL_KEY, ROOT_KEY, childFolders, collectFiles, filesForKey, nodeAt } fr
 
 const VIEW_KEY = 'soulseek.library.view'
 const MODE_KEY = 'soulseek.library.mode'
+const SIDEBAR_W_KEY = 'soulseek.library.sidebarWidth'
+const SIDEBAR_W_DEFAULT = 272
+const SIDEBAR_W_MIN = 180
+const SIDEBAR_W_MAX = 560
+const INFO_W_KEY = 'soulseek.library.infoWidth'
+const INFO_W_DEFAULT = 384
+const INFO_W_MIN = 260
+const INFO_W_MAX = 640
+
+function readSidebarWidth() {
+  try {
+    const value = Number(window.localStorage.getItem(SIDEBAR_W_KEY))
+    return Number.isFinite(value) ? Math.min(SIDEBAR_W_MAX, Math.max(SIDEBAR_W_MIN, value)) : SIDEBAR_W_DEFAULT
+  } catch {
+    return SIDEBAR_W_DEFAULT
+  }
+}
+
+function readInfoWidth() {
+  try {
+    const value = Number(window.localStorage.getItem(INFO_W_KEY))
+    return Number.isFinite(value) ? Math.min(INFO_W_MAX, Math.max(INFO_W_MIN, value)) : INFO_W_DEFAULT
+  } catch {
+    return INFO_W_DEFAULT
+  }
+}
 
 // Modos de vista: solo playlists, toda la biblioteca o playlist + sus temas.
 const LIBRARY_MODES = [
@@ -102,6 +128,71 @@ export default function LibraryPanel({
   const [anchorIndex, setAnchorIndex] = useState(null)
   const [activePath, setActivePath] = useState(null)
   const [movePaths, setMovePaths] = useState(null)
+  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
+  const sidebarWidthRef = useRef(sidebarWidth)
+  useEffect(() => {
+    sidebarWidthRef.current = sidebarWidth
+  }, [sidebarWidth])
+
+  // Arrastre del borde del sidebar: ajusta --sbw y lo recuerda.
+  const startSidebarDrag = useCallback((event) => {
+    event.preventDefault()
+    const startX = event.clientX
+    const startW = sidebarWidthRef.current
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    const onMove = (moveEvent) => {
+      const next = Math.min(SIDEBAR_W_MAX, Math.max(SIDEBAR_W_MIN, startW + (moveEvent.clientX - startX)))
+      sidebarWidthRef.current = next
+      setSidebarWidth(next)
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      try {
+        window.localStorage.setItem(SIDEBAR_W_KEY, String(sidebarWidthRef.current))
+      } catch {
+        // solo dura esta sesión
+      }
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }, [])
+
+  const [infoWidth, setInfoWidth] = useState(readInfoWidth)
+  const infoWidthRef = useRef(infoWidth)
+  useEffect(() => {
+    infoWidthRef.current = infoWidth
+  }, [infoWidth])
+
+  // Arrastre del borde izquierdo del panel de info: agrandar hacia la izquierda.
+  const startInfoDrag = useCallback((event) => {
+    event.preventDefault()
+    const startX = event.clientX
+    const startW = infoWidthRef.current
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    const onMove = (moveEvent) => {
+      const next = Math.min(INFO_W_MAX, Math.max(INFO_W_MIN, startW + (startX - moveEvent.clientX)))
+      infoWidthRef.current = next
+      setInfoWidth(next)
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      try {
+        window.localStorage.setItem(INFO_W_KEY, String(infoWidthRef.current))
+      } catch {
+        // solo dura esta sesión
+      }
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }, [])
 
   const setMode = useCallback((next) => {
     setModeState(next)
@@ -274,7 +365,17 @@ export default function LibraryPanel({
   const requestDelete = async (paths) => {
     const label = paths.length === 1 ? `¿Borrar ${paths[0]}?` : `¿Borrar ${paths.length} canciones?`
     if (!await confirm(label, { title: 'Borrar', confirmLabel: 'Borrar' })) return
-    if (player.now?.sourceId === sourceId && paths.includes(player.now.path)) playerActions.stop()
+    // Si se borra la canción que suena, encadena la siguiente de la cola
+    // (saltando las que también se borran) para no quedarse en pausa.
+    if (player.now?.sourceId === sourceId && paths.includes(player.now.path)) {
+      const queue = player.queue || []
+      const currentIndex = queue.findIndex((entry) => entry.path === player.now.path)
+      const deleted = new Set(paths)
+      const target = queue.slice(currentIndex + 1).find((entry) => !deleted.has(entry.path))
+        || queue.slice(0, currentIndex).find((entry) => !deleted.has(entry.path))
+      if (target) playerActions.play(sourceId, player.now.playlist, target.path)
+      else playerActions.stop()
+    }
     if (paths.length === 1) await onDeleteFile(paths[0], 'downloads')
     else await onDeleteFiles(paths)
     clearSelection()
@@ -474,7 +575,10 @@ export default function LibraryPanel({
         <div className="flex min-h-0 flex-1 gap-2">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-row">
           {mode !== 'library' && (
-            <div className={`grid min-h-0 min-w-0 ${mode === 'playlists' ? 'mx-auto w-full max-w-2xl flex-1' : 'max-h-[45vh] md:max-h-none md:w-[17rem] md:shrink-0'}`}>
+            <div
+              className="relative grid min-h-0 min-w-0 max-h-[45vh] md:max-h-none md:w-[var(--sbw)] md:shrink-0"
+              style={{ '--sbw': `${sidebarWidth}px` }}
+            >
               <LibrarySidebar
                 tree={tree}
                 selectedKey={effectiveKey}
@@ -487,6 +591,12 @@ export default function LibraryPanel({
                 onCreateFolder={onCreateFolder}
                 onRenameFolder={onRenameFolder}
                 onDeleteFolder={onDeleteFolder}
+              />
+              <div
+                onMouseDown={startSidebarDrag}
+                title="Arrastrar para ajustar el ancho"
+                aria-hidden="true"
+                className="absolute -right-1.5 top-0 hidden h-full w-3 cursor-col-resize md:block"
               />
             </div>
           )}
@@ -515,7 +625,16 @@ export default function LibraryPanel({
           {/* Detalles de la canción: sidepanel permanente a la derecha.
               En pantallas pequeñas flota como overlay sobre la lista. */}
           {panelFile && (
-            <aside className="flex w-[min(92vw,24rem)] shrink-0 flex-col p-1 max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:bg-sunken max-md:p-3 max-md:shadow-2xl">
+            <aside
+              className="relative flex shrink-0 flex-col p-1 max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:bg-sunken max-md:p-3 max-md:shadow-2xl"
+              style={{ width: `min(92vw, ${infoWidth}px)` }}
+            >
+              <div
+                onMouseDown={startInfoDrag}
+                title="Arrastrar para ajustar el ancho"
+                aria-hidden="true"
+                className="absolute -left-1.5 top-0 hidden h-full w-3 cursor-col-resize md:block"
+              />
               {infoPanel}
             </aside>
           )}

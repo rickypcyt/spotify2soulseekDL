@@ -194,12 +194,12 @@ export default function LibrarySidebar({
               >
                 <Plus size={15} />
               </button>
-              {isEmpty && onDeleteFolder && (
+              {onDeleteFolder && (
                 <button
                   type="button"
-                  onClick={() => onDeleteFolder(path)}
-                  title="Eliminar playlist vacía"
-                  aria-label={`Eliminar la playlist vacía ${name}`}
+                  onClick={() => onDeleteFolder(path, !isEmpty)}
+                  title={isEmpty ? 'Eliminar playlist vacía' : 'Eliminar playlist y todo su contenido'}
+                  aria-label={`Eliminar la playlist ${name}`}
                   className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-red-300"
                 >
                   <Trash2 size={14} />

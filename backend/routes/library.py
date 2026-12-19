@@ -431,9 +431,10 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
 
     @bp.route("/api/library/folder/delete", methods=["POST"])
     def api_library_folder_delete():
-        """Elimina una carpeta SOLO si está vacía (os.rmdir nunca borra contenido)."""
+        """Elimina una playlist. Vacía: solo la carpeta. Con `recursive`: todo el contenido."""
         data = request.get_json() or {}
         folder_name = str(data.get("folder_name", "")).strip().strip("/\\")
+        recursive = bool(data.get("recursive"))
         if not folder_name:
             return jsonify({"error": "Falta el nombre de la carpeta"}), 400
         first_part = folder_name.replace("\\", "/").split("/")[0].lower()
@@ -448,10 +449,15 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if not os.path.isdir(folder):
             return jsonify({"error": "La carpeta ya no existe"}), 404
         try:
-            os.rmdir(folder)
+            if recursive:
+                shutil.rmtree(folder)
+                state.library.clear_downloaded_status(folder_name.replace("\\", "/"))
+                state.library.remove_paths(folder_name.replace("\\", "/"))
+            else:
+                os.rmdir(folder)
         except OSError:
-            return jsonify({"error": "La carpeta no está vacía: mueve o borra su contenido primero"}), 409
-        state.logs.add(f"[library] carpeta eliminada: {folder_name}")
+            return jsonify({"error": "La carpeta no está vacía: marca recursive o muere su contenido primero"}), 409
+        state.logs.add(f"[library] carpeta eliminada: {folder_name}{' (recursivo)' if recursive else ''}")
         return jsonify({"ok": True, "folder": folder_name.replace("\\", "/")})
 
     @bp.route("/api/library/rename", methods=["POST"])
@@ -589,6 +595,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             else:
                 remove_file_with_retry(full)
             if dir_key == "downloads":
+                state.library.clear_downloaded_status(rel)
                 state.library.remove_paths(rel)
             return jsonify({"ok": True})
         except Exception as e:

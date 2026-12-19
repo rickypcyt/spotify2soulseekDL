@@ -21,6 +21,9 @@ from backend.audio_tags import (  # noqa: F401
     write_bpm,
 )
 from backend.database import (
+    clear_downloaded_status_for_path as _clear_downloaded_status,
+)
+from backend.database import (
     move_library_path as _move_database_path,
 )
 from backend.database import (
@@ -135,3 +138,6 @@ class LibraryService:
 
     def remove_paths(self, path: str) -> None:
         _remove_database_paths(path)
+
+    def clear_downloaded_status(self, path: str) -> None:
+        _clear_downloaded_status(path)

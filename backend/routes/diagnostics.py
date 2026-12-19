@@ -40,7 +40,18 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                         rel = os.path.relpath(full, downloads_dir).replace("\\", "/")
                         if rel.split("/")[0].lower() in {"temp", ".incomplete"}:
                             continue
-                        downloads_files.append({"path": rel, "size": os.path.getsize(full), "dir": "downloads", **audio_info(full)})
+                        try:
+                            stat = os.stat(full)
+                            downloads_files.append({
+                                "path": rel,
+                                "size": stat.st_size,
+                                "dir": "downloads",
+                                # st_ctime en Windows = cuándo se creó/descargó el archivo.
+                                "created": stat.st_ctime,
+                                **audio_info(full),
+                            })
+                        except OSError:
+                            pass
             transfers = state.slskd.active_transfers()
             current_config = state.config_store.get()
             slskd_path = current_config.get("slskd_path", "")

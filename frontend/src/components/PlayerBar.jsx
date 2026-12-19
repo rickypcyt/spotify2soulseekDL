@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronUp,
+  FolderInput,
   ListMusic,
   Music,
   Pause,
@@ -8,6 +9,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Trash2,
   Volume1,
   Volume2,
   VolumeX,
@@ -15,8 +17,12 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FILE_DRAG_TYPE, FONT_MONO } from '../constants'
+import { request } from '../api/client'
+import { toast } from 'react-toastify'
 import useSeekDrag from '../hooks/useSeekDrag'
 import { ROOT_PLAYLIST } from '../player/buildPlaylists'
+import PlaylistSelectModal from './PlaylistSelectModal'
+import { useConfirm } from './ConfirmDialog.jsx'
 import { usePlayerState, usePlayerTime } from '../player/usePlayer'
 
 const COLLAPSED_KEY = 'soulseek.player.collapsed'
@@ -301,6 +307,8 @@ export default function PlayerBar() {
   const { currentTime, duration } = usePlayerTime()
   const [collapsed, setCollapsedState] = useState(readCollapsed)
   const [queueOpen, setQueueOpen] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
+  const confirm = useConfirm()
   const barRef = useRef(null)
   const { now, item, playing, volume, muted, shuffle, hasPrev, hasNext, actions } = player
 
@@ -324,8 +332,53 @@ export default function PlayerBar() {
 
   // Botones laterales del transporte: misma diagonal que el play, con sombreado circular.
   const sideBtn = 'player-side'
+  // «Mover» y «borrar» solo aplican a archivos de la biblioteca local.
+  const canMove = now.sourceId === 'library'
+  const libraryPlaylistNames = canMove ? (player.sources?.library || []).map((entry) => entry.name) : []
+
+  // Borra la canción que suena y encadena la siguiente antes de eliminar el archivo.
+  const deleteCurrent = async () => {
+    if (!await confirm(`¿Borrar «${item.title}» de la biblioteca?`, { title: 'Borrar', confirmLabel: 'Borrar' })) return
+    const queue = player.queue || []
+    const currentIndex = queue.findIndex((entry) => entry.path === now.path)
+    const target = queue[currentIndex + 1]
+    if (target) actions.play(now.sourceId, now.playlist, target.path)
+    else actions.stop()
+    try {
+      const response = await request('/api/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: now.path, dir: 'downloads' }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || data.error) throw new Error(data.error || 'No se pudo borrar')
+      toast.success('Archivo eliminado')
+    } catch (err) {
+      toast.error('No se pudo borrar: ' + err.message)
+    }
+  }
+  const moveModal = (
+    <PlaylistSelectModal
+      open={moveOpen}
+      playlists={libraryPlaylistNames}
+      title="Mover a playlist"
+      subtitle={item.title}
+      allowEmpty={false}
+      allowCreate
+      onClose={() => setMoveOpen(false)}
+      onSelect={(name) => {
+        setMoveOpen(false)
+        if (name) actions.moveFile(now.sourceId, now.path, name === ROOT_PLAYLIST ? '' : name)
+      }}
+    />
+  )
   const transport = (
     <>
+      {canMove && (
+        <IconButton title="Borrar esta canción" onClick={deleteCurrent} size="xl" className={sideBtn}>
+          <Trash2 size={18} />
+        </IconButton>
+      )}
       <IconButton
         title={shuffle ? 'Aleatorio activado' : 'Aleatorio desactivado'}
         onClick={actions.toggleShuffle}
@@ -342,6 +395,12 @@ export default function PlayerBar() {
       <IconButton title="Siguiente" onClick={actions.next} disabled={!hasNext} size="xl" className={sideBtn}>
         <SkipForward size={20} />
       </IconButton>
+      {canMove && (
+        <IconButton title="Mover a otra playlist" onClick={() => setMoveOpen(true)} size="xl" className={sideBtn}>
+          <FolderInput size={19} />
+        </IconButton>
+      )}
+      {moveModal}
     </>
   )
 

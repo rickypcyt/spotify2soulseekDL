@@ -463,6 +463,31 @@ def move_library_path(old_path: str, new_path: str, db_path: Path = DB_PATH) -> 
         )
 
 
+def clear_downloaded_status_for_path(path: str, db_path: Path = DB_PATH) -> None:
+    """Marca como pendientes las canciones de playlists cuya biblioteca estaba en `path`.
+
+    Debe llamarse ANTES de borrar las filas de library_tracks: necesita leer
+    el track_key (ID de Spotify) asociado a cada archivo eliminado.
+    """
+    path = _normalize_rel_path(path)
+    if not path:
+        return
+    with _connect(db_path) as connection:
+        rows = connection.execute(
+            "SELECT track_key FROM library_tracks WHERE path = ? OR path LIKE ? ESCAPE '\\'",
+            (path, _like_prefix(path + "/")),
+        ).fetchall()
+        for row in rows:
+            track_key = str(row["track_key"] or "")
+            if not track_key:
+                continue
+            connection.execute(
+                "UPDATE playlist_track_status SET downloaded = 0, updated_at = ? "
+                "WHERE track_key = ? AND downloaded = 1",
+                (_now(), track_key),
+            )
+
+
 # ---- downloads -----------------------------------------------------------------
 def register_download(
     download_id: str,

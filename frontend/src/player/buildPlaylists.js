@@ -11,9 +11,10 @@ export function buildPlaylists(tree, { streamUrlFor, coverUrlFor, metadataFor })
   const playlists = []
 
   const collect = (node, folderPath) => {
+    // De más antigua a más nueva (fecha en que se añadió el archivo); sin fecha, alfabético.
     const items = [...node.files]
       .filter(isPlayableFile)
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) => (a.created ?? Number.MAX_SAFE_INTEGER) - (b.created ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name))
       .map((file) => {
         const metadata = metadataFor?.(file.path) || {}
         return {

@@ -6,6 +6,10 @@ export const ALL_KEY = '__all__'
 export const ROOT_KEY = '__root__'
 
 const byName = (a, b) => a.name.localeCompare(b.name)
+// Canciones de más antigua a más nueva según cuándo se añadieron a la biblioteca;
+// las que no traen fecha quedan al final en orden alfabético.
+const byCreated = (a, b) =>
+  (a.created ?? Number.MAX_SAFE_INTEGER) - (b.created ?? Number.MAX_SAFE_INTEGER) || byName(a, b)
 
 /** Nodo del árbol para una ruta "a/b/c" (o null si no existe). */
 export function nodeAt(tree, path) {
@@ -29,9 +33,9 @@ export function collectFiles(node) {
 
 /** Canciones que muestra la lista central para un elemento del árbol. */
 export function filesForKey(tree, key) {
-  if (key === ALL_KEY) return collectFiles(tree).sort(byName)
-  if (key === ROOT_KEY) return [...tree.files].sort(byName)
-  return [...(nodeAt(tree, key)?.files || [])].sort(byName)
+  if (key === ALL_KEY) return collectFiles(tree).sort(byCreated)
+  if (key === ROOT_KEY) return [...tree.files].sort(byCreated)
+  return [...(nodeAt(tree, key)?.files || [])].sort(byCreated)
 }
 
 /** Subplaylists directas de una carpeta, ordenadas. */
