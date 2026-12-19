@@ -3,6 +3,7 @@ import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
 import { getSpotifyTrackId } from '../utils/spotify'
 import { saveSearchCache } from '../utils/storage'
+import { activity } from '../utils/activity'
 
 const SEARCH_POLL_INTERVAL_MS = 1500
 // El backend ya limita las búsquedas simultáneas (espera a que haya hueco):
@@ -38,10 +39,14 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
     if (bulk.pending.size === 0) {
       bulkRef.current = null
       const missing = bulk.total - bulk.found
-      toast.success(
-        `Búsqueda terminada: ${bulk.found} de ${bulk.total} con resultados` +
-        (missing ? ` · ${missing} sin resultados` : ''),
-      )
+      activity.update(bulk.activityId, {
+        render: `Búsqueda terminada: ${bulk.found} de ${bulk.total} con resultados` +
+          (missing ? ` · ${missing} sin resultados` : ''),
+        type: bulk.found ? 'success' : 'warning',
+        isLoading: false,
+      })
+    } else {
+      activity.update(bulk.activityId, { render: `Buscando en Soulseek · ${bulk.total - bulk.pending.size}/${bulk.total}` })
     }
   }, [])
 
@@ -208,8 +213,9 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
       skippedCached ? `${skippedCached} ya buscada(s)` : '',
     ].filter(Boolean).join(' · ')
     if (pending.size > 0) {
-      bulkRef.current = { total: pending.size, found: 0, pending }
-      toast.info(`Buscando ${pending.size} pista(s) en Soulseek…${skippedNote ? ` (se saltan ${skippedNote})` : ''}`)
+      if (bulkRef.current) activity.dismiss(bulkRef.current.activityId)
+      const activityId = activity.loading(`Buscando en Soulseek · 0/${pending.size}${skippedNote ? ` (se saltan ${skippedNote})` : ''}`, { kind: 'search' })
+      bulkRef.current = { total: pending.size, found: 0, pending, activityId }
     } else {
       bulkRef.current = null
       toast.info(skippedNote ? `No hay nada que buscar: ${skippedNote}` : 'No hay pistas para buscar')
@@ -278,7 +284,7 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
               const nextStatus = 'completed'
               const count = data.resultsCount ?? results.length
               if (s.bulk) bulkStep(s.trackIndex, count > 0)
-              else toast.success(`Búsqueda completada: ${s.query} · ${count} resultado(s)`)
+              else activity.notify(`Búsqueda: ${s.query} · ${count} resultado(s)`, { type: count ? 'success' : 'warning', kind: 'search' })
               updates[s.searchId] = {
                 ...s,
                 raw: { ...data, isComplete: true },

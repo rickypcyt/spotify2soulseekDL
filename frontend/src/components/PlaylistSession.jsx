@@ -45,6 +45,7 @@ export default function PlaylistSession({
   embedCoverInFile,
   storedFileUrl,
   storedFileStreamUrl,
+  onSearchSoulseek,  // (texto) => abre esa búsqueda en la sección Soulseek
 }) {
   const [tracks, setTracks] = useState([])
   const [loading, setLoading] = useState(false)
@@ -320,7 +321,7 @@ export default function PlaylistSession({
     })
   }, [session.key, onMeta, displayName, loading, tracks.length, queuedDownloadCount, activeDownloadCount, activeSearchCount, quickSaveFolder])
 
-  // Registrar el quick-save de temporales para que SourceInput/TemporalesPanel
+  // Registrar el quick-save de temporales para que SourceInput y la playlist de Temporales
   // puedan delegar en la carpeta de esta playlist cuando es la tab activa.
   useEffect(() => {
     onRegister?.(session.key, { quickSaveTempFile, quickSaveFolder })
@@ -427,8 +428,11 @@ export default function PlaylistSession({
       const ranked = rankResults(s?.raw?.results || [], s?.query, pickMode, formatPref, formatFilters)
       const best = pickBest(ranked, pickMode, formatPref, formatFilters)
       const chosenKeys = picks[i]
+      // Lo marcado a mano vale aunque su formato quede fuera de los filtros
+      // (la vista de búsqueda directa muestra todos los formatos).
       const chosen = chosenKeys
-        ? ranked.filter((res) => chosenKeys.includes(resultKey(res)))
+        ? (s?.raw?.results || []).filter((res, n, all) => chosenKeys.includes(resultKey(res))
+          && all.findIndex((other) => resultKey(other) === resultKey(res)) === n)
         : best ? [best] : []
       if (chosen.length === 0) {
         noResults += 1
@@ -642,6 +646,7 @@ export default function PlaylistSession({
       <TrackList
         tracks={tracks}
         singleColumn={session.provider === 'soulseek'}
+        layout={session.provider === 'soulseek' && tracks.length === 1 && !tracks[0].spotify_url ? 'search' : 'card'}
         localPlaylists={localPlaylists}
         formatFilters={formatFilters}
         libraryNames={libraryNames}
@@ -685,6 +690,7 @@ export default function PlaylistSession({
         onEmbedCover={embedDownloadCover}
         onRefreshSearch={refreshSearch}
         onCancelSearch={cancelSearch}
+        onSearchSoulseek={session.provider === 'soulseek' ? undefined : onSearchSoulseek}
       />
       {missingFolder && (
         <div

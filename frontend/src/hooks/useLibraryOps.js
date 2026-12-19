@@ -44,7 +44,6 @@ export function useLibraryOps({ fetchDiagnostics }) {
       })
       if (!response.ok) throw new Error(`slskd ${response.status}`)
       await fetchDiagnostics()
-      toast.success(`Transferencia cancelada: ${filename}`)
     } catch (err) {
       toast.error(`No se pudo cancelar la transferencia: ${err.message}`)
     }
@@ -159,14 +158,14 @@ export function useLibraryOps({ fetchDiagnostics }) {
   }, [moveLibraryFile, movePreviewToFolder, fetchDiagnostics])
 
   // Borrado múltiple: una confirmación, un refresco.
-  const deleteLibraryFiles = useCallback(async (paths) => {
+  const deleteLibraryFiles = useCallback(async (paths, dir = 'downloads') => {
     let deleted = 0
     for (const path of paths) {
       try {
         const response = await request('/api/delete', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path, dir: 'downloads' }),
+          body: JSON.stringify({ path, dir }),
         })
         const data = await response.json().catch(() => ({}))
         if (response.ok && !data.error) deleted += 1

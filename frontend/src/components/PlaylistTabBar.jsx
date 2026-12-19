@@ -8,7 +8,7 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
   if (tabs.length === 0) return null
   return (
     <div
-      className="mt-2 flex items-center gap-2 overflow-x-auto rounded-xl border border-line bg-surface px-2.5 py-2.5"
+      className="seg mt-2 flex items-center overflow-x-auto"
       role="tablist"
       aria-label="Playlists abiertas"
     >
@@ -23,11 +23,7 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
             key={tab.key}
             role="tab"
             aria-selected={isActive}
-            className={`group flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-4 py-2.5 text-sm transition-colors ${
-              isActive
-                ? 'bg-line font-medium text-fg shadow-[inset_0_-2px_0_rgb(var(--c-accent))]'
-                : 'border border-transparent text-muted hover:border-line hover:bg-surface-2 hover:text-fg'
-            }`}
+            className="seg-tab group flex shrink-0 cursor-pointer items-center gap-2.5 !py-1.5 !pr-1.5"
             onClick={() => onSelect(tab.key)}
             title={tab.url}
           >
@@ -77,11 +73,8 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
           onClick={onNew}
           title="Nueva pestaña"
           aria-label="Nueva pestaña"
-          className={`btn-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
-            activeKey
-              ? 'border border-transparent text-muted hover:border-line hover:bg-surface-2 hover:text-fg'
-              : 'bg-line text-fg shadow-[inset_0_-2px_0_rgb(var(--c-accent))]'
-          }`}
+          aria-selected={!activeKey}
+          className="seg-tab flex h-9 w-9 shrink-0 items-center justify-center !p-0"
         >
           <Plus size={18} />
         </button>
@@ -93,7 +86,7 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
             if (await confirm(`¿Cerrar las ${tabs.length} pestañas? Se borra su estado guardado.`, { title: 'Cerrar pestañas', confirmLabel: 'Cerrar todas' })) onCloseAll()
           }}
           title="Cerrar todas las pestañas y limpiar su estado guardado"
-          className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-line px-3.5 py-2.5 text-sm text-muted transition-colors hover:border-red-400/60 hover:text-red-300"
+          className="btn-icon ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[0.625rem] !px-3.5 !py-1.5 text-sm text-muted transition-colors hover:text-red-300"
         >
           <Trash2 size={15} />
           Cerrar todas

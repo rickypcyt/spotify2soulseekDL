@@ -61,7 +61,7 @@ function Cover({ item, size }) {
 }
 
 function IconButton({ title, onClick, disabled = false, active = false, size = 'md', className = '', children }) {
-  const dimension = size === 'lg' ? 'h-11 w-11' : size === 'xl' ? 'h-10 w-10' : 'h-9 w-9'
+  const dimension = size === 'lg' ? 'h-11 w-11' : size === 'xl' ? 'h-10 w-10' : size === 'sm' ? 'h-8 w-8' : 'h-9 w-9'
   return (
     <button
       type="button"
@@ -99,8 +99,8 @@ function SeekBar({ currentTime, duration, onSeek, className = '' }) {
   const { shownTime, rangeProps } = useSeekDrag(currentTime, onSeek)
   const progress = duration ? Math.min(100, (shownTime / duration) * 100) : 0
   return (
-    <div className={`flex w-full items-center gap-2.5 ${className}`}>
-      <span className="w-10 shrink-0 text-right text-xs tabular-nums text-fg" style={{ fontFamily: FONT_MONO }}>
+    <div className={`flex w-full items-center gap-2 ${className}`}>
+      <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted" style={{ fontFamily: FONT_MONO }}>
         {formatTime(shownTime)}
       </span>
       <input
@@ -115,7 +115,7 @@ function SeekBar({ currentTime, duration, onSeek, className = '' }) {
         className="player-range min-w-0 flex-1"
         style={{ '--fill': `${progress}%` }}
       />
-      <span className="w-10 shrink-0 text-xs tabular-nums text-muted" style={{ fontFamily: FONT_MONO }}>
+      <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted" style={{ fontFamily: FONT_MONO }}>
         {formatTime(duration)}
       </span>
     </div>
@@ -372,41 +372,46 @@ export default function PlayerBar() {
       }}
     />
   )
-  const transport = (
-    <>
-      {canMove && (
-        <IconButton title="Borrar esta canción" onClick={deleteCurrent} size="xl" className={sideBtn}>
-          <Trash2 size={18} />
+  // compact: tamaños de la barra inferior (estilo Spotify); si no, los de la tarjeta colapsada.
+  const renderTransport = (compact) => {
+    const btnSize = compact ? 'sm' : 'xl'
+    const icon = compact ? 16 : 18
+    const skipIcon = compact ? 17 : 20
+    return (
+      <>
+        {canMove && (
+          <IconButton title="Borrar esta canción" onClick={deleteCurrent} size={btnSize} className={sideBtn}>
+            <Trash2 size={icon} />
+          </IconButton>
+        )}
+        <IconButton
+          title={shuffle ? 'Aleatorio activado' : 'Aleatorio desactivado'}
+          onClick={actions.toggleShuffle}
+          active={shuffle}
+          size={btnSize}
+          className={sideBtn}
+        >
+          <Shuffle size={icon} />
         </IconButton>
-      )}
-      <IconButton
-        title={shuffle ? 'Aleatorio activado' : 'Aleatorio desactivado'}
-        onClick={actions.toggleShuffle}
-        active={shuffle}
-        size="xl"
-        className={sideBtn}
-      >
-        <Shuffle size={18} />
-      </IconButton>
-      <IconButton title="Anterior" onClick={actions.prev} disabled={!hasPrev && currentTime <= 3} size="xl" className={sideBtn}>
-        <SkipBack size={20} />
-      </IconButton>
-      <PlayButton playing={playing} onClick={actions.toggle} size={collapsed ? 44 : 40} />
-      <IconButton title="Siguiente" onClick={actions.next} disabled={!hasNext} size="xl" className={sideBtn}>
-        <SkipForward size={20} />
-      </IconButton>
-      {canMove && (
-        <IconButton title="Mover a otra playlist" onClick={() => setMoveOpen(true)} size="xl" className={sideBtn}>
-          <FolderInput size={19} />
+        <IconButton title="Anterior" onClick={actions.prev} disabled={!hasPrev && currentTime <= 3} size={btnSize} className={sideBtn}>
+          <SkipBack size={skipIcon} />
         </IconButton>
-      )}
-      {moveModal}
-    </>
-  )
+        <PlayButton playing={playing} onClick={actions.toggle} size={compact ? 34 : 44} />
+        <IconButton title="Siguiente" onClick={actions.next} disabled={!hasNext} size={btnSize} className={sideBtn}>
+          <SkipForward size={skipIcon} />
+        </IconButton>
+        {canMove && (
+          <IconButton title="Mover a otra playlist" onClick={() => setMoveOpen(true)} size={btnSize} className={sideBtn}>
+            <FolderInput size={icon} />
+          </IconButton>
+        )}
+      </>
+    )
+  }
 
   const queueButton = (
-    <IconButton title="Elegir playlist y canción" onClick={() => setQueueOpen((open) => !open)} active={queueOpen}>
-      <ListMusic size={19} />
+    <IconButton title="Elegir playlist y canción" onClick={() => setQueueOpen((open) => !open)} active={queueOpen} size={collapsed ? 'md' : 'sm'}>
+      <ListMusic size={collapsed ? 19 : 17} />
     </IconButton>
   )
 
@@ -431,7 +436,8 @@ export default function PlayerBar() {
           </div>
           <div className="flex items-center justify-between px-3 py-2.5">
             {queueButton}
-            {transport}
+            {renderTransport(false)}
+            {moveModal}
             <IconButton title="Expandir reproductor" onClick={() => setCollapsed(false)}>
               <ChevronUp size={19} />
             </IconButton>
@@ -448,40 +454,54 @@ export default function PlayerBar() {
   return (
     <>
       {queueOpen && (
-        <QueuePanel player={player} onClose={() => setQueueOpen(false)} className="fixed bottom-[6.5rem] right-4 z-40 w-[min(94vw,620px)]" />
+        <QueuePanel player={player} onClose={() => setQueueOpen(false)} className="fixed bottom-[calc(var(--player-h,4.5rem)+0.75rem)] right-4 z-40 w-[min(94vw,620px)]" />
       )}
+      {moveModal}
       <div ref={barRef} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto grid w-full max-w-[1800px] grid-cols-1 items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
+        {/* Móvil: hilo de progreso arriba, como el mini‑reproductor de Spotify */}
+        <div className="h-[2px] w-full bg-line md:hidden" aria-hidden="true">
+          <div className="h-full bg-accent" style={{ width: `${progress}%` }} />
+        </div>
+        <div className="mx-auto flex w-full max-w-[1800px] items-center gap-3 px-3 py-2 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)] md:gap-x-6 md:px-4 md:py-2">
           {/* Canción */}
-          <div className="flex min-w-0 items-center gap-3.5">
-            <Cover item={item} size={60} />
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="md:hidden"><Cover item={item} size={42} /></span>
+            <span className="hidden md:block"><Cover item={item} size={52} /></span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-fg" title={item.title}>{item.title}</p>
-              <p className="truncate text-xs text-muted">{item.artist || 'Artista desconocido'}</p>
+              <p className="truncate text-sm font-semibold leading-tight text-fg" title={item.title}>{item.title}</p>
+              <p className="truncate text-xs leading-tight text-muted">{item.artist || 'Artista desconocido'}</p>
               <button
                 type="button"
                 onClick={() => setQueueOpen((open) => !open)}
                 title="Cambiar de playlist"
-                className="btn-icon mt-0.5 flex max-w-full items-center gap-1.5 !p-0 text-xs text-accent hover:underline"
+                className="btn-icon mt-0.5 hidden max-w-full items-center gap-1.5 !p-0 text-[11px] leading-tight text-accent hover:underline md:flex"
               >
-                <ListMusic size={12} className="shrink-0" />
+                <ListMusic size={11} className="shrink-0" />
                 <span className="truncate">{now.playlist}</span>
               </button>
             </div>
           </div>
 
+          {/* Móvil: solo play y siguiente */}
+          <div className="flex shrink-0 items-center gap-1 md:hidden">
+            <PlayButton playing={playing} onClick={actions.toggle} size={34} />
+            <IconButton title="Siguiente" onClick={actions.next} disabled={!hasNext} size="sm">
+              <SkipForward size={18} fill="currentColor" />
+            </IconButton>
+          </div>
+
           {/* Controles + progreso */}
-          <div className="flex min-w-0 flex-col items-center gap-1.5">
-            <div className="flex items-center gap-3">{transport}</div>
+          <div className="hidden min-w-0 flex-col items-center gap-1 md:flex">
+            <div className="flex items-center gap-2">{renderTransport(true)}</div>
             <SeekBar currentTime={currentTime} duration={duration} onSeek={actions.seek} className="max-w-2xl" />
           </div>
 
           {/* Volumen y ventana */}
-          <div className="flex items-center justify-end gap-1.5">
+          <div className="flex shrink-0 items-center justify-end gap-0.5 md:gap-1">
             {queueButton}
-            <div className="hidden items-center gap-1 sm:flex">
-              <IconButton title={effectiveVolume === 0 ? 'Activar sonido' : 'Silenciar'} onClick={actions.toggleMute}>
-                <VolumeIcon size={19} />
+            <div className="hidden items-center gap-1 lg:flex">
+              <IconButton title={effectiveVolume === 0 ? 'Activar sonido' : 'Silenciar'} onClick={actions.toggleMute} size="sm">
+                <VolumeIcon size={17} />
               </IconButton>
               <input
                 type="range"
@@ -495,11 +515,11 @@ export default function PlayerBar() {
                 style={{ '--fill': `${effectiveVolume * 100}%` }}
               />
             </div>
-            <IconButton title="Colapsar reproductor" onClick={() => setCollapsed(true)}>
-              <ChevronDown size={19} />
+            <IconButton title="Colapsar reproductor" onClick={() => setCollapsed(true)} size="sm">
+              <ChevronDown size={18} />
             </IconButton>
-            <IconButton title="Cerrar reproductor" onClick={actions.stop}>
-              <X size={18} />
+            <IconButton title="Cerrar reproductor" onClick={actions.stop} size="sm">
+              <X size={17} />
             </IconButton>
           </div>
         </div>

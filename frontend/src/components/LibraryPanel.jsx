@@ -1,5 +1,6 @@
-import { Clock3, DownloadCloud, FolderOpen, LoaderCircle, RefreshCw, Undo2 } from 'lucide-react'
+import { DownloadCloud, FolderOpen, Info, LoaderCircle, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'react-toastify'
 import { apiUrl, requestJson } from '../api/client'
 import { useConfirm } from './ConfirmDialog.jsx'
 import LibrarySidebar from './LibrarySidebar'
@@ -8,12 +9,11 @@ import MetadataFixButton from './MetadataFixButton'
 import LibraryTrackInfo from './LibraryTrackInfo'
 import LibraryTrackList from './LibraryTrackList'
 import PlaylistSelectModal from './PlaylistSelectModal'
-import TemporalesPanel from './TemporalesPanel'
 import TransfersPanel from './TransfersPanel'
 import { buildPlaylists } from '../player/buildPlaylists'
 import { usePlayerState } from '../player/usePlayer'
 import { FONT_MONO, buildFolderTree } from '../constants'
-import { ALL_KEY, ROOT_KEY, childFolders, collectFiles, filesForKey, nodeAt } from '../utils/libraryView'
+import { ALL_KEY, ROOT_KEY, TEMP_KEY, TEMP_PLAYLIST, TEMP_SOURCE, childFolders, collectFiles, filesForKey, nodeAt } from '../utils/libraryView'
 
 const VIEW_KEY = 'soulseek.library.view'
 const MODE_KEY = 'soulseek.library.mode'
@@ -26,12 +26,38 @@ const INFO_W_DEFAULT = 384
 const INFO_W_MIN = 260
 const INFO_W_MAX = 640
 
+// El panel de detalles solo cabe fijo a la derecha en pantallas anchas;
+// por debajo se abre como cajón al pulsar una canción.
+const WIDE_QUERY = '(min-width: 1280px)'
+
+function useMediaQuery(query) {
+  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia(query)
+    const onChange = () => setMatches(media.matches)
+    onChange()
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [query])
+  return matches
+}
+
 function readSidebarWidth() {
   try {
     const value = Number(window.localStorage.getItem(SIDEBAR_W_KEY))
     return Number.isFinite(value) ? Math.min(SIDEBAR_W_MAX, Math.max(SIDEBAR_W_MIN, value)) : SIDEBAR_W_DEFAULT
   } catch {
     return SIDEBAR_W_DEFAULT
+  }
+}
+
+const INFO_OPEN_KEY = 'soulseek.library.infoOpen'
+
+function readInfoOpen() {
+  try {
+    return window.localStorage.getItem(INFO_OPEN_KEY) === '1'
+  } catch {
+    return false
   }
 }
 
@@ -111,7 +137,8 @@ export default function LibraryPanel({
   temporalesProps,
 }) {
   const confirm = useConfirm()
-  const [trayOpen, setTrayOpen] = useState(null) // 'temporales' | 'descargas' | null
+  const wide = useMediaQuery(WIDE_QUERY)
+  const [trayOpen, setTrayOpen] = useState(false) // bandeja de descargas en curso
   const trayRef = useRef(null)
 
   // Vista de otra carpeta: solo lectura, no toca la biblioteca principal ni la base de datos.
@@ -128,7 +155,24 @@ export default function LibraryPanel({
   const [selection, setSelection] = useState(() => new Set())
   const [anchorIndex, setAnchorIndex] = useState(null)
   const [activePath, setActivePath] = useState(null)
-  const [movePaths, setMovePaths] = useState(null)
+  // Panel de detalles: solo se abre con el botón «Detalles». En pantallas anchas
+  // se recuerda si estaba abierto; el cajón de pantallas estrechas empieza cerrado.
+  const [infoPinned, setInfoPinned] = useState(readInfoOpen)
+  const [drawerShown, setDrawerShown] = useState(false)
+  const detailsOpen = wide ? infoPinned : drawerShown
+  const setDetailsOpen = useCallback((open) => {
+    if (wide) {
+      setInfoPinned(open)
+      try {
+        window.localStorage.setItem(INFO_OPEN_KEY, open ? '1' : '0')
+      } catch {
+        // solo dura esta sesión
+      }
+    } else {
+      setDrawerShown(open)
+    }
+  }, [wide])
+  const [moveRequest, setMoveRequest] = useState(null) // { dir, paths }
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
   const sidebarWidthRef = useRef(sidebarWidth)
   useEffect(() => {
@@ -208,10 +252,10 @@ export default function LibraryPanel({
   useEffect(() => {
     if (!trayOpen) return undefined
     const onPointerDown = (event) => {
-      if (trayRef.current && !trayRef.current.contains(event.target)) setTrayOpen(null)
+      if (trayRef.current && !trayRef.current.contains(event.target)) setTrayOpen(false)
     }
     const onKey = (event) => {
-      if (event.key === 'Escape') setTrayOpen(null)
+      if (event.key === 'Escape') setTrayOpen(false)
     }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKey)
@@ -221,7 +265,6 @@ export default function LibraryPanel({
     }
   }, [trayOpen])
 
-  const tempCount = temporalesProps?.previewFiles?.length || 0
   const transferCount = transfersProps?.activeTransfers?.length || 0
 
   const isExternal = Boolean(external)
@@ -229,11 +272,21 @@ export default function LibraryPanel({
   const sourceFolders = isExternal ? external.folders : libraryFolders
   const tree = useMemo(() => buildFolderTree(sourceFiles, sourceFolders), [sourceFiles, sourceFolders])
 
+  // Temporales: previews y descargas sin guardar, mostradas como una playlist más.
+  const hasTemp = Boolean(temporalesProps) && !isExternal
+  const previewFiles = temporalesProps?.previewFiles
+  const tempFiles = useMemo(() => (previewFiles || [])
+    .map((file) => ({ ...file, dir: 'previews', name: file.path.split('/').pop() || file.path }))
+    .sort((a, b) => a.name.localeCompare(b.name)), [previewFiles])
+  const tempCoverFor = useCallback((path) => apiUrl(`/api/library/cover?dir=previews&path=${encodeURIComponent(path)}`), [])
+  const tempStreamUrlFor = useCallback((path) => storedFileStreamUrl('previews', path), [storedFileStreamUrl])
+
   // Si la playlist vista desaparece (borrada o movida), se vuelve a «Todas».
   // En modo «Biblioteca» siempre se muestran todas las canciones.
   const effectiveKey = mode === 'library'
     ? ALL_KEY
     : viewKey === ALL_KEY
+      || (viewKey === TEMP_KEY && hasTemp)
       || (viewKey === ROOT_KEY && tree.files.length > 0)
       || (viewKey !== ROOT_KEY && nodeAt(tree, viewKey))
       ? viewKey
@@ -257,23 +310,37 @@ export default function LibraryPanel({
   }, [])
 
   const normalizedSearch = search.trim().toLowerCase()
+  const isTempView = effectiveKey === TEMP_KEY
   const viewFiles = useMemo(() => {
-    const files = filesForKey(tree, effectiveKey)
+    const files = effectiveKey === TEMP_KEY ? tempFiles : filesForKey(tree, effectiveKey)
     if (!normalizedSearch) return files
     return files.filter((file) => {
       const metadata = metadataByPath?.[file.path] || {}
       return `${file.path} ${metadata.trackName || ''} ${metadata.artists || ''}`.toLowerCase().includes(normalizedSearch)
     })
-  }, [tree, effectiveKey, normalizedSearch, metadataByPath])
+  }, [tree, tempFiles, effectiveKey, normalizedSearch, metadataByPath])
 
   // Escape quita la selección.
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape' && !trayOpen) clearSelection()
+      if (event.key === 'Escape' && !trayOpen) {
+        clearSelection()
+        if (!wide) setDrawerShown(false)
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [clearSelection, trayOpen])
+  }, [clearSelection, trayOpen, wide])
+
+  // Botón «Detalles» de una fila: la selecciona y abre el panel.
+  const showDetails = (file, index) => {
+    if (!selection.has(file.path)) {
+      setSelection(new Set([file.path]))
+      setAnchorIndex(index)
+    }
+    setActivePath(file.path)
+    setDetailsOpen(true)
+  }
 
   const onRowClick = (file, index, event) => {
     if (event.shiftKey && anchorIndex !== null) {
@@ -359,41 +426,71 @@ export default function LibraryPanel({
     playerActions.registerSource(sourceId, playerPlaylists)
   }, [playerActions, sourceId, playerPlaylists, playerSignature])
 
+  // Temporales en el reproductor: su propia fuente con una sola playlist.
+  const tempPlaylists = useMemo(() => buildPlaylists({ files: tempFiles, folders: {} }, {
+    streamUrlFor: tempStreamUrlFor,
+    coverUrlFor: tempCoverFor,
+  }).map((entry) => ({ ...entry, name: TEMP_PLAYLIST })), [tempFiles, tempStreamUrlFor, tempCoverFor])
+  const tempSignature = tempFiles.map((file) => file.path).join('\u0001')
+  const registeredTemp = useRef(null)
+  useEffect(() => {
+    if (!hasTemp || registeredTemp.current === tempSignature) return
+    registeredTemp.current = tempSignature
+    playerActions.registerSource(TEMP_SOURCE, tempPlaylists)
+  }, [playerActions, hasTemp, tempPlaylists, tempSignature])
+  useEffect(() => {
+    if (hasTemp) playerActions.registerMover(TEMP_SOURCE, (source, folder) => onMoveFile({ dir: 'previews', path: source.path }, folder))
+  }, [playerActions, hasTemp, onMoveFile])
+
   // Mover / borrar (una o varias)
   const folderPaths = useMemo(() => allFolderPaths(tree), [tree])
-  const dropFiles = (files, target) => onMoveFiles(files, target)
-  const requestMove = (paths) => setMovePaths(paths)
+  // Un temporal necesita una playlist con nombre: «Sin playlist» no es un destino válido para él.
+  const dropFiles = (files, target) => {
+    const valid = target ? files : files.filter((file) => file.dir !== 'previews')
+    if (valid.length < files.length) toast.info('Los temporales se guardan en una playlist: suéltalos sobre una con nombre')
+    if (valid.length) onMoveFiles(valid, target)
+  }
+  const viewDir = isTempView ? 'previews' : 'downloads'
+  const viewSourceId = isTempView ? TEMP_SOURCE : sourceId
+  const requestMove = (paths) => setMoveRequest({ dir: viewDir, paths })
   const requestDelete = async (paths) => {
-    const label = paths.length === 1 ? `¿Borrar ${paths[0]}?` : `¿Borrar ${paths.length} canciones?`
+    const label = paths.length === 1 ? `¿Borrar ${paths[0].split('/').pop()}?` : `¿Borrar ${paths.length} canciones?`
     if (!await confirm(label, { title: 'Borrar', confirmLabel: 'Borrar' })) return
     // Si se borra la canción que suena, encadena la siguiente de la cola
     // (saltando las que también se borran) para no quedarse en pausa.
-    if (player.now?.sourceId === sourceId && paths.includes(player.now.path)) {
+    if (player.now?.sourceId === viewSourceId && paths.includes(player.now.path)) {
       const queue = player.queue || []
       const currentIndex = queue.findIndex((entry) => entry.path === player.now.path)
       const deleted = new Set(paths)
       const target = queue.slice(currentIndex + 1).find((entry) => !deleted.has(entry.path))
         || queue.slice(0, currentIndex).find((entry) => !deleted.has(entry.path))
-      if (target) playerActions.play(sourceId, player.now.playlist, target.path)
+      if (target) playerActions.play(viewSourceId, player.now.playlist, target.path)
       else playerActions.stop()
     }
-    if (paths.length === 1) await onDeleteFile(paths[0], 'downloads')
-    else await onDeleteFiles(paths)
+    if (paths.length === 1) await onDeleteFile(paths[0], viewDir)
+    else await onDeleteFiles(paths, viewDir)
     clearSelection()
     if (paths.includes(activePath)) setActivePath(null)
   }
 
   // Panel de detalles: la canción pulsada y, si no hay ninguna, la que suena.
   const allFiles = useMemo(() => collectFiles(tree), [tree])
-  const clickedFile = activePath ? allFiles.find((file) => file.path === activePath) || null : null
-  const playingFile = !isExternal && player.now?.sourceId === sourceId
-    ? allFiles.find((file) => file.path === player.now.path) || null
+  const lookupFiles = isTempView ? tempFiles : allFiles
+  const clickedFile = activePath ? lookupFiles.find((file) => file.path === activePath) || null : null
+  const playingFile = !isExternal && player.now?.sourceId === viewSourceId
+    ? lookupFiles.find((file) => file.path === player.now.path) || null
     : null
   const activeFile = clickedFile || playingFile
   // El panel de detalles es un sidepanel permanente: si no hay canción
   // pulsada ni sonando, muestra la primera de la lista.
-  const panelFile = activeFile || allFiles[0] || null
-  const infoCardProps = panelFile && !isExternal ? {
+  const panelFile = activeFile || lookupFiles[0] || null
+  // Sin sitio para el panel fijo: cajón sobre la lista.
+  const drawerOpen = !wide && detailsOpen && Boolean(panelFile)
+  const showInfo = Boolean(panelFile) && detailsOpen
+  const infoCardProps = isTempView ? {
+    onRevealFile: temporalesProps?.onRevealFile,
+    onSearchCover: temporalesProps?.onSearchCover,
+  } : panelFile && !isExternal ? {
     streamUrl: streamUrlFor(panelFile.path),
     coverSourceUrl: coverSourceByPath?.[panelFile.path] || '',
     onRevealFile,
@@ -412,23 +509,27 @@ export default function LibraryPanel({
     <LibraryTrackInfo
       file={panelFile}
       selectionCount={selection.size}
-      coverUrl={panelFile ? coverFor(panelFile.path) : ''}
-      metadata={panelFile ? metadataByPath?.[panelFile.path] || {} : {}}
-      sourceId={sourceId}
+      coverUrl={panelFile ? (isTempView ? tempCoverFor : coverFor)(panelFile.path) : ''}
+      metadata={panelFile && !isTempView ? metadataByPath?.[panelFile.path] || {} : {}}
+      sourceId={viewSourceId}
       readOnly={isExternal}
+      temp={isTempView}
       cardProps={infoCardProps}
       onOpenPlaylist={openView}
       onMoveRequest={() => requestMove(selection.size > 1 ? [...selection] : panelFile ? [panelFile.path] : [])}
       onDeleteRequest={() => requestDelete(selection.size > 1 ? [...selection] : panelFile ? [panelFile.path] : [])}
       onClearSelection={clearSelection}
-      onClose={() => { setActivePath(null); clearSelection() }}
+      onClose={() => setDetailsOpen(false)}
     />
   )
 
   const currentRoot = isExternal ? external.root : config.downloads_dir
-  const moveCandidates = movePaths
-    ? folderPaths.filter((path) => movePaths.some((file) => !file.startsWith(`${path}/`) || file.slice(path.length + 1).includes('/')))
-    : []
+  const movePaths = moveRequest?.paths || null
+  const moveCandidates = !moveRequest
+    ? []
+    : moveRequest.dir === 'previews'
+      ? folderPaths
+      : folderPaths.filter((path) => movePaths.some((file) => !file.startsWith(`${path}/`) || file.slice(path.length + 1).includes('/')))
 
   return (
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
@@ -441,61 +542,66 @@ export default function LibraryPanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-line bg-sunken p-1" role="group" aria-label="Vista de la biblioteca">
+          <div className="seg flex" role="group" aria-label="Vista de la biblioteca">
             {LIBRARY_MODES.map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setMode(id)}
                 aria-pressed={mode === id}
-                className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
-                  mode === id ? 'bg-line font-medium text-fg' : 'text-muted hover:text-fg'
-                }`}
+                className="seg-tab"
               >
                 {label}
               </button>
             ))}
           </div>
-          {transfersProps && temporalesProps && (
+          {mode !== 'playlists' && (
+            <button
+              type="button"
+              onClick={() => setDetailsOpen(!detailsOpen)}
+              aria-pressed={detailsOpen}
+              title={detailsOpen ? 'Ocultar detalles' : 'Mostrar detalles de la canción'}
+              className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                detailsOpen
+                  ? '!border-accent/60 !bg-line text-fg'
+                  : 'border-line text-muted hover:bg-line hover:text-fg'
+              }`}
+            >
+              <Info size={15} className={detailsOpen ? 'text-accent' : ''} />
+              <span className="hidden lg:inline">Detalles</span>
+            </button>
+          )}
+          {transfersProps && (
             <div ref={trayRef} className="relative flex items-center gap-2">
-              {[
-                ['temporales', 'Temporales', Clock3, tempCount],
-                ['descargas', 'Descargas', DownloadCloud, transferCount],
-              ].map(([id, label, Icon, count]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setTrayOpen((current) => (current === id ? null : id))}
-                  aria-expanded={trayOpen === id}
-                  title={id === 'temporales' ? 'Archivos temporales para guardar en una playlist' : 'Descargas en curso y en cola'}
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                    trayOpen === id
-                      ? '!border-accent/60 !bg-line text-fg'
-                      : 'border-line text-muted hover:bg-line hover:text-fg'
-                  }`}
+              <button
+                type="button"
+                onClick={() => setTrayOpen((open) => !open)}
+                aria-expanded={trayOpen}
+                title="Descargas en curso y en cola"
+                aria-label="Descargas"
+                className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                  trayOpen
+                    ? '!border-accent/60 !bg-line text-fg'
+                    : 'border-line text-muted hover:bg-line hover:text-fg'
+                }`}
+              >
+                <DownloadCloud size={15} className={transferCount > 0 ? 'text-accent' : ''} />
+                <span className="hidden lg:inline">Descargas</span>
+                <span
+                  className={`rounded-full border px-2 py-px text-xs ${transferCount > 0 ? 'border-accent/50 text-accent' : 'border-line-strong text-dim'}`}
+                  style={{ fontFamily: FONT_MONO }}
                 >
-                  <Icon size={15} className={count > 0 ? 'text-accent' : ''} />
-                  {label}
-                  <span
-                    className={`rounded-full border px-2 py-px text-xs ${count > 0 ? 'border-accent/50 text-accent' : 'border-line-strong text-dim'}`}
-                    style={{ fontFamily: FONT_MONO }}
-                  >
-                    {count}
-                  </span>
-                </button>
-              ))}
+                  {transferCount}
+                </span>
+              </button>
               {trayOpen && (
                 <div
                   role="dialog"
-                  aria-label={trayOpen === 'temporales' ? 'Temporales' : 'Descargas'}
-                  className="absolute right-0 top-full z-30 mt-2 max-h-[min(70vh,640px)] w-[min(94vw,440px)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
+                  aria-label="Descargas"
+                  className="absolute right-0 top-full z-30 mt-2 max-h-[min(70vh,640px)] w-[min(94vw,500px)] overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
                 >
-                  <h3 className="mb-3 text-sm font-semibold text-fg">
-                    {trayOpen === 'temporales' ? 'Temporales' : 'Descargas en curso y en cola'}
-                  </h3>
-                  {trayOpen === 'temporales'
-                    ? <TemporalesPanel {...temporalesProps} embedded />
-                    : <TransfersPanel {...transfersProps} embedded />}
+                  <h3 className="mb-3 text-sm font-semibold text-fg">Descargas en curso y en cola</h3>
+                  <TransfersPanel {...transfersProps} embedded />
                 </div>
               )}
             </div>
@@ -519,9 +625,11 @@ export default function LibraryPanel({
               type="button"
               onClick={() => setRootPickerOpen((open) => !open)}
               aria-expanded={rootPickerOpen}
+              title="Ver otra carpeta (solo lectura)"
+              aria-label="Ver otra carpeta"
               className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-muted transition-colors hover:bg-line hover:text-fg"
             >
-              <FolderOpen size={15} /> Ver otra carpeta…
+              <FolderOpen size={15} /> <span className="hidden lg:inline">Ver otra carpeta…</span>
             </button>
           )}
           <button
@@ -581,7 +689,7 @@ export default function LibraryPanel({
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-row">
           {mode !== 'library' && (
             <div
-              className="relative grid min-h-0 min-w-0 max-h-[45vh] md:max-h-none md:w-[var(--sbw)] md:shrink-0"
+              className="relative grid min-h-0 min-w-0 max-h-[45vh] md:max-h-none md:w-[min(var(--sbw),38%)] md:shrink-0 lg:w-[var(--sbw)]"
               style={{ '--sbw': `${sidebarWidth}px` }}
             >
               <LibrarySidebar
@@ -596,6 +704,8 @@ export default function LibraryPanel({
                 onCreateFolder={onCreateFolder}
                 onRenameFolder={onRenameFolder}
                 onDeleteFolder={onDeleteFolder}
+                tempCount={hasTemp ? tempFiles.length : null}
+                onCleanupTemp={temporalesProps?.onCleanupAll}
               />
               <div
                 onMouseDown={startSidebarDrag}
@@ -612,11 +722,23 @@ export default function LibraryPanel({
                 files={viewFiles}
                 childKeys={childFolders(tree, effectiveKey)}
                 onOpenChild={openView}
-                coverFor={coverFor}
-                metadataByPath={isExternal ? undefined : metadataByPath}
+                coverFor={isTempView ? tempCoverFor : coverFor}
+                metadataByPath={isExternal || isTempView ? undefined : metadataByPath}
                 selection={selection}
                 onRowClick={onRowClick}
-                sourceId={sourceId}
+                onShowDetails={showDetails}
+                sourceId={viewSourceId}
+                dir={viewDir}
+                playlistFor={isTempView ? () => TEMP_PLAYLIST : undefined}
+                headerActions={isTempView && tempFiles.length > 0 && temporalesProps?.onCleanupAll ? (
+                  <button
+                    type="button"
+                    onClick={temporalesProps.onCleanupAll}
+                    className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted hover:border-red-400/60 hover:text-red-300"
+                  >
+                    <Trash2 size={13} /> Limpiar todo
+                  </button>
+                ) : null}
                 readOnly={isExternal}
                 search={search}
                 onSearchChange={setSearch}
@@ -627,19 +749,30 @@ export default function LibraryPanel({
             </div>
           )}
           </div>
-          {/* Detalles de la canción: sidepanel permanente a la derecha.
-              En pantallas pequeñas flota como overlay sobre la lista. */}
-          {panelFile && (
+          {/* Detalles de la canción: sidepanel permanente a la derecha en pantallas anchas.
+              Por debajo de xl es un cajón sobre la lista que se abre al pulsar una canción. */}
+          {drawerOpen && (
+            <div
+              aria-hidden="true"
+              onClick={() => setDetailsOpen(false)}
+              className="fixed inset-0 z-30 bg-black/50"
+            />
+          )}
+          {showInfo && (
             <aside
-              className="relative flex shrink-0 flex-col p-1 max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:bg-sunken max-md:p-3 max-md:shadow-2xl"
-              style={{ width: `min(92vw, ${infoWidth}px)` }}
+              className={wide
+                ? 'relative flex shrink-0 flex-col p-1'
+                : 'fixed inset-y-0 right-0 z-40 flex flex-col bg-sunken p-3 shadow-2xl'}
+              style={{ width: wide ? `${infoWidth}px` : `min(92vw, ${Math.min(infoWidth, 420)}px)` }}
             >
-              <div
-                onMouseDown={startInfoDrag}
-                title="Arrastrar para ajustar el ancho"
-                aria-hidden="true"
-                className="absolute -left-1.5 top-0 hidden h-full w-3 cursor-col-resize md:block"
-              />
+              {wide && (
+                <div
+                  onMouseDown={startInfoDrag}
+                  title="Arrastrar para ajustar el ancho"
+                  aria-hidden="true"
+                  className="absolute -left-1.5 top-0 h-full w-3 cursor-col-resize"
+                />
+              )}
               {infoPanel}
             </aside>
           )}
@@ -647,15 +780,16 @@ export default function LibraryPanel({
       )}
 
       <PlaylistSelectModal
-        open={Boolean(movePaths)}
+        open={Boolean(moveRequest)}
         playlists={moveCandidates}
-        title="Mover a playlist"
+        title={moveRequest?.dir === 'previews' ? 'Guardar en playlist' : 'Mover a playlist'}
         subtitle={movePaths?.length === 1 ? movePaths[0].split('/').pop() : `${movePaths?.length || 0} canciones`}
-        onClose={() => setMovePaths(null)}
+        onClose={() => setMoveRequest(null)}
         onSelect={(playlist) => {
-          const paths = movePaths || []
-          setMovePaths(null)
-          onMoveFiles(paths.map((path) => ({ dir: 'downloads', path })), playlist || '')
+          const { dir, paths } = moveRequest || { dir: 'downloads', paths: [] }
+          setMoveRequest(null)
+          if (dir === 'previews' && !playlist) return
+          onMoveFiles(paths.map((path) => ({ dir, path })), playlist || '')
           clearSelection()
         }}
       />

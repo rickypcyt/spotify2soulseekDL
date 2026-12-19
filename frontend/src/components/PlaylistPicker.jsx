@@ -104,7 +104,7 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
         <div className="px-5 pb-4 md:px-6 lg:px-8 lg:pb-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <div
-              className="flex shrink-0 gap-1 overflow-x-auto rounded-xl border border-line bg-sunken p-1"
+              className="seg flex shrink-0 overflow-x-auto"
               role="tablist"
               aria-label="Tipo de playlist"
             >
@@ -116,11 +116,7 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                   aria-selected={group === value}
                   title={GROUP_HINTS[value]}
                   onClick={() => setGroup(value)}
-                  className={`flex flex-1 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors md:flex-none lg:px-4 ${
-                    group === value
-                      ? '!bg-line font-medium text-fg shadow-[inset_0_-2px_0_rgb(var(--c-accent))]'
-                      : 'text-muted hover:text-fg'
-                  }`}
+                  className="seg-tab flex flex-1 shrink-0 items-center justify-center gap-2 md:flex-none"
                 >
                   {label}
                   <span

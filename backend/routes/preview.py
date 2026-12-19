@@ -185,21 +185,21 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if not rel:
             return jsonify({"error": "Falta el archivo de preview"}), 400
         try:
-            source = safe_join(state.previews_dir, rel)
+            preview_file = safe_join(state.previews_dir, rel)
         except ValueError:
             return jsonify({"error": "Path inválido"}), 403
-        if not os.path.isfile(source):
+        if not os.path.isfile(preview_file):
             return jsonify({"error": "El preview ya no existe"}), 404
 
         target_dir = os.path.join(state.current_downloads_dir, safe_dirname(folder_name))
         os.makedirs(target_dir, exist_ok=True)
-        destination = os.path.join(target_dir, os.path.basename(source))
+        destination = os.path.join(target_dir, os.path.basename(preview_file))
         try:
-            if os.path.abspath(source) != os.path.abspath(destination):
+            if os.path.abspath(preview_file) != os.path.abspath(destination):
                 if os.path.exists(destination):
-                    remove_file_with_retry(source)
+                    remove_file_with_retry(preview_file)
                 else:
-                    move_file_with_retry(source, destination)
+                    move_file_with_retry(preview_file, destination)
             saved_path = os.path.relpath(destination, state.current_downloads_dir).replace("\\", "/")
             record_completed_download(
                 saved_path,

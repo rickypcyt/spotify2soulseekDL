@@ -1,10 +1,10 @@
-import { createElement, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
 import { trackIdentity } from '../utils/spotify'
 import { formatElapsed, previewStatusLabel, splitPath, transferFailureReason, transferPhase } from '../utils/resultFormat'
 import { scrollToTrack } from '../utils/trackNavigation'
-import ToastAction from '../components/ToastAction'
+import { activity } from '../utils/activity'
 
 function previewKey(username, filename) {
   return `${username}|${filename}`
@@ -53,7 +53,7 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
     }
   }, [])
 
-  // ---- toasts: en proceso → terminada (con «Ir a la canción») o fallida ----
+  // ---- actividad: en proceso → terminada (con «Ir a la canción») o fallida ----
   const toastIds = useRef({})
   const tracksRef = useRef(tracks)
   useEffect(() => {
@@ -68,39 +68,32 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
       const id = ids[key]
       if (['encolando', 'descargando'].includes(preview.state)) {
         const render = `${previewName(preview)} · ${previewStatusLabel(preview)}`
-        if (id) toast.update(id, { render })
-        else ids[key] = toast.loading(render)
+        if (id) activity.update(id, { render })
+        else ids[key] = activity.loading(render, { kind: 'preview' })
         return
       }
       if (!id) return
       delete ids[key]
       if (preview.state === 'completado') {
         const index = trackIndexOf(preview.ownerKey ?? preview.trackKey)
-        toast.update(id, {
-          render: index >= 0
-            ? createElement(ToastAction, {
-              message: `Descarga terminada: ${previewName(preview)}`,
-              actionLabel: 'Ir a la canción',
-              onAction: () => scrollToTrack(index),
-            })
-            : `Descarga terminada: ${previewName(preview)}`,
+        activity.update(id, {
+          render: `Preview lista: ${previewName(preview)}`,
           type: 'success',
           isLoading: false,
-          autoClose: 7000,
+          action: index >= 0 ? { label: 'Ir a la canción', onAction: () => scrollToTrack(index) } : undefined,
         })
       } else {
-        toast.update(id, {
+        activity.update(id, {
           render: `No se pudo descargar ${previewName(preview)}: ${preview.error || preview.state}`,
           type: preview.state === 'error' ? 'error' : 'warning',
           isLoading: false,
-          autoClose: 8000,
         })
       }
     })
     // Previews quitadas (canceladas o descartadas): fuera su toast.
     Object.keys(ids).forEach((key) => {
       if (!previews[key]) {
-        toast.dismiss(ids[key])
+        activity.dismiss(ids[key])
         delete ids[key]
       }
     })

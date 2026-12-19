@@ -125,7 +125,9 @@ def write_csv(tracks, filename):
 
         for track in tracks:
             name = track.get("name", "")
-            artists = " ".join(a["name"] for a in track.get("artists", []))
+            artist_names = [a["name"] for a in track.get("artists", [])]
+            # Separados por coma: el frontend ofrece buscar cada artista por separado.
+            artists = ", ".join(artist_names)
             album = track.get("album", {}) if isinstance(track.get("album"), dict) else {}
             album_name = album.get("name", "")
             images = album.get("images", []) if isinstance(album, dict) else []
@@ -136,7 +138,7 @@ def write_csv(tracks, filename):
             duration = track.get("duration_ms", "")
             url = track.get("external_urls", {}).get("spotify", "")
             preview = track.get("preview_url", "") or ""
-            search_query = f"{artists} {name}".strip()
+            search_query = f"{' '.join(artist_names)} {name}".strip()
 
             writer.writerow([name, artists, album_name, duration, url, preview, search_query, cover_url])
 

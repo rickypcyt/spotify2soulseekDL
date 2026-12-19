@@ -54,6 +54,14 @@ _TRANSFER_DETAIL_KEYS = (
 )
 # Cada cuánto se pregunta al otro usuario por nuestro puesto en su cola.
 QUEUE_POSITION_REFRESH_SECONDS = 20
+# Transferencias terminadas (bien o mal) que se devuelven al panel de descargas.
+MAX_FINISHED_TRANSFERS = 30
+
+
+def _trim_dict(data: dict, limit: int) -> None:
+    """Quita las entradas más antiguas (orden de inserción) hasta dejar ``limit``."""
+    while len(data) > limit:
+        data.pop(next(iter(data)))
 
 
 class SlskdClient:
@@ -81,6 +89,10 @@ class SlskdClient:
         # Pending download tracking (replaces PENDING_DOWNLOADS / *_FOLDERS / *_METADATA).
         self.pending_folders: dict[tuple[str, str], str | None] = {}
         self.pending_metadata: dict[tuple[str, str], dict[str, str]] = {}
+        # Para el panel de descargas: tipo de cada transferencia pedida (download/preview)
+        # y datos de las descargas ya guardadas (canción, ruta final). Acotados.
+        self.transfer_kinds: dict[tuple[str, str], str] = {}
+        self.finished_downloads: dict[tuple[str, str], dict[str, str]] = {}
         # Credenciales con las que se lanzó el proceso slskd actual (o None).
         self._running_credentials: tuple[str, str] | None = None
         # Handle del log de salida de slskd (data/slskd.log) para diagnósticos.
@@ -788,6 +800,8 @@ class SlskdClient:
         self.state.logs.add(f"[slskd] {label} enqueue {response.status_code}: {response.text[:300]}")
         if not response.ok:
             return self.classify_transfer_error(response), response.status_code
+        self.transfer_kinds[(username, filename)] = label
+        _trim_dict(self.transfer_kinds, 300)
         return {"ok": True}, 200
 
     def _find_transfer(self, username: str, filename: str) -> dict[str, Any]:
@@ -946,6 +960,12 @@ class SlskdClient:
 
         rel = os.path.relpath(latest, self.state.current_downloads_dir).replace("\\", "/")
         metadata = self.pending_metadata.pop(download_key, {})
+        self.finished_downloads[download_key] = {
+            "trackName": str(metadata.get("track_name") or ""),
+            "artists": str(metadata.get("artists") or ""),
+            "path": rel,
+        }
+        _trim_dict(self.finished_downloads, 200)
         try:
             record_completed_download(
                 rel,
@@ -1012,8 +1032,11 @@ class SlskdClient:
             return {"error": str(e)}, 200
 
     def active_transfers(self) -> list[dict[str, Any]]:
-        """List non-terminal downloads for the diagnostics endpoint."""
+        """Transferencias de slskd para el panel de descargas: todas las que siguen
+        en curso o en cola y las últimas terminadas (bien o mal), con lo necesario
+        para explicarlas (canción, tamaño, velocidad, puesto en cola, motivo del fallo)."""
         transfers: list[dict[str, Any]] = []
+        finished: list[dict[str, Any]] = []
         try:
             r = requests.get(
                 f"{self.url}/api/v0/transfers/downloads",
@@ -1032,14 +1055,36 @@ class SlskdClient:
                     for f in d.get("files", []):
                         state = f.get("state") or "Unknown"
                         state_parts = {part.strip().lower() for part in str(state).split(",")}
-                        if state_parts & terminal_states:
-                            continue
-                        transfers.append({
+                        filename = f.get("filename")
+                        key = (username, filename)
+                        pending = self.pending_metadata.get(key) or {}
+                        done = self.finished_downloads.get(key) or {}
+                        item = {
                             "username": username,
-                            "filename": f.get("filename"),
+                            "filename": filename,
                             "state": state,
                             "percentComplete": f.get("percentComplete", 0),
-                        })
+                            "size": f.get("size") or 0,
+                            "bytesTransferred": f.get("bytesTransferred") or 0,
+                            "averageSpeed": f.get("averageSpeed") or 0,
+                            "placeInQueue": f.get("placeInQueue"),
+                            "exception": f.get("exception") or "",
+                            "requestedAt": f.get("requestedAt") or f.get("enqueuedAt") or "",
+                            "startedAt": f.get("startedAt") or "",
+                            "endedAt": f.get("endedAt") or "",
+                            "kind": self.transfer_kinds.get(key) or ("download" if pending or done else ""),
+                            "trackName": done.get("trackName") or str(pending.get("track_name") or ""),
+                            "artists": done.get("artists") or str(pending.get("artists") or ""),
+                            "folder": self.pending_folders.get(key) or "",
+                            "path": done.get("path") or "",
+                        }
+                        if state_parts & terminal_states:
+                            finished.append(item)
+                        else:
+                            transfers.append(item)
+            # Solo las últimas terminadas: slskd las guarda hasta que se borran.
+            finished.sort(key=lambda item: str(item.get("endedAt") or item.get("requestedAt") or ""), reverse=True)
+            transfers.extend(finished[:MAX_FINISHED_TRANSFERS])
         except requests.ConnectionError:
             # Recién lanzado, slskd tarda unos segundos en escuchar: no es un error.
             starting = self.process is not None and self.process.poll() is None and time.monotonic() - self._started_at < 45

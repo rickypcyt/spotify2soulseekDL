@@ -35,6 +35,7 @@ import { useLibraryOps } from './hooks/useLibraryOps'
 import { useLogs } from './hooks/useLogs'
 import { useSpotifyAuth } from './hooks/useSpotifyAuth'
 import { useTabNavigation } from './hooks/useTabNavigation'
+import useToastPassThrough from './hooks/useToastPassThrough'
 
 const playlistTabKey = (provider, url) => `${provider || 'spotify'}::${url}`
 
@@ -65,6 +66,7 @@ function dedupeTabs(tabs) {
 const tabProvider = (tab) => (tab.provider === 'soulseek' ? 'soulseek' : 'spotify')
 
 function App() {
+  useToastPassThrough()
   const [bootstrapped, setBootstrapped] = useState(false)
   // Texto del buscador de cada sección con pestañas (Spotify / Soulseek).
   const [inputUrls, setInputUrls] = useState({ spotify: '', soulseek: '' })
@@ -212,6 +214,14 @@ function App() {
     setActiveKeyFor(section, key)
     setInputFor(section, existing ? existing.url : target)
   }, [playlistTabs, setActiveKeyFor, setInputFor])
+
+  // Botones de artista/álbum en las tarjetas: abre una búsqueda en la sección Soulseek.
+  const searchInSoulseek = useCallback((query) => {
+    const text = String(query || '').trim()
+    if (!text) return
+    openPlaylist(text, 'soulseek')
+    if (activeTab !== 'soulseek') navigate(TAB_PATHS.soulseek)
+  }, [openPlaylist, activeTab, navigate])
 
   const selectPlaylistTab = useCallback((key) => {
     const tab = playlistTabs.find((t) => t.key === key)
@@ -579,8 +589,6 @@ function App() {
   }, [libraryIndex])
   const previewFiles = diagnostics?.previews || []
   const queuedDownloadCount = Object.values(sessionMeta).reduce((sum, m) => sum + (m?.queued || 0), 0)
-  const activeDownloadCount = Object.values(sessionMeta).reduce((sum, m) => sum + (m?.active || 0), 0)
-  const pendingDownloadCount = queuedDownloadCount + activeDownloadCount
   const activeSearchCount = Object.values(sessionMeta).reduce((sum, m) => sum + (m?.searches || 0), 0)
   const transfers = diagnostics?.transfers || []
   const activeTransfers = transfers.filter((transfer) => !isCompletedTransfer(transfer))
@@ -590,19 +598,19 @@ function App() {
     <div
       className={fixedView
         ? 'flex h-dvh flex-col overflow-hidden bg-bg text-fg'
-        : `min-h-screen bg-bg text-fg ${nowPlaying ? 'pb-28' : ''}`}
+        : `min-h-screen bg-bg text-fg ${nowPlaying ? 'pb-24' : ''}`}
       style={{ fontFamily: FONT_BODY, ...(fixedView ? { paddingBottom: 'var(--player-h, 0px)' } : {}) }}
     >
         {/* Barra superior fija, de borde a borde: navegación + tabs de playlists */}
-        <div ref={topBarRef} className="sticky top-0 z-30 shrink-0 bg-bg">
+        <div ref={topBarRef} data-top-bar className="sticky top-0 z-30 shrink-0 bg-bg">
           <AppNavbar
             activeTab={activeTab}
             navigate={navigate}
             libraryCount={libraryFiles.length}
-            pendingDownloadCount={pendingDownloadCount}
             queuedDownloadCount={queuedDownloadCount}
-            activeDownloadCount={activeDownloadCount}
             activeSearchCount={activeSearchCount}
+            activeTransfers={activeTransfers}
+            onCancelTransfer={cancelTransfer}
             statusProps={{ config, diagnostics, backendOnline, spotifyAuth, onStartSpotifyAuth: startSpotifyAuth }}
           />
           {sessionProvider && sectionTabs.length > 0 && (
@@ -732,6 +740,7 @@ function App() {
                 embedCoverInFile={embedCoverInFile}
                 storedFileUrl={storedFileUrl}
                 storedFileStreamUrl={storedFileStreamUrl}
+                onSearchSoulseek={searchInSoulseek}
               />
             ))}
           </div>

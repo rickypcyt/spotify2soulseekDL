@@ -16,8 +16,34 @@ export function extOf(result) {
   return match ? match[1] : ''
 }
 
+/**
+ * Puesto real en la cola de cada usuario, visto al pedirle un archivo: ``{ username: puesto }``.
+ * Lo que declara en la búsqueda (``hasFreeUploadSlot``) es una foto del momento y algunos
+ * clientes dicen «libre» aunque tengan cola: lo observado manda.
+ */
+export function observedQueuesFrom(previews = {}) {
+  const queues = {}
+  Object.entries(previews).forEach(([key, preview]) => {
+    const place = preview?.placeInQueue
+    if (!Number.isInteger(place) || place <= 0) return
+    const username = key.slice(0, key.indexOf('|'))
+    if (username && !(queues[username] <= place)) queues[username] = place
+  })
+  return queues
+}
+
+/** Cola efectiva: la observada; si no, la declarada (con «libre» y cola > 0, gana la cola). */
+function effectiveQueue(result, observed = {}) {
+  const seen = observed[result.username]
+  if (Number.isInteger(seen) && seen > 0) return { queue: seen, observed: true }
+  if (Number.isInteger(result.queueLength) && result.queueLength > 0) return { queue: result.queueLength, observed: false }
+  return null
+}
+
 /** Menor = empieza antes: hueco libre (0), cola conocida (1 + tamaño), sin datos (en medio). */
-function waitRank(result) {
+function waitRank(result, observed) {
+  const queue = effectiveQueue(result, observed)
+  if (queue) return 1 + queue.queue
   if (result.freeSlot === true) return 0
   if (Number.isInteger(result.queueLength)) return 1 + result.queueLength
   return result.freeSlot === false ? 50 : 5
@@ -31,13 +57,18 @@ function transferSeconds(result) {
 }
 
 /** Etiqueta de disponibilidad de una fuente. ``presence``: Online · Away · Offline · undefined. */
-export function sourceAvailability(result, presence) {
+export function sourceAvailability(result, presence, observed = {}) {
   if (presence === 'Offline') return { tone: 'off', label: 'desconectado', title: 'El usuario no está conectado: no empezará' }
-  if (result.freeSlot === true) {
-    return { tone: 'free', label: 'libre', title: 'Tiene un hueco de subida libre: empieza al momento' }
+  const queue = effectiveQueue(result, observed)
+  if (queue?.observed) {
+    const claimed = result.freeSlot === true ? ' (en la búsqueda decía tener hueco libre)' : ''
+    return { tone: 'queue', label: `cola ${queue.queue}`, title: `Al pedirle un archivo te puso en el puesto ${queue.queue} de su cola${claimed}` }
   }
-  if (Number.isInteger(result.queueLength) && result.queueLength > 0) {
-    return { tone: 'queue', label: `cola ${result.queueLength}`, title: `Sin hueco libre: hay ${result.queueLength} en su cola antes que tú` }
+  if (queue) {
+    return { tone: 'queue', label: `cola ${queue.queue}`, title: `Sin hueco libre: hay ${queue.queue} en su cola antes que tú` }
+  }
+  if (result.freeSlot === true) {
+    return { tone: 'free', label: 'libre', title: 'Dice tener un hueco de subida libre (según la búsqueda): debería empezar al momento' }
   }
   if (result.freeSlot === false) return { tone: 'queue', label: 'ocupado', title: 'Sin hueco libre: tendrás que esperar turno' }
   return null
@@ -47,7 +78,7 @@ export function sourceAvailability(result, presence) {
  * Fuente que se bajaría antes: usuario no desconectado, hueco libre o cola más corta,
  * y después la transferencia más rápida. Respeta el formato preferido si hay alguno.
  */
-export function pickFastest(results, presences = {}, formatPref = 'any') {
+export function pickFastest(results, presences = {}, formatPref = 'any', observed = {}) {
   if (!Array.isArray(results) || results.length === 0) return null
   let candidates = results.filter((result) => presences[result.username] !== 'Offline')
   if (formatPref && formatPref !== 'any' && candidates.some((result) => extOf(result) === formatPref)) {
@@ -55,7 +86,7 @@ export function pickFastest(results, presences = {}, formatPref = 'any') {
   }
   const presenceRank = (result) => (presences[result.username] === 'Online' ? 0 : presences[result.username] === 'Away' ? 2 : 1)
   return [...candidates].sort((a, b) =>
-    waitRank(a) - waitRank(b) ||
+    waitRank(a, observed) - waitRank(b, observed) ||
     presenceRank(a) - presenceRank(b) ||
     transferSeconds(a) - transferSeconds(b),
   )[0] || null

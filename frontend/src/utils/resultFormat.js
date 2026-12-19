@@ -11,6 +11,38 @@ export function splitPath(fullName) {
   return { base, folder }
 }
 
+/** Quita ruido de un nombre de Soulseek: nº de pista, [etiquetas], (año), guiones bajos. */
+function cleanName(text) {
+  return String(text || '')
+    .replace(/_/g, ' ')
+    .replace(/\[[^\]]*\]|\{[^}]*\}/g, ' ')
+    .replace(/\((?:19|20)\d{2}\)/g, ' ')
+    .replace(/\((?:[^)]*\b(?:flac|mp3|kbps|320|v0|web|vinyl|lossless|24bit|16bit)\b[^)]*)\)/gi, ' ')
+    .replace(/^\s*(?:cd\s*\d+\s*)?(?:[a-d]?\d{1,3}(?:[-.]\d{1,3})?)\s*[-._)]?\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Búsquedas en Spotify para un archivo de Soulseek, de más a menos precisa.
+ * «Artista/Álbum/01 Canción.flac» → ["Artista Canción", "Canción"];
+ * «01 - Artista - Canción.mp3» → ["Artista Canción"].
+ */
+export function spotifyQueriesFor(fullName) {
+  const parts = String(fullName).split(/[\\/]/).filter(Boolean)
+  const file = parts.pop() || ''
+  const base = cleanName(file.replace(/\.[a-z0-9]{2,5}$/i, ''))
+  if (!base) return []
+  if (/\s-\s/.test(base)) return [base.replace(/\s+-\s+/g, ' ')]
+  // Sin «Artista - Título» en el archivo: el artista suele ser la carpeta de arriba,
+  // o lo que va antes del guion en «Artista - Álbum».
+  const album = cleanName(parts[parts.length - 1])
+  const artist = album.includes(' - ')
+    ? album.split(' - ')[0]
+    : cleanName(parts[parts.length - 2])
+  return artist ? [`${artist} ${base}`, base] : [base]
+}
+
 export function qualityTier(res) {
   const ext = extOf(res)
   const kbps = res.bitrate ? Math.round(res.bitrate / 1000) : null

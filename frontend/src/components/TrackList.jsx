@@ -4,6 +4,7 @@ import { Checkbox, TrackCardSkeleton } from './ui'
 import { apiUrl } from '../api/client'
 import TrackCard from './TrackCard'
 import LazyMount from './LazyMount'
+import TrackScrubber from './TrackScrubber'
 
 const NO_DOWNLOADS = []
 const NO_PREVIEWS = {}
@@ -45,6 +46,7 @@ const CARD_HANDLERS = [
   'onToggleCollapsedSearch', 'onUpdateQuery', 'onCopy', 'onSearchTrack', 'onStartPreview',
   'onSavePreview', 'onQuickSavePreview', 'onDiscardPreview', 'onCancelPreview', 'onSaveSpotifyPreview',
   'storedFileStreamUrl', 'storedFileUrl', 'onCancelDownload', 'onEmbedCover', 'onRefreshSearch', 'onCancelSearch',
+  'onSearchSoulseek',
 ]
 
 function useStableHandlers(props) {
@@ -63,6 +65,7 @@ export default function TrackList(props) {
   const {
   tracks,
   singleColumn = false,
+  layout = 'card',  // 'search': búsqueda directa en Soulseek (una sola «pista», lista completa)
   localPlaylists,
   formatFilters,
   libraryNames,
@@ -87,6 +90,7 @@ export default function TrackList(props) {
   quickSaveLabel,
   } = props
   const previewsByOwner = usePreviewsByOwner(previews)
+  const containerRef = useRef(null)
   const [activeEmbedIndex, setActiveEmbedIndex] = useState(null)
   const toggleEmbed = useCallback((i) => setActiveEmbedIndex((prev) => (prev === i ? null : i)), [])
   const gridClass = singleColumn ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 xl:grid-cols-2'
@@ -186,7 +190,9 @@ export default function TrackList(props) {
         onEmbedCover={handlers.onEmbedCover}
         onRefreshSearch={handlers.onRefreshSearch}
         onCancelSearch={handlers.onCancelSearch}
+        onSearchSoulseek={props.onSearchSoulseek ? handlers.onSearchSoulseek : undefined}
         embedOpen={activeEmbedIndex === i}
+        layout={layout}
         onToggleEmbed={toggleEmbed}
       />
       </LazyMount>
@@ -194,8 +200,28 @@ export default function TrackList(props) {
     )
   }
 
+  // Búsqueda directa: sin secciones (descargadas/ignoradas) ni contadores de playlist.
+  if (layout === 'search') {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="mr-auto text-xs text-muted">Marcá resultados con la casilla y descargalos juntos.</span>
+          <button
+            onClick={onDownloadSelected}
+            disabled={selected.size === 0}
+            className="rounded bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-surface transition-colors hover:bg-[#f0b25c] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            descargar marcados
+          </button>
+        </div>
+        {indexed.map((item, position) => renderCard(item, position))}
+      </div>
+    )
+  }
+
   return (
-    <>
+    <div ref={containerRef}>
+      <TrackScrubber containerRef={containerRef} tracks={tracks} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
           <label className="flex cursor-pointer items-center gap-2">
@@ -274,6 +300,6 @@ export default function TrackList(props) {
           </div>
         </div>
       )}
-    </>
+    </div>
   )
 }

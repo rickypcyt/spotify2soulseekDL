@@ -1,21 +1,17 @@
-import { createElement, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { apiUrl, request } from '../api/client'
 import { trackIdentity } from '../utils/spotify'
 import { splitPath, transferFailureReason } from '../utils/resultFormat'
 import { scrollToTrack } from '../utils/trackNavigation'
-import ToastAction from '../components/ToastAction'
+import { activity } from '../utils/activity'
 
-/** Toast de descarga terminada con botón para ir a la tarjeta de la canción. */
+/** Descarga terminada (en el menú de actividad) con acceso a la tarjeta de la canción. */
 const completedToast = (i, filename) => ({
-  render: createElement(ToastAction, {
-    message: `Descarga terminada: «${splitPath(filename).base}»`,
-    actionLabel: 'Ir a la canción',
-    onAction: () => scrollToTrack(i),
-  }),
+  render: `Descargada «${splitPath(filename).base}»`,
   type: 'success',
   isLoading: false,
-  autoClose: 7000,
+  action: { label: 'Ir a la canción', onAction: () => scrollToTrack(i) },
 })
 
 const DEFAULT_MAX_CONCURRENT = 4
@@ -91,10 +87,10 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
     const finished = bulk.ok + bulk.failed
     const failedNote = bulk.failed ? ` · ${bulk.failed} sin fuente` : ''
     if (finished < bulk.total) {
-      toast.update(bulk.toastId, { render: `Descargando ${finished}/${bulk.total}${failedNote}…` })
+      activity.update(bulk.toastId, { render: `Descargando ${finished}/${bulk.total}${failedNote}…` })
       return
     }
-    toast.update(bulk.toastId, {
+    activity.update(bulk.toastId, {
       render: `Descargas terminadas: ${bulk.ok} descargada(s)${failedNote}.${bulk.ok ? ' Revísalas arriba.' : ''}`,
       type: bulk.failed && !bulk.ok ? 'error' : 'success',
       isLoading: false,
@@ -145,14 +141,14 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
     const [next, ...rest] = meta.alternates || []
     if (next) {
       updateDownloadTask(i, taskId, { state: 'reintentando', error })
-      if (toastId) toast.update(toastId, { render: `${error} · probando otra fuente`, type: 'info', isLoading: false, autoClose: 3000 })
+      if (toastId) activity.dismiss(toastId)
       finishDownload(taskId)
       addTask(i, next, meta.folderName, { ...meta, alternates: rest, attempt: (meta.attempt || 1) + 1 }, { front: true })
       return
     }
     updateDownloadTask(i, taskId, { state, error })
     if (toastId) {
-      toast.update(toastId, {
+      activity.update(toastId, {
         render: error,
         type: state === 'error' ? 'error' : 'info',
         isLoading: false,
@@ -170,7 +166,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
   }).catch(() => {})
 
   const startDownload = useCallback(async (i, res, taskId, downloadFolderName, meta) => {
-    const toastId = meta.bulk ? null : toast.loading(`Descargando «${splitPath(res.filename).base}»`)
+    const toastId = meta.bulk ? null : activity.loading(`Descargando «${splitPath(res.filename).base}»`)
     if (toastId) downloadToastIds.current[taskId] = toastId
     const dropToast = () => { delete downloadToastIds.current[taskId] }
     try {
@@ -230,7 +226,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
               percent: 100,
             })
             collapseTrackResults(i)
-            if (toastId) toast.update(toastId, completedToast(i, res.filename))
+            if (toastId) activity.update(toastId, completedToast(i, res.filename))
             dropToast()
             fetchDiagnostics()
             finishDownload(taskId)
@@ -242,7 +238,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
             succeededAt = succeededAt || Date.now()
             if (Date.now() - succeededAt > MOVE_GRACE_MS) {
               updateDownloadTask(i, taskId, { state: 'completado', percent: 100 })
-              if (toastId) toast.update(toastId, completedToast(i, res.filename))
+              if (toastId) activity.update(toastId, completedToast(i, res.filename))
               dropToast()
               fetchDiagnostics()
               finishDownload(taskId)
@@ -255,7 +251,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
             dropToast()
             if (isCancelled) {
               updateDownloadTask(i, taskId, { state: 'cancelado', error: message })
-              if (toastId) toast.update(toastId, { render: message, type: 'info', isLoading: false, autoClose: 4000 })
+              if (toastId) activity.update(toastId, { render: message, type: 'info', isLoading: false })
               finishDownload(taskId)
               if (meta.bulk) bulkTrackDone(i, false)
             } else {
@@ -332,7 +328,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
         ok: 0,
         failed: 0,
         pending: items.reduce((map, { index }) => map.set(index, (map.get(index) || 0) + 1), new Map()),
-        toastId: toast.loading(`Descargando 0/${items.length}…`),
+        toastId: activity.loading(`Descargando 0/${items.length}…`),
       }
     }
     items.forEach(({ index, result, alternates }) => enqueueDownload(index, result, { folderName, alternates, bulk: true }))
@@ -350,7 +346,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
     updateDownloadTask(trackIndex, taskId, { state: 'cancelado', error: 'Cancelado por el usuario' })
     const downloadToastId = downloadToastIds.current[taskId]
     if (downloadToastId) {
-      toast.update(downloadToastId, { render: `Cancelando descarga: ${task.filename}`, type: 'info', isLoading: false, autoClose: 2500 })
+      activity.update(downloadToastId, { render: `Cancelando descarga: ${task.filename}`, type: 'info', isLoading: false, autoClose: 2500 })
       delete downloadToastIds.current[taskId]
     }
     bulkTrackDone(trackIndex, false)
@@ -365,7 +361,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
         body: JSON.stringify({ username: task.username, filename: task.filename }),
       })
       if (!response.ok) throw new Error(`slskd ${response.status}`)
-      toast.success(`Descarga cancelada: ${task.filename}`)
+      activity.notify(`Descarga cancelada: ${task.filename}`)
     } catch (err) {
       toast.error(`No se pudo cancelar la descarga: ${err.message}`)
     } finally {
@@ -378,7 +374,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
     downloadTimers.current = {}
     pendingDownloads.current = []
     activeDownloadIds.current.clear()
-    if (bulkRef.current) toast.dismiss(bulkRef.current.toastId)
+    if (bulkRef.current) activity.dismiss(bulkRef.current.toastId)
     bulkRef.current = null
     setDownloads({})
   }, [])

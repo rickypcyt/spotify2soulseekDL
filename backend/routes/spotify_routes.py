@@ -43,6 +43,29 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             state.logs.add(f"[spotify] Error al resolver nombre del link: {exc}")
             return jsonify({"name": "", "error": str(exc)})
 
+    @bp.route("/api/spotify/find-track")
+    def api_spotify_find_track():
+        """Busca un archivo de Soulseek en Spotify para escuchar su embed.
+
+        Acepta varios ``q`` (de más a menos preciso) y devuelve el primero que encuentre.
+        """
+        queries = [q.strip() for q in request.args.getlist("q") if q.strip()][:3]
+        if not queries:
+            return jsonify({"error": "Falta q"}), 400
+        last_error = "No se encontró la canción en Spotify."
+        for query in queries:
+            try:
+                return jsonify(state.spotify_auth.search_track_metadata(query[:200]))
+            except RuntimeError as exc:
+                last_error = str(exc)
+                if "Configura Spotify" in last_error:
+                    break
+            except Exception as exc:
+                state.logs.add(f"[spotify] Error al buscar «{query}»: {exc}")
+                last_error = "Spotify no respondió."
+                break
+        return jsonify({"error": last_error}), 404
+
     @bp.route("/api/playlist/status", methods=["GET", "POST"])
     def api_playlist_status():
         if request.method == "GET":

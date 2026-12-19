@@ -1,10 +1,32 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { toast } from 'react-toastify'
 import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Copy, Eye, EyeOff, RotateCcw, Search } from 'lucide-react'
 import { Chip } from './ui'
 import SearchResults from './SearchResults'
 import SpotifyEmbed from './SpotifyEmbed'
-import { FONT_MONO, RESULTS_PER_TRACK, formatDuration } from '../constants'
+import { FONT_MONO, formatDuration } from '../constants'
+
+/** «A, B» → ["A", "B"]. Los CSV viejos (artistas unidos con espacio) quedan como uno solo. */
+function splitArtists(artists) {
+  return String(artists || '').split(',').map((name) => name.trim()).filter(Boolean)
+}
+
+/** Texto que, al clic, abre una búsqueda de ``query`` en la sección Soulseek. */
+function SoulseekSearchLink({ query, label = 'artista', onSearch }) {
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation()
+        onSearch(query)
+      }}
+      title={`Buscar ${label} «${query}» en Soulseek`}
+      className="group/search inline-flex max-w-full items-center gap-1 rounded text-left transition-colors hover:text-accent focus-visible:text-accent"
+    >
+      <span className="truncate underline-offset-2 group-hover/search:underline">{query}</span>
+      <Search size={11} className="shrink-0 opacity-0 transition-opacity group-hover/search:opacity-100" aria-hidden="true" />
+    </button>
+  )
+}
 
 // memo: durante una búsqueda masiva solo se repinta la tarjeta cuyos datos cambian.
 // Las funciones que recibe son estables (TrackList las envuelve).
@@ -51,6 +73,8 @@ function TrackCard({
   onCancelSearch,
   embedOpen,
   onToggleEmbed,
+  onSearchSoulseek,
+  layout = 'card',  // 'search': búsqueda directa en Soulseek, solo la búsqueda y la lista de resultados
 }) {
   const t = track
   const i = index
@@ -84,7 +108,6 @@ function TrackCard({
             ? 'border-amber-400/60'
             : 'border-line'
 
-  const notifiedPercents = useRef({})
   const [folded, setFolded] = useState(false)
 
   const statusLabel = downloaded
@@ -140,18 +163,6 @@ function TrackCard({
   const prevStates = useRef(null)
   const cardRef = useRef(null)
 
-  // Desde el toast: despliega la tarjeta si estaba plegada, la centra en
-  // pantalla y la deja brillando.
-  const goToTrack = () => {
-    setFolded(false)
-    setJustDownloaded(true)
-    requestAnimationFrame(() => {
-      cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    })
-  }
-  const goToTrackRef = useRef(goToTrack)
-  goToTrackRef.current = goToTrack
-
   useEffect(() => {
     const prev = prevStates.current
     const next = {}
@@ -166,43 +177,125 @@ function TrackCard({
     if (!finished) return
 
     setJustDownloaded(true)
-    toast.success(
-      ({ closeToast }) => (
-        <div className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Track descargado</p>
-            <p className="truncate text-xs opacity-80">
-              {t.track_name}{t.artists ? ` · ${t.artists}` : ''}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              goToTrackRef.current()
-              closeToast()
-            }}
-            className="shrink-0 rounded border border-emerald-400/60 px-2 py-1 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-400/10"
-          >
-            Ir al track
-          </button>
-        </div>
-      ),
-      { autoClose: 10000, closeOnClick: false },
-    )
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackDownloads])
 
-  useEffect(() => {
-    trackDownloads.forEach((download) => {
-      if (download.state === 'descargando') {
-        const percent = Math.round(download.percent || 0)
-        if (percent > 0 && percent % 25 === 0 && notifiedPercents.current[download.id] !== percent) {
-          notifiedPercents.current[download.id] = percent
-          toast.info(`Descargando · ${percent}% · ${download.filename}`)
-        }
-      }
-    })
-  }, [trackDownloads])
+  const resultsProps = search && {
+    search,
+    pickMode,
+    formatPref,
+    expanded: expandedSearches.has(search.searchId),
+    onToggleExpanded: onToggleExpandedSearch,
+    collapsed: collapsedSearches.has(search.searchId),
+    onToggleCollapsed: onToggleCollapsedSearch,
+    trackDownloaded: downloaded,
+    trackDownloads,
+    trackSelected: selected,
+    pickedKeys: picks,
+    onTogglePick: (key, bestKey) => onTogglePick(i, key, bestKey),
+    previews,
+    localPlaylists,
+    formatFilters,
+    libraryNames,
+    onStartPreview: (res, folderName, { asTrack = true } = {}) =>
+      // Otros archivos de la carpeta (no esta canción): sin los datos de la pista.
+      onStartPreview(res, asTrack ? i : undefined, folderName, i),
+    onSavePreview,
+    quickSaveLabel,
+    onQuickSavePreview,
+    onDiscardPreview,
+    onCancelPreview,
+    storedFileStreamUrl,
+    storedFileUrl,
+    onCancelDownload,
+    onRefreshSearch,
+    onCancelSearch,
+  }
+
+  const searchBar = (
+    <div className="flex items-center gap-2.5">
+      <input
+        type="text"
+        value={t.search_query}
+        onChange={(e) => onUpdateQuery(i, e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            onSearchTrack(i, e.currentTarget.value)
+          }
+        }}
+        placeholder="artista - canción para buscar en Soulseek"
+        className="min-w-0 flex-1 rounded-lg border border-line bg-sunken px-3.5 py-2.5 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70"
+        style={{ fontFamily: FONT_MONO }}
+      />
+      <button
+        onClick={() => onCopy(t.search_query)}
+        title="Copiar búsqueda"
+        className="flex shrink-0 items-center gap-2 rounded-lg border border-line px-3.5 py-2.5 text-sm text-muted transition-colors hover:border-line-strong hover:text-fg"
+      >
+        <Copy size={15} />
+        <span className="hidden sm:inline">Copiar</span>
+      </button>
+      <button
+        onClick={() => onSearchTrack(i, t.search_query)}
+        className="flex shrink-0 items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg"
+      >
+        <Search size={15} />
+        Buscar
+      </button>
+    </div>
+  )
+
+  const downloadChips = trackDownloads.length > 0 && (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {trackDownloads.map((download) => (
+        <span key={download.id}>
+          {download.state === 'encolando' && <Chip tone="queued">encolando · {download.filename}</Chip>}
+          {download.state === 'descargando' && (
+            download.queued
+              ? <Chip tone="queued">esperando a {download.username}…</Chip>
+              : <Chip tone="active">descargando {Math.round(download.percent || 0)}% · {download.filename}</Chip>
+          )}
+          {download.state === 'reintentando' && <Chip tone="neutral">{download.error} · probando otra fuente</Chip>}
+          {download.state === 'timeout' && <Chip tone="amber">sin respuesta · ninguna fuente funcionó</Chip>}
+          {download.state === 'eliminado' && <Chip tone="neutral">eliminada al revisar</Chip>}
+          {download.state === 'completado' && (
+            <>
+              <Chip tone="teal">descargado{download.path ? ` · ${download.path}` : ''}</Chip>
+              {download.path && t.cover_url && (
+                <button
+                  type="button"
+                  onClick={() => onEmbedCover(download, t)}
+                  className="rounded border border-[#FFFFFF]/40 px-2 py-1 text-[11px] text-[#FFFFFF] transition-colors hover:bg-[#FFFFFF]/10"
+                >
+                  download cover
+                </button>
+              )}
+            </>
+          )}
+          {download.state === 'cancelado' && <Chip tone="neutral">cancelado · {download.filename}</Chip>}
+          {download.state === 'offline' && <Chip tone="amber">usuario offline · {download.filename}</Chip>}
+          {download.state === 'no_disponible' && <Chip tone="amber">usuario no disponible · {download.filename}</Chip>}
+          {download.state === 'error' && <Chip tone="coral">error · {download.error}</Chip>}
+        </span>
+      ))}
+    </div>
+  )
+
+  // Búsqueda directa: sin portada ni marcas de pista; la lista de resultados ocupa todo.
+  if (layout === 'search') {
+    return (
+      <div ref={cardRef} className="space-y-3">
+        {searchBar}
+        {downloadChips}
+        {search ? <SearchResults {...resultsProps} variant="page" /> : (
+          <p className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-sm text-muted">
+            Escribí qué buscar y pulsá «Buscar».
+          </p>
+        )}
+      </div>
+    )
+  }
 
   if (folded) {
     return (
@@ -276,10 +369,27 @@ function TrackCard({
           <h3 className="truncate text-base font-semibold leading-tight text-fg">
             {t.track_name}
           </h3>
-          <p className="mt-0.5 truncate text-sm text-muted">
-            {t.artists}
-            {t.album ? ` · ${t.album}` : ''}
-          </p>
+          {onSearchSoulseek ? (
+            <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1 text-sm text-muted">
+              {splitArtists(t.artists).map((artist, n) => (
+                <span key={artist} className="min-w-0 truncate">
+                  <SoulseekSearchLink query={artist} onSearch={onSearchSoulseek} />
+                  {n < splitArtists(t.artists).length - 1 ? ',' : ''}
+                </span>
+              ))}
+              {t.album && (
+                <span className="min-w-0 truncate">
+                  <span className="text-dim">· </span>
+                  <SoulseekSearchLink query={t.album} label="álbum" onSearch={onSearchSoulseek} />
+                </span>
+              )}
+            </p>
+          ) : (
+            <p className="mt-0.5 truncate text-sm text-muted">
+              {t.artists}
+              {t.album ? ` · ${t.album}` : ''}
+            </p>
+          )}
           <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
             <Clock3 size={14} strokeWidth={1.8} aria-hidden="true" />
             <span>{formatDuration(t.duration_ms)}</span>
@@ -328,41 +438,7 @@ function TrackCard({
         </div>
       )}
 
-      {trackDownloads.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {trackDownloads.map((download) => (
-            <span key={download.id}>
-              {download.state === 'encolando' && <Chip tone="queued">encolando · {download.filename}</Chip>}
-              {download.state === 'descargando' && (
-                download.queued
-                  ? <Chip tone="queued">esperando a {download.username}…</Chip>
-                  : <Chip tone="active">descargando {Math.round(download.percent || 0)}% · {download.filename}</Chip>
-              )}
-              {download.state === 'reintentando' && <Chip tone="neutral">{download.error} · probando otra fuente</Chip>}
-              {download.state === 'timeout' && <Chip tone="amber">sin respuesta · ninguna fuente funcionó</Chip>}
-              {download.state === 'eliminado' && <Chip tone="neutral">eliminada al revisar</Chip>}
-              {download.state === 'completado' && (
-                <>
-                  <Chip tone="teal">descargado{download.path ? ` · ${download.path}` : ''}</Chip>
-                  {download.path && t.cover_url && (
-                    <button
-                      type="button"
-                      onClick={() => onEmbedCover(download, t)}
-                      className="rounded border border-[#FFFFFF]/40 px-2 py-1 text-[11px] text-[#FFFFFF] transition-colors hover:bg-[#FFFFFF]/10"
-                    >
-                      download cover
-                    </button>
-                  )}
-                </>
-              )}
-              {download.state === 'cancelado' && <Chip tone="neutral">cancelado · {download.filename}</Chip>}
-              {download.state === 'offline' && <Chip tone="amber">usuario offline · {download.filename}</Chip>}
-              {download.state === 'no_disponible' && <Chip tone="amber">usuario no disponible · {download.filename}</Chip>}
-              {download.state === 'error' && <Chip tone="coral">error · {download.error}</Chip>}
-            </span>
-          ))}
-        </div>
-      )}
+      {downloadChips}
 
       {(!downloaded || hasActivePreview) && (spotifyTrackId || t.spotify_preview) && (
         <SpotifyEmbed
@@ -378,72 +454,11 @@ function TrackCard({
         />
       )}
 
-      <div className="mt-4 flex items-center gap-2.5">
-        <input
-          type="text"
-          value={t.search_query}
-          onChange={(e) => onUpdateQuery(i, e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              onSearchTrack(i, e.currentTarget.value)
-            }
-          }}
-          placeholder="artista - canción para buscar en Soulseek"
-          className="min-w-0 flex-1 rounded-lg border border-line bg-sunken px-3.5 py-2.5 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70"
-          style={{ fontFamily: FONT_MONO }}
-        />
-        <button
-          onClick={() => onCopy(t.search_query)}
-          title="Copiar búsqueda"
-          className="flex shrink-0 items-center gap-2 rounded-lg border border-line px-3.5 py-2.5 text-sm text-muted transition-colors hover:border-line-strong hover:text-fg"
-        >
-          <Copy size={15} />
-          <span className="hidden sm:inline">Copiar</span>
-        </button>
-        <button
-          onClick={() => onSearchTrack(i, t.search_query)}
-          className="flex shrink-0 items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg"
-        >
-          <Search size={15} />
-          Buscar
-        </button>
-      </div>
+      <div className="mt-4">{searchBar}</div>
 
       {search && (
         <div className="mt-3 border-t border-line pt-3">
-          <SearchResults
-            search={search}
-            limit={RESULTS_PER_TRACK}
-            pickMode={pickMode}
-            formatPref={formatPref}
-            expanded={expandedSearches.has(search.searchId)}
-            onToggleExpanded={onToggleExpandedSearch}
-            collapsed={collapsedSearches.has(search.searchId)}
-            onToggleCollapsed={onToggleCollapsedSearch}
-            trackDownloaded={downloaded}
-            trackDownloads={trackDownloads}
-            trackSelected={selected}
-            pickedKeys={picks}
-            onTogglePick={(key, bestKey) => onTogglePick(i, key, bestKey)}
-            previews={previews}
-            localPlaylists={localPlaylists}
-            formatFilters={formatFilters}
-            libraryNames={libraryNames}
-            onStartPreview={(res, folderName, { asTrack = true } = {}) =>
-              // Otros archivos de la carpeta (no esta canción): sin los datos de la pista.
-              onStartPreview(res, asTrack ? i : undefined, folderName, i)}
-            onSavePreview={onSavePreview}
-            quickSaveLabel={quickSaveLabel}
-            onQuickSavePreview={onQuickSavePreview}
-            onDiscardPreview={onDiscardPreview}
-            onCancelPreview={onCancelPreview}
-            storedFileStreamUrl={storedFileStreamUrl}
-            storedFileUrl={storedFileUrl}
-            onCancelDownload={onCancelDownload}
-            onRefreshSearch={onRefreshSearch}
-            onCancelSearch={onCancelSearch}
-          />
+          <SearchResults {...resultsProps} />
         </div>
       )}
       {downloaded && !hasActivePreview && (

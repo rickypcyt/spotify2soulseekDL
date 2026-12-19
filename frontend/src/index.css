@@ -40,7 +40,15 @@
 
   --ui-focus: rgb(var(--c-accent-2) / 0.35);
 
-  --ui-radius: 0.25rem;
+  --ui-radius: 0.5rem;
+  --btn-radius: 0.625rem;
+  --btn-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0) 60%);
+  --btn-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --btn-shadow-hover:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 6px 18px -8px rgb(var(--c-accent) / 0.35);
+  --btn-shadow-press: 0 0 0 rgba(0, 0, 0, 0), inset 0 1px 2px rgba(0, 0, 0, 0.35);
   --ui-control-height: 44px;
 
   --ui-transition-fast: 160ms ease;
@@ -99,30 +107,55 @@ select {
    Buttons
    ========================================================================== */
 
+/*
+ * Un solo lenguaje para todos los botones, el mismo de las pestañas
+ * segmentadas: esquinas redondeadas, brillo superior sutil, sombra suave y
+ * halo de acento al pasar el ratón. Las reglas de abajo traducen las clases
+ * de Tailwind más habituales (bg-[#FFFFFF], text-muted, hover:text-red…)
+ * porque las reglas globales con !important las anulan.
+ */
 button {
   padding: 0.65rem 1rem;
+
+  border-color: rgba(255, 255, 255, 0.07) !important;
+  background-color: rgb(var(--c-surface-2)) !important;
+  background-image: var(--btn-sheen);
+  box-shadow: var(--btn-shadow);
 
   cursor: pointer;
 
   transition:
     background-color var(--ui-transition-fast),
     border-color var(--ui-transition-fast),
+    color var(--ui-transition-fast),
     transform var(--ui-transition-fast),
-    box-shadow var(--ui-transition-fast);
+    box-shadow var(--ui-transition-fast),
+    filter var(--ui-transition-fast);
+}
+
+button:not(.btn-icon) {
+  border-radius: var(--btn-radius) !important;
+}
+
+button.rounded-full {
+  border-radius: 999px !important;
 }
 
 button:hover:not(:disabled) {
-  border-color: var(--ui-blue) !important;
-  background-color: var(--ui-blue-soft) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  background-color: rgb(var(--c-line)) !important;
+  box-shadow: var(--btn-shadow-hover);
 }
 
 button:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(1px) scale(0.985);
+  box-shadow: var(--btn-shadow-press);
 }
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: 0.5;
+  box-shadow: none;
 }
 
 /*
@@ -136,17 +169,120 @@ button.btn-icon {
   padding: 0;
   border: none !important;
   background-color: transparent !important;
+  background-image: none;
+  box-shadow: none;
 }
 
 button.btn-icon:hover:not(:disabled) {
   border-color: transparent !important;
-  background-color: rgba(255, 255, 255, 0.1) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  box-shadow: none;
+}
+
+button.btn-icon:active:not(:disabled) {
+  transform: scale(0.94);
+  box-shadow: none;
+}
+
+/* --- Colores de texto que pide el markup ---------------------------------- */
+
+button[class~='text-muted'] { color: rgb(var(--c-muted)) !important; }
+button[class~='text-dim'] { color: rgb(var(--c-dim)) !important; }
+button[class~='text-accent'] { color: rgb(var(--c-accent)) !important; }
+button[class~='text-accent-2'] { color: rgb(var(--c-accent-2)) !important; }
+
+button[class~='hover:text-fg']:hover:not(:disabled),
+button[class~='hover:text-[#FFFFFF]']:hover:not(:disabled) {
+  color: rgb(var(--c-fg)) !important;
+}
+button[class~='hover:text-accent']:hover:not(:disabled) {
+  color: rgb(var(--c-accent)) !important;
+}
+
+/* Acción destructiva: se tiñe de rojo al pasar el ratón. */
+button[class*='hover:text-red']:hover:not(:disabled) {
+  border-color: rgb(242 139 130 / 0.45) !important;
+  background-color: rgb(242 139 130 / 0.1) !important;
+  color: rgb(252 165 165) !important;
+  box-shadow: var(--btn-shadow), 0 6px 18px -10px rgb(242 139 130 / 0.6);
+}
+button.btn-icon[class*='hover:text-red']:hover:not(:disabled) {
+  box-shadow: none;
+}
+
+/* Enlaces con forma de botón: solo texto. */
+button[class~='hover:underline'],
+button[class~='underline'],
+button[class~='hover:underline']:hover:not(:disabled),
+button[class~='underline']:hover:not(:disabled) {
+  min-height: 0;
+  padding: 0;
+  border-color: transparent !important;
+  background-color: transparent !important;
+  background-image: none;
+  box-shadow: none;
+}
+button[class~='hover:underline']:active:not(:disabled),
+button[class~='underline']:active:not(:disabled) {
+  transform: none;
+}
+
+/* --- Variantes de color ---------------------------------------------------- */
+
+/* Tinte de acento (celeste). */
+button[class*='bg-accent/'] {
+  border-color: rgb(var(--c-accent) / 0.3) !important;
+  background-color: rgb(var(--c-accent) / 0.1) !important;
+  background-image: linear-gradient(180deg, rgb(var(--c-accent) / 0.08), transparent 70%);
+  color: rgb(var(--c-accent)) !important;
+}
+button[class*='bg-accent/']:hover:not(:disabled) {
+  border-color: rgb(var(--c-accent) / 0.55) !important;
+  background-color: rgb(var(--c-accent) / 0.18) !important;
+  box-shadow: var(--btn-shadow), 0 6px 20px -8px rgb(var(--c-accent) / 0.55);
+}
+button[class*='bg-accent/'][class~='border-dashed'] {
+  border-style: dashed !important;
+}
+
+/* Tinte azul. */
+button[class*='bg-accent-2/'],
+button[class*='bg-accent-2/']:hover:not(:disabled) {
+  border: 1px solid rgb(var(--c-accent-2) / 0.35) !important;
+  background-color: rgb(var(--c-accent-2) / 0.14) !important;
+  color: rgb(var(--c-accent-2)) !important;
+}
+button[class*='bg-accent-2/']:hover:not(:disabled) {
+  background-color: rgb(var(--c-accent-2) / 0.24) !important;
+}
+
+/* Aviso (ámbar), relleno. */
+button[class~='bg-amber-300'] {
+  border-color: rgb(253 230 138) !important;
+  background-color: rgb(252 211 77) !important;
+  background-image: linear-gradient(180deg, rgb(253 230 138), rgb(252 211 77));
+  color: rgb(var(--c-bg)) !important;
+}
+button[class~='bg-amber-300']:hover:not(:disabled) {
+  background-color: rgb(253 230 138) !important;
+  box-shadow: var(--btn-shadow), 0 8px 22px -8px rgb(252 211 77 / 0.6);
+}
+
+/* Spotify. */
+button[class*='border-[#1DB954]'] {
+  border-color: rgb(29 185 84 / 0.45) !important;
+  background-color: rgb(29 185 84 / 0.08) !important;
+  background-image: none;
+  color: rgb(30 215 96) !important;
+}
+button[class*='border-[#1DB954]']:hover:not(:disabled) {
+  background-color: rgb(29 185 84 / 0.16) !important;
+  box-shadow: var(--btn-shadow), 0 6px 18px -8px rgb(29 185 84 / 0.55);
 }
 
 /*
- * Variantes de botón con jerarquía (principal / secundario / fantasma). Usan
- * selectores más específicos que las reglas globales de arriba, que fuerzan
- * fondo, borde y color con !important. También sirven en enlaces (<a>).
+ * Jerarquía (principal / secundario / fantasma). bg-[#FFFFFF] en el markup
+ * equivale a principal. También sirven en enlaces (<a>).
  */
 .btn-primary,
 .btn-secondary,
@@ -156,82 +292,120 @@ button.btn-icon:hover:not(:disabled) {
   justify-content: center;
   gap: 0.5rem;
   min-height: 2.6rem;
-  padding: 0.6rem 1rem;
+  padding: 0.6rem 1.1rem;
   font-size: 0.875rem;
   font-weight: 500;
   white-space: nowrap;
-  border-radius: 0.25rem;
-  transition: background-color var(--ui-transition-fast), border-color var(--ui-transition-fast), color var(--ui-transition-fast);
+  border-radius: var(--btn-radius);
+  transition:
+    background-color var(--ui-transition-fast),
+    border-color var(--ui-transition-fast),
+    color var(--ui-transition-fast),
+    transform var(--ui-transition-fast),
+    box-shadow var(--ui-transition-fast);
 }
 
 button.btn-primary,
-a.btn-primary {
+a.btn-primary,
+button[class~='bg-[#FFFFFF]'],
+button.player-play {
   border: 1px solid #ffffff !important;
-  background-color: #ffffff !important;
-  color: rgb(var(--c-surface)) !important;
+  background-color: #f1f3f5 !important;
+  background-image: linear-gradient(180deg, #ffffff 0%, #e3e7eb 100%);
+  color: rgb(var(--c-bg)) !important;
+  font-weight: 500;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
+    0 6px 18px -10px rgba(255, 255, 255, 0.5);
 }
 button.btn-primary:hover:not(:disabled),
-a.btn-primary:hover {
-  border-color: rgb(var(--c-fg)) !important;
-  background-color: rgb(var(--c-fg)) !important;
+a.btn-primary:hover,
+button[class~='bg-[#FFFFFF]']:hover:not(:disabled),
+button.player-play:hover:not(:disabled) {
+  border-color: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: linear-gradient(180deg, #ffffff 0%, #eef1f4 100%);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.06),
+    0 8px 24px -8px rgb(var(--c-accent) / 0.6);
 }
-button.btn-primary:disabled {
+button.btn-primary:disabled,
+button[class~='bg-[#FFFFFF]']:disabled {
   border-color: rgb(var(--c-line)) !important;
   background-color: rgb(var(--c-line)) !important;
+  background-image: none;
   color: rgb(var(--c-muted)) !important;
+  box-shadow: none;
   opacity: 1;
 }
 
 button.btn-secondary,
 a.btn-secondary {
-  border: 1px solid rgb(var(--c-line)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
   background-color: rgb(var(--c-surface-2)) !important;
+  background-image: var(--btn-sheen);
   color: rgb(var(--c-fg)) !important;
+  box-shadow: var(--btn-shadow);
 }
 button.btn-secondary:hover:not(:disabled),
 a.btn-secondary:hover {
-  border-color: rgb(var(--c-line-strong)) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
   background-color: rgb(var(--c-line)) !important;
+  box-shadow: var(--btn-shadow-hover);
 }
 
 button.btn-ghost,
 a.btn-ghost {
   border: 1px solid transparent !important;
   background-color: transparent !important;
+  background-image: none;
   color: rgb(var(--c-muted)) !important;
+  box-shadow: none;
 }
 button.btn-ghost:hover:not(:disabled),
 a.btn-ghost:hover {
   border-color: transparent !important;
-  background-color: rgba(255, 255, 255, 0.05) !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
   color: rgb(var(--c-fg)) !important;
+  box-shadow: none;
 }
 
 /* Opciones de un grupo (preferencias de resultados): activa = rellena. */
 button.seg-option {
   min-height: 0;
-  padding: 0.375rem 0.75rem;
+  padding: 0.4rem 0.8rem;
   font-size: 0.875rem;
+  border-color: rgb(var(--c-line)) !important;
   background-color: transparent !important;
+  background-image: none;
   color: rgb(var(--c-muted)) !important;
+  box-shadow: none;
 }
 button.seg-option:hover:not(:disabled) {
   border-color: rgb(var(--c-line-strong)) !important;
-  background-color: rgba(255, 255, 255, 0.04) !important;
+  background-color: rgba(255, 255, 255, 0.05) !important;
   color: rgb(var(--c-fg)) !important;
+  box-shadow: none;
 }
 button.seg-option[aria-pressed='true'],
 button.seg-option[aria-pressed='true']:hover:not(:disabled) {
-  border-color: rgb(var(--c-fg)) !important;
+  border-color: #ffffff !important;
   background-color: rgb(var(--c-fg)) !important;
+  background-image: linear-gradient(180deg, #ffffff 0%, #e3e7eb 100%);
   color: rgb(var(--c-bg)) !important;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px -8px rgb(var(--c-accent) / 0.5);
 }
 /* Formatos visibles: los ocultos, con borde discontinuo y tachados. */
 button.seg-toggle[aria-pressed='true'],
 button.seg-toggle[aria-pressed='true']:hover:not(:disabled) {
   border-color: rgb(var(--c-line-strong)) !important;
-  background-color: transparent !important;
+  background-color: rgb(var(--c-surface-2)) !important;
+  background-image: var(--btn-sheen);
   color: rgb(var(--c-fg)) !important;
+  box-shadow: var(--btn-shadow);
 }
 button.seg-toggle[aria-pressed='false'] {
   border-style: dashed !important;
@@ -239,29 +413,136 @@ button.seg-toggle[aria-pressed='false'] {
   text-decoration: line-through;
 }
 
+/*
+ * Selector segmentado / pestañas (modos de la biblioteca, secciones, grupos
+ * de playlists, pestañas abiertas). Contenedor hundido tipo cápsula y la
+ * opción activa «levantada» con un brillo sutil; sin bordes por botón.
+ * El display lo pone el markup (flex / inline-flex).
+ */
+.seg {
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgb(var(--c-line) / 0.8);
+  border-radius: 0.875rem;
+  background-color: rgb(var(--c-sunken));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.seg-tab,
+button.seg-tab {
+  position: relative;
+  min-height: 0;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  border: 1px solid transparent !important;
+  border-radius: 0.625rem;
+  background-color: transparent !important;
+  background-image: none;
+  color: rgb(var(--c-muted)) !important;
+  box-shadow: none;
+  transition:
+    color var(--ui-transition-fast),
+    background-color var(--ui-transition-fast),
+    box-shadow var(--ui-transition-fast);
+}
+.seg-tab:hover,
+button.seg-tab:hover:not(:disabled) {
+  border-color: transparent !important;
+  background-color: rgba(255, 255, 255, 0.045) !important;
+  color: rgb(var(--c-fg)) !important;
+  box-shadow: none;
+}
+.seg-tab:focus-visible {
+  outline: 2px solid rgb(var(--c-accent-2) / 0.55);
+  outline-offset: 1px;
+}
+.seg-tab[aria-pressed='true'],
+.seg-tab[aria-selected='true'],
+.seg-tab[aria-current='page'],
+button.seg-tab[aria-pressed='true']:hover:not(:disabled),
+button.seg-tab[aria-selected='true']:hover:not(:disabled),
+button.seg-tab[aria-current='page']:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.07) !important;
+  background-color: rgb(var(--c-surface-2)) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 60%);
+  color: rgb(var(--c-fg)) !important;
+  font-weight: 500;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 4px 14px -6px rgb(var(--c-accent) / 0.35);
+}
+/* Punto de acento bajo la opción activa. */
+.seg-tab[aria-pressed='true']::after,
+.seg-tab[aria-selected='true']::after,
+.seg-tab[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 14px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgb(var(--c-accent));
+  transform: translateX(-50%);
+  box-shadow: 0 0 8px rgb(var(--c-accent) / 0.8);
+}
+button.seg-tab:active:not(:disabled) {
+  transform: none;
+}
+
+/* Cápsula de actividad del navbar; los colores los pone el componente con variables. */
+button.activity-pill,
+button.activity-pill:hover:not(:disabled) {
+  min-height: 0;
+  padding: 0 0.75rem;
+  border: 1px solid var(--pill-border) !important;
+  background-color: var(--pill-bg) !important;
+  color: var(--pill-fg) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 60%);
+  box-shadow: var(--btn-shadow);
+}
+button.activity-pill:hover:not(:disabled) {
+  filter: brightness(1.25);
+  box-shadow: var(--btn-shadow-hover);
+}
+
 /* Botón «Descargar» de cada resultado; el recomendado, relleno. */
 button.result-dl {
   min-height: 0;
   padding: 0.375rem 0.625rem;
   font-size: 11px;
-  background-color: transparent !important;
-  border-color: rgb(var(--c-line-strong)) !important;
 }
 button.result-dl.is-best {
-  border-color: rgb(var(--c-fg)) !important;
+  border-color: #ffffff !important;
   background-color: rgb(var(--c-fg)) !important;
+  background-image: linear-gradient(180deg, #ffffff 0%, #e3e7eb 100%);
   color: rgb(var(--c-bg)) !important;
 }
 button.result-dl.is-best:hover:not(:disabled) {
-  background-color: rgb(var(--c-fg) / 0.88) !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 18px -8px rgb(var(--c-accent) / 0.6);
 }
-button.result-dl.is-retry {
+button.result-dl.is-retry,
+button.result-dl.is-retry:hover:not(:disabled) {
   border-color: rgb(252 211 77 / 0.45) !important;
+  background-color: rgb(252 211 77 / 0.08) !important;
+  background-image: none;
   color: rgb(252 211 77) !important;
 }
-button.result-dl.is-done {
+button.result-dl.is-retry:hover:not(:disabled) {
+  background-color: rgb(252 211 77 / 0.16) !important;
+}
+button.result-dl.is-done,
+button.result-dl.is-done:hover:not(:disabled) {
   border-color: rgb(52 211 153 / 0.4) !important;
+  background-color: rgb(52 211 153 / 0.08) !important;
+  background-image: none;
   color: rgb(110 231 183) !important;
+}
+button.result-dl.is-done:hover:not(:disabled) {
+  background-color: rgb(52 211 153 / 0.16) !important;
 }
 
 /* Botón dentro de un toast («Ir a la canción»). */
@@ -272,10 +553,28 @@ button.toast-action {
   font-weight: 500;
   border: 1px solid rgb(var(--c-accent) / 0.45) !important;
   background-color: rgb(var(--c-accent) / 0.1) !important;
+  background-image: none;
   color: rgb(var(--c-accent)) !important;
+  box-shadow: none;
 }
 button.toast-action:hover {
+  border-color: rgb(var(--c-accent) / 0.7) !important;
   background-color: rgb(var(--c-accent) / 0.2) !important;
+  box-shadow: 0 6px 18px -8px rgb(var(--c-accent) / 0.6);
+}
+
+/* El hueco entre toasts no bloquea clics; solo los toasts en sí. */
+.Toastify__toast-container {
+  pointer-events: none;
+}
+.Toastify__toast {
+  pointer-events: auto;
+  transition: opacity 150ms ease;
+}
+/* Ratón encima (ver useToastPassThrough): casi invisible y deja pasar clics. */
+.Toastify__toast.toast-ghost {
+  opacity: 0.08;
+  pointer-events: none;
 }
 
 /* Tarjeta resaltada al llegar desde un toast. */
@@ -335,11 +634,14 @@ button.dl-pill-cancel {
   padding: 0 0.5rem;
   border: none !important;
   border-left: 1px solid rgb(var(--c-accent) / 0.3) !important;
-  border-radius: 0;
+  border-radius: 0 !important;
   background-color: transparent !important;
+  background-image: none;
   color: rgb(var(--c-muted)) !important;
+  box-shadow: none;
 }
 button.dl-pill-cancel:hover {
+  box-shadow: none;
   background-color: rgb(242 139 130 / 0.14) !important;
   color: rgb(242 139 130) !important;
 }
@@ -396,9 +698,13 @@ select:hover:not(:disabled) {
    ========================================================================== */
 
 input:focus,
-select:focus,
-button:focus-visible {
+select:focus {
   outline: 3px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+button:focus-visible {
+  outline: 2px solid rgb(var(--c-accent) / 0.7);
   outline-offset: 2px;
 }
 
@@ -525,30 +831,30 @@ body::-webkit-scrollbar {
    Reproductor propio (AudioPlayer)
    ========================================================================== */
 
+/* El color lo comparte con .btn-primary (ver Buttons). */
 button.player-play {
   min-height: 0;
   padding: 0;
-  border: none !important;
-  background-color: #ffffff !important;
-  color: rgb(var(--c-surface)) !important;
-}
-
-button.player-play:hover:not(:disabled) {
-  border-color: transparent !important;
-  background-color: rgb(var(--c-fg)) !important;
 }
 
 /* Botones laterales del transporte (shuffle/anterior/siguiente): círculo sombreado. */
 button.player-side {
-  background-color: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  background-image: var(--btn-sheen);
+  box-shadow: var(--btn-shadow);
 }
 
 button.player-side:hover:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: var(--btn-shadow-hover);
 }
 
 button.player-side.is-active {
-  background-color: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgb(var(--c-accent) / 0.4) !important;
+  background-color: rgb(var(--c-accent) / 0.14) !important;
+  color: rgb(var(--c-accent)) !important;
 }
 
 input[type="range"].player-range {
@@ -620,9 +926,11 @@ button.track-select {
   margin-top: 0.15rem;
   padding: 0;
   border: 1.5px solid rgb(var(--c-line-strong)) !important;
-  border-radius: 4px;
+  border-radius: 0.4rem !important;
   background-color: transparent !important;
+  background-image: none;
   color: transparent !important;
+  box-shadow: none;
 }
 button.track-select.is-compact {
   width: 1.5rem;
@@ -633,12 +941,15 @@ button.track-select:hover:not(:disabled) {
   border-color: rgb(var(--c-muted)) !important;
   background-color: rgba(255, 255, 255, 0.04) !important;
   color: rgb(var(--c-dim)) !important;
+  box-shadow: none;
 }
 button.track-select[aria-pressed='true'],
 button.track-select[aria-pressed='true']:hover:not(:disabled) {
-  border-color: rgb(var(--c-fg)) !important;
+  border-color: #ffffff !important;
   background-color: rgb(var(--c-fg)) !important;
+  background-image: linear-gradient(180deg, #ffffff 0%, #e3e7eb 100%);
   color: rgb(var(--c-bg)) !important;
+  box-shadow: 0 0 0 3px rgb(var(--c-accent) / 0.15);
 }
 
 /* Tarjeta seleccionada: borde claro, sin halos. */
@@ -659,12 +970,15 @@ button.track-fold {
   padding: 0;
   border: none !important;
   background-color: transparent !important;
+  background-image: none;
   color: rgb(var(--c-muted)) !important;
+  box-shadow: none;
 }
 button.track-fold:hover:not(:disabled) {
   border: none !important;
-  background-color: rgba(255, 255, 255, 0.06) !important;
+  background-color: rgba(255, 255, 255, 0.07) !important;
   color: rgb(var(--c-fg)) !important;
+  box-shadow: none;
 }
 
 /* Pista plegada: una sola línea. */

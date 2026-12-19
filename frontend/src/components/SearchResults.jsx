@@ -1,8 +1,9 @@
 import AudioPlayer from './AudioPlayer'
 import PreviewButton from './PreviewButton'
+import SpotifyEmbed from './SpotifyEmbed'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckCircle2, ChevronDown, Copy, FolderOpen, Gem, RefreshCw, Zap } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Copy, FolderOpen, Gem, RefreshCw, Search, X, Zap } from 'lucide-react'
 import { apiUrl, requestJson } from '../api/client'
 import { toast } from 'react-toastify'
 import { Checkbox, Chip } from './ui'
@@ -10,8 +11,31 @@ import PlaylistSelectModal from './PlaylistSelectModal'
 import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
-import { extOf, pickBest, pickBestQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
-import { fileStem, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
+import { extOf, observedQueuesFrom, pickBest, pickBestQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
+import { fileStem, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, spotifyQueriesFor, splitPath } from '../utils/resultFormat'
+
+// Coincidencias de Spotify ya buscadas (búsquedas → track), para no repetir peticiones.
+const spotifyMatchCache = new Map()
+
+// Vista de página (búsqueda directa en Soulseek): cuántas filas se pintan de una vez.
+const PAGE_CHUNK = 150
+
+const PAGE_SORTS = [
+  { id: 'relevance', label: 'Relevancia' },
+  { id: 'quality', label: 'Calidad' },
+  { id: 'size', label: 'Tamaño' },
+  { id: 'speed', label: 'Velocidad' },
+  { id: 'user', label: 'Usuario' },
+  { id: 'name', label: 'Nombre' },
+]
+
+const PAGE_COMPARATORS = {
+  quality: (a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0) || (Number(b.size) || 0) - (Number(a.size) || 0),
+  size: (a, b) => (Number(b.size) || 0) - (Number(a.size) || 0),
+  speed: (a, b) => (Number(b.speed) || 0) - (Number(a.speed) || 0),
+  user: (a, b) => String(a.username || '').localeCompare(String(b.username || ''), undefined, { sensitivity: 'base' }),
+  name: (a, b) => splitPath(a.filename || '').base.localeCompare(splitPath(b.filename || '').base, undefined, { sensitivity: 'base', numeric: true }),
+}
 
 function formatEta(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return null
@@ -54,17 +78,63 @@ export default function SearchResults({
   onCancelDownload,
   onRefreshSearch,
   onCancelSearch,
+  variant = 'card',  // 'page': lista completa a todo el ancho, con filtros propios
 }) {
   const s = search
+  const page = variant === 'page'
   const rawResults = s.raw?.results
+  // En la vista de página se ven todos los formatos: el filtro es el de la barra.
+  const rankFilters = page ? null : formatFilters
   // Ordenar miles de resultados es caro: solo cuando cambian ellos o las preferencias.
   const allResults = useMemo(
-    () => rankResults(rawResults || [], s.query, pickMode, formatPref, formatFilters),
-    [rawResults, s.query, pickMode, formatPref, formatFilters],
+    () => rankResults(rawResults || [], s.query, pickMode, formatPref, rankFilters),
+    [rawResults, s.query, pickMode, formatPref, rankFilters],
   )
+  const [pageText, setPageText] = useState('')
+  const [pageFormat, setPageFormat] = useState('all')
+  const [pageSort, setPageSort] = useState('relevance')
+  const [onlyFree, setOnlyFree] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(PAGE_CHUNK)
+  const moreRef = useRef(null)
+  const formatCounts = useMemo(() => {
+    if (!page) return []
+    const counts = new Map()
+    allResults.forEach((res) => {
+      const ext = extOf(res) || '?'
+      counts.set(ext, (counts.get(ext) || 0) + 1)
+    })
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])
+  }, [page, allResults])
+  const pageResults = useMemo(() => {
+    if (!page) return allResults
+    const words = pageText.toLowerCase().split(/\s+/).filter(Boolean)
+    const filtered = allResults.filter((res) => {
+      if (pageFormat !== 'all' && (extOf(res) || '?') !== pageFormat) return false
+      if (onlyFree && res.freeSlot === false) return false
+      if (!words.length) return true
+      const haystack = `${res.filename || ''} ${res.username || ''}`.toLowerCase()
+      return words.every((word) => haystack.includes(word))
+    })
+    const compare = PAGE_COMPARATORS[pageSort]
+    return compare ? [...filtered].sort(compare) : filtered
+  }, [page, allResults, pageText, pageFormat, pageSort, onlyFree])
+  // Al cambiar filtros u orden se vuelve al primer bloque de filas.
+  useEffect(() => {
+    setVisibleCount(PAGE_CHUNK)
+  }, [pageText, pageFormat, pageSort, onlyFree])
+  // Más filas al acercarse al final de la lista.
+  useEffect(() => {
+    const target = moreRef.current
+    if (!page || !target || typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setVisibleCount((count) => count + PAGE_CHUNK)
+    }, { rootMargin: '800px 0px' })
+    observer.observe(target)
+    return () => observer.disconnect()
+  })
   const bestPick = useMemo(
-    () => pickBest(allResults, pickMode, formatPref, formatFilters),
-    [allResults, pickMode, formatPref, formatFilters],
+    () => pickBest(allResults, pickMode, formatPref, rankFilters),
+    [allResults, pickMode, formatPref, rankFilters],
   )
   // Estado online de los usuarios: solo de los primeros resultados, y la clave
   // solo cambia cuando cambia ese top (no en cada sondeo).
@@ -73,14 +143,16 @@ export default function SearchResults({
   )].slice(0, 25).sort().join("\u001f"), [allResults])
   const [presences, setPresences] = useState({})
   // La fuente que se bajaría antes (hueco libre o cola corta, usuario activo, rápida).
+  // Puesto real en la cola de cada usuario al que ya se le pidió algo (manda sobre su «libre»).
+  const observedQueues = useMemo(() => observedQueuesFrom(previews), [previews])
   const fastestPick = useMemo(
-    () => pickFastest(allResults, presences, formatPref),
-    [allResults, presences, formatPref],
+    () => pickFastest(allResults, presences, formatPref, observedQueues),
+    [allResults, presences, formatPref, observedQueues],
   )
   // La de más calidad, independientemente del modo de orden elegido.
   const qualityPick = useMemo(
-    () => pickBestQuality(allResults, presences, formatPref, formatFilters),
-    [allResults, presences, formatPref, formatFilters],
+    () => pickBestQuality(allResults, presences, formatPref, rankFilters),
+    [allResults, presences, formatPref, rankFilters],
   )
   const [openSavePlaylistMenu, setOpenSavePlaylistMenu] = useState(null)
   const audioRef = useRef(null)
@@ -114,6 +186,38 @@ export default function SearchResults({
     }
     setContextMenu(null)
     setFolderTarget({ username: res.username, directory, filename: res.filename })
+  }
+
+  // Embed de Spotify por resultado (vista de página): { [usuario|archivo]: { status, data, error } }.
+  const [spotifyLookups, setSpotifyLookups] = useState({})
+  const toggleSpotify = async (res, key) => {
+    if (spotifyLookups[key]) {
+      setSpotifyLookups(({ [key]: _closed, ...rest }) => rest)
+      return
+    }
+    const queries = spotifyQueriesFor(res.filename || '')
+    const cacheKey = queries.join('\u001f')
+    const set = (value) => setSpotifyLookups((previous) => ({ ...previous, [key]: value }))
+    if (!queries.length) {
+      set({ status: 'error', error: 'No se pudo sacar el nombre del archivo.' })
+      return
+    }
+    if (spotifyMatchCache.has(cacheKey)) {
+      set({ status: 'ok', data: spotifyMatchCache.get(cacheKey) })
+      return
+    }
+    set({ status: 'loading' })
+    try {
+      const params = new URLSearchParams()
+      queries.forEach((q) => params.append('q', q))
+      const data = await requestJson(`/api/spotify/find-track?${params}`)
+      spotifyMatchCache.set(cacheKey, data)
+      setSpotifyLookups((previous) => (previous[key] ? { ...previous, [key]: { status: 'ok', data } } : previous))
+    } catch (error) {
+      setSpotifyLookups((previous) => (previous[key]
+        ? { ...previous, [key]: { status: 'error', error: error.message || 'No se encontró en Spotify.' } }
+        : previous))
+    }
   }
 
   const copyPath = async (res) => {
@@ -186,9 +290,14 @@ export default function SearchResults({
     )
   }
 
-  // La recomendada, la de mejor calidad y la más rápida van arriba del todo, como filas normales.
-  const pinned = [bestPick, qualityPick, fastestPick].filter((res, index, list) => res && list.indexOf(res) === index)
-  const results = pinned.length ? [...pinned, ...allResults.filter((res) => !pinned.includes(res))] : allResults
+  // La recomendada, la de mejor calidad y la más rápida van arriba del todo, como filas normales
+  // (en la vista de página, solo con el orden por relevancia y si pasan los filtros).
+  const baseResults = page ? pageResults : allResults
+  const pinned = page && pageSort !== 'relevance'
+    ? []
+    : [bestPick, qualityPick, fastestPick].filter((res, index, list) => res && list.indexOf(res) === index && baseResults.includes(res))
+  const ordered = pinned.length ? [...pinned, ...baseResults.filter((res) => !pinned.includes(res))] : baseResults
+  const results = page ? ordered.slice(0, visibleCount) : ordered
   // Si hay un preview transfiriéndose en este bloque no lo cerramos al
   // completarse la descarga: el reproductor no debe desaparecer mientras
   // se escucha. Un preview ya descargado no fuerza el bloque abierto.
@@ -200,27 +309,8 @@ export default function SearchResults({
     download.username === res.username && download.filename === res.filename
   )
 
-  return (
-    <details
-      key={s.searchId}
-      open={!collapsed && (!trackDownloaded || hasActivePreview)}
-      onToggle={(event) => {
-        const isOpen = event.currentTarget.open
-        onToggleCollapsed(s.searchId, isOpen)
-      }}
-      className="group rounded-md border border-line bg-sunken"
-    >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-2.5 py-2 text-[11px] text-muted [&::-webkit-details-marker]:hidden">
-        <span style={{ fontFamily: FONT_MONO }}>
-          {total} {total === 1 ? 'resultado' : 'resultados'} en Soulseek
-          {inLibraryCount > 0 && (
-            <span className="ml-2 text-emerald-400">· {inLibraryCount} ya en tu biblioteca</span>
-          )}
-        </span>
-        <ChevronDown size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-180" />
-      </summary>
-      <div className="border-t border-line">
-      <div className="max-h-[300px] divide-y divide-line overflow-y-auto">
+  const rows = (
+      <div className={page ? 'divide-y divide-line' : 'max-h-[300px] divide-y divide-line overflow-y-auto'}>
       {results.map((res, i) => {
         const resultDownload = getDownloadForResult(res)
         const activePreview = previews[`${res.username}|${res.filename}`]
@@ -241,12 +331,13 @@ export default function SearchResults({
         const isBest = res === bestPick
         const isFastest = res === fastestPick
         const isTopQuality = res === qualityPick
-        const availability = sourceAvailability(res, presences[res.username])
+        const availability = sourceAvailability(res, presences[res.username], observedQueues)
         const pickKey = `${res.username}|${res.filename}`
         const isPicked = trackSelected && (pickedKeys ? pickedKeys.includes(pickKey) : isBest)
         const inLibrary = isInLibrary(res)
         const duration = formatResultDuration(res)
         const isTransferring = isThisPreview && ['encolando', 'descargando'].includes(activePreview.state)
+        const spotifyLookup = page ? spotifyLookups[pickKey] : null
         return (
         <div
           key={`${res.username || 'unknown'}|${res.filename || res.path || i}|${res.size || 0}`}
@@ -387,8 +478,37 @@ export default function SearchResults({
                 onCancel={() => onCancelPreview(res)}
                 isBest={isBest}
               />
+              {page && (
+                <button
+                  type="button"
+                  onClick={() => toggleSpotify(res, pickKey)}
+                  aria-pressed={Boolean(spotifyLookup)}
+                  title={spotifyLookup ? 'Cerrar el reproductor de Spotify' : 'Buscar la canción en Spotify y escucharla ahí'}
+                  className={`rounded border px-2 py-1 text-[10px] font-medium transition-colors ${spotifyLookup
+                    ? 'border-[#1DB954]/60 bg-[#1DB954]/10 text-[#1DB954]'
+                    : 'border-line text-muted hover:border-[#1DB954]/50 hover:text-[#1DB954]'}`}
+                >
+                  {spotifyLookup?.status === 'loading' ? 'Buscando…' : 'Spotify'}
+                </button>
+              )}
             </div>
           </div>
+
+          {spotifyLookup?.status === 'error' && (
+            <p className="mt-2 text-[11px] text-amber-300">{spotifyLookup.error}</p>
+          )}
+          {spotifyLookup?.status === 'ok' && (
+            <div className="mt-2">
+              <p className="mb-1 truncate text-[10.5px] text-muted" title="Coincidencia encontrada en Spotify">
+                Spotify: {[spotifyLookup.data.artists, spotifyLookup.data.track_name].filter(Boolean).join(' — ')}
+              </p>
+              <SpotifyEmbed
+                trackId={spotifyLookup.data.track_key}
+                spotifyUrl={`https://open.spotify.com/track/${spotifyLookup.data.track_key}`}
+                open
+              />
+            </div>
+          )}
 
           {isTransferring && (
             <div className="mt-2">
@@ -541,7 +661,10 @@ export default function SearchResults({
         )
       })}
       </div>
-      </div>
+  )
+
+  const overlays = (
+    <>
       {contextMenu && createPortal(
         <div
           role="menu"
@@ -613,6 +736,103 @@ export default function SearchResults({
         onDiscardPreview={onDiscardPreview}
         storedFileStreamUrl={storedFileStreamUrl}
       />
+    </>
+  )
+
+  if (page) {
+    const hiddenCount = baseResults.length - results.length
+    const chipClass = (on) => `rounded-full border px-2.5 py-1 text-[11px] transition-colors ${on
+      ? 'border-accent/60 bg-accent/15 text-accent'
+      : 'border-line text-muted hover:border-line-strong hover:text-fg'}`
+    return (
+      <div className="rounded-lg border border-line bg-sunken">
+        <div className="sticky z-10 space-y-2.5 rounded-t-lg border-b border-line bg-sunken/95 px-3 py-3 backdrop-blur" style={{ top: 'var(--topbar-h, 0px)' }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-w-[12rem] flex-1 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 focus-within:border-accent/70">
+              <Search size={14} className="shrink-0 text-dim" />
+              <input
+                type="text"
+                value={pageText}
+                onChange={(event) => setPageText(event.target.value)}
+                placeholder="Filtrar por archivo, carpeta o usuario"
+                className="min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
+              />
+              {pageText && (
+                <button type="button" onClick={() => setPageText('')} className="text-dim hover:text-fg" aria-label="Borrar filtro">
+                  <X size={14} />
+                </button>
+              )}
+            </label>
+            <select
+              value={pageSort}
+              onChange={(event) => setPageSort(event.target.value)}
+              className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-fg outline-none focus:border-accent/70"
+              aria-label="Ordenar resultados"
+            >
+              {PAGE_SORTS.map((sort) => <option key={sort.id} value={sort.id}>Orden: {sort.label}</option>)}
+            </select>
+            <button type="button" onClick={() => setOnlyFree((value) => !value)} className={chipClass(onlyFree)} title="Ocultar usuarios sin hueco libre (con cola)">
+              <Zap size={11} className="mr-1 inline" />Sin cola
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5" style={{ fontFamily: FONT_MONO }}>
+            <button type="button" onClick={() => setPageFormat('all')} className={chipClass(pageFormat === 'all')}>
+              Todos · {total}
+            </button>
+            {formatCounts.map(([ext, count]) => (
+              <button key={ext} type="button" onClick={() => setPageFormat(pageFormat === ext ? 'all' : ext)} className={chipClass(pageFormat === ext)}>
+                {ext.toUpperCase()} · {count}
+              </button>
+            ))}
+            <span className="ml-auto text-[11px] text-muted">
+              {stillSearching && <span className="mr-2 text-amber-300">buscando…</span>}
+              {baseResults.length === total ? `${total} resultados` : `${baseResults.length} de ${total}`}
+              {inLibraryCount > 0 && <span className="ml-2 text-emerald-400">· {inLibraryCount} en tu biblioteca</span>}
+            </span>
+          </div>
+        </div>
+        {baseResults.length === 0 ? (
+          <p className="px-3 py-6 text-center text-sm text-muted">Ningún resultado coincide con los filtros.</p>
+        ) : rows}
+        {hiddenCount > 0 && (
+          <div ref={moreRef} className="border-t border-line p-2 text-center">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((count) => count + PAGE_CHUNK)}
+              className="rounded border border-line px-3 py-1.5 text-xs text-muted transition-colors hover:border-line-strong hover:text-fg"
+            >
+              Mostrar más · quedan {hiddenCount}
+            </button>
+          </div>
+        )}
+        {overlays}
+      </div>
+    )
+  }
+
+  return (
+    <details
+      key={s.searchId}
+      open={!collapsed && (!trackDownloaded || hasActivePreview)}
+      onToggle={(event) => {
+        const isOpen = event.currentTarget.open
+        onToggleCollapsed(s.searchId, isOpen)
+      }}
+      className="group rounded-md border border-line bg-sunken"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-2.5 py-2 text-[11px] text-muted [&::-webkit-details-marker]:hidden">
+        <span style={{ fontFamily: FONT_MONO }}>
+          {total} {total === 1 ? 'resultado' : 'resultados'} en Soulseek
+          {inLibraryCount > 0 && (
+            <span className="ml-2 text-emerald-400">· {inLibraryCount} ya en tu biblioteca</span>
+          )}
+        </span>
+        <ChevronDown size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-180" />
+      </summary>
+      <div className="border-t border-line">
+        {rows}
+      </div>
+      {overlays}
     </details>
   )
 }

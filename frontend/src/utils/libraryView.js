@@ -4,6 +4,11 @@ import { ROOT_PLAYLIST } from '../player/buildPlaylists'
 // Elementos especiales del árbol lateral (las playlists usan su ruta de carpeta).
 export const ALL_KEY = '__all__'
 export const ROOT_KEY = '__root__'
+// Archivos temporales (previews de Soulseek, descargas externas sin guardar): una
+// playlist más del lateral. No es destino de arrastre: se sale de ella, no se entra.
+export const TEMP_KEY = '__temp__'
+export const TEMP_PLAYLIST = 'Temporales'
+export const TEMP_SOURCE = 'temporales'
 
 const byName = (a, b) => a.name.localeCompare(b.name)
 // Canciones de más antigua a más nueva según cuándo se añadieron a la biblioteca;
@@ -40,7 +45,7 @@ export function filesForKey(tree, key) {
 
 /** Subplaylists directas de una carpeta, ordenadas. */
 export function childFolders(tree, key) {
-  if (key === ALL_KEY || key === ROOT_KEY) return []
+  if (key === ALL_KEY || key === ROOT_KEY || key === TEMP_KEY) return []
   const node = nodeAt(tree, key)
   return node ? Object.keys(node.folders).sort((a, b) => a.localeCompare(b)).map((name) => `${key}/${name}`) : []
 }
@@ -60,12 +65,13 @@ export function keyOfFile(path) {
 export function labelForKey(key) {
   if (key === ALL_KEY) return 'Todas las canciones'
   if (key === ROOT_KEY) return ROOT_PLAYLIST
+  if (key === TEMP_KEY) return TEMP_PLAYLIST
   return key.split('/').pop()
 }
 
 /** Destino de carpeta al soltar sobre un elemento ('' = sin playlist; null = no admite). */
 export function dropTargetForKey(key) {
-  if (key === ALL_KEY) return null
+  if (key === ALL_KEY || key === TEMP_KEY) return null
   if (key === ROOT_KEY) return ''
   return key
 }

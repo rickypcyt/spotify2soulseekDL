@@ -1,7 +1,7 @@
-import { ChevronRight, Folder, FolderPlus, Inbox, Library, ListMusic, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, Clock3, Folder, FolderPlus, Inbox, Library, ListMusic, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { FONT_MONO, getFolderStats, isLibraryFileDrag } from '../constants'
-import { ALL_KEY, ROOT_KEY, collectFiles, dropTargetForKey, keyOfFile, nodeAt, readDraggedFiles } from '../utils/libraryView'
+import { ALL_KEY, ROOT_KEY, TEMP_KEY, collectFiles, dropTargetForKey, keyOfFile, nodeAt, readDraggedFiles } from '../utils/libraryView'
 
 const EXPANDED_KEY = 'soulseek.library.expanded'
 
@@ -37,6 +37,8 @@ export default function LibrarySidebar({
   onCreateFolder,
   onRenameFolder,
   onDeleteFolder,
+  tempCount = null, // null = sin playlist de temporales (vista de solo lectura)
+  onCleanupTemp,
 }) {
   const [expanded, setExpanded] = useState(readExpanded)
   const [dragOverKey, setDragOverKey] = useState(null)
@@ -109,7 +111,7 @@ export default function LibrarySidebar({
   const itemClass = (key) => {
     const active = selectedKey === key
     const dropping = dragOverKey === key
-    return `group/item flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors ${
+    return `group/item flex w-full min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors ${
       dropping
         ? 'bg-accent/15 ring-2 ring-accent/60'
         : active
@@ -133,17 +135,8 @@ export default function LibrarySidebar({
         <div
           {...dropProps(path)}
           className={itemClass(path)}
-          style={{ paddingLeft: `${0.5 + depth * 0.9}rem` }}
+          style={depth ? { paddingLeft: `${0.375 + depth * 0.9}rem` } : undefined}
         >
-          <button
-            type="button"
-            onClick={() => hasChildren && toggle(path)}
-            aria-label={hasChildren ? (isOpen ? `Contraer ${name}` : `Expandir ${name}`) : undefined}
-            tabIndex={hasChildren ? 0 : -1}
-            className={`btn-icon flex h-6 w-5 shrink-0 items-center justify-center !p-0 text-muted ${hasChildren ? 'hover:text-fg' : 'invisible'}`}
-          >
-            <ChevronRight size={15} className={`transition-transform ${isOpen ? 'rotate-90' : ''}`} />
-          </button>
           {editing?.path === path ? (
             <input
               autoFocus
@@ -170,6 +163,16 @@ export default function LibrarySidebar({
                   {hasChildren ? 'Carpeta' : 'Playlist'} · {stats.files}
                 </span>
               </span>
+            </button>
+          )}
+          {hasChildren && (
+            <button
+              type="button"
+              onClick={() => toggle(path)}
+              aria-label={isOpen ? `Contraer ${name}` : `Expandir ${name}`}
+              className="btn-icon flex h-7 w-6 shrink-0 items-center justify-center !p-0 text-muted hover:text-fg"
+            >
+              <ChevronRight size={15} className={`transition-transform ${isOpen ? 'rotate-90' : ''}`} />
             </button>
           )}
           {!readOnly && !editing && (
@@ -266,11 +269,10 @@ export default function LibrarySidebar({
         </form>
       )}
 
-      <nav className="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Playlists y carpetas">
+      <nav className="min-h-0 flex-1 overflow-y-auto p-1.5" aria-label="Playlists y carpetas">
         <ul className="space-y-0.5">
           <li>
             <div className={itemClass(ALL_KEY)}>
-              <span className="w-5 shrink-0" />
               <button type="button" onClick={() => onSelect(ALL_KEY)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
                 <Thumb icon={Library} />
                 <span className="min-w-0 flex-1">
@@ -280,10 +282,35 @@ export default function LibrarySidebar({
               </button>
             </div>
           </li>
+          {tempCount !== null && (
+            <li>
+              <div className={itemClass(TEMP_KEY)}>
+                <button type="button" onClick={() => onSelect(TEMP_KEY)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
+                  <Thumb icon={Clock3} accent={tempCount > 0} />
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate text-sm ${selectedKey === TEMP_KEY ? 'font-semibold text-accent' : 'text-fg'}`}>Temporales</span>
+                    <span className="block text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>Sin guardar · {tempCount}</span>
+                  </span>
+                </button>
+                {tempCount > 0 && onCleanupTemp && (
+                  <span className="hidden shrink-0 items-center group-focus-within/item:flex group-hover/item:flex">
+                    <button
+                      type="button"
+                      onClick={onCleanupTemp}
+                      title="Borrar todos los temporales"
+                      aria-label="Borrar todos los temporales"
+                      className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-red-300"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </span>
+                )}
+              </div>
+            </li>
+          )}
           {tree.files.length > 0 && (
             <li>
               <div {...dropProps(ROOT_KEY)} className={itemClass(ROOT_KEY)}>
-                <span className="w-5 shrink-0" />
                 <button type="button" onClick={() => onSelect(ROOT_KEY)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
                   <Thumb icon={Inbox} />
                   <span className="min-w-0 flex-1">

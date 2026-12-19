@@ -1,8 +1,8 @@
-import { FolderInput, ImagePlus, Music, Pause, Play, Trash2, X } from 'lucide-react'
+import { FolderInput, FolderOpen, ImagePlus, Music, Pause, Play, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
-import { displayTitle, formatClock, keyOfFile, labelForKey, playlistOf } from '../utils/libraryView'
+import { TEMP_KEY, TEMP_PLAYLIST, displayTitle, formatClock, keyOfFile, labelForKey, playlistOf } from '../utils/libraryView'
 import CoverLightbox from './CoverLightbox'
 import LibraryAudioCard from './LibraryAudioCard'
 
@@ -27,6 +27,7 @@ export default function LibraryTrackInfo({
   onDeleteRequest,
   onClearSelection,
   onClose,
+  temp = false, // archivo de Temporales: sin herramientas de biblioteca, solo guardar/borrar
 }) {
   const player = usePlayerState()
   const [coverFailed, setCoverFailed] = useState(false)
@@ -124,7 +125,7 @@ export default function LibraryTrackInfo({
           {canPlay && (
             <button
               type="button"
-              onClick={() => (isCurrent ? player.actions.toggle() : player.actions.play(sourceId, playlistOf(file.path), file.path))}
+              onClick={() => (isCurrent ? player.actions.toggle() : player.actions.play(sourceId, temp ? TEMP_PLAYLIST : playlistOf(file.path), file.path))}
               aria-label={playing ? 'Pausar' : 'Reproducir'}
               className="player-play flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105"
             >
@@ -143,14 +144,32 @@ export default function LibraryTrackInfo({
 
         <button
           type="button"
-          onClick={() => onOpenPlaylist(keyOfFile(file.path))}
+          onClick={() => onOpenPlaylist(temp ? TEMP_KEY : keyOfFile(file.path))}
           className="btn-icon flex items-center gap-2 !p-0 text-left text-xs text-muted hover:text-fg"
         >
           <span className="uppercase tracking-wide text-dim">En</span>
-          <span className="truncate underline-offset-2 hover:underline">{labelForKey(keyOfFile(file.path))}</span>
+          <span className="truncate underline-offset-2 hover:underline">{labelForKey(temp ? TEMP_KEY : keyOfFile(file.path))}</span>
         </button>
 
-        {!readOnly && (
+        {!readOnly && temp && (
+          <div className="grid gap-2 border-t border-line pt-4">
+            <button type="button" onClick={onMoveRequest} className="flex items-center justify-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface hover:bg-fg">
+              <FolderInput size={16} /> Guardar en playlist…
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              {cardProps.onRevealFile && (
+                <button type="button" onClick={() => cardProps.onRevealFile(file.path)} className="flex items-center justify-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm text-fg transition-colors hover:bg-line">
+                  <FolderOpen size={15} /> Mostrar
+                </button>
+              )}
+              <button type="button" onClick={onDeleteRequest} className={`flex items-center justify-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm text-muted transition-colors hover:border-red-400/60 hover:text-red-300 ${cardProps.onRevealFile ? '' : 'col-span-2'}`}>
+                <Trash2 size={15} /> Borrar
+              </button>
+            </div>
+            <p className="text-xs text-dim">Archivo temporal: arrástralo a una playlist de la izquierda para guardarlo.</p>
+          </div>
+        )}
+        {!readOnly && !temp && (
           <div className="border-t border-line pt-4">
             <LibraryAudioCard
               key={file.path}

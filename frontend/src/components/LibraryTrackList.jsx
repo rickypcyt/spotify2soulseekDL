@@ -1,10 +1,11 @@
-import { Clock3, Folder, FolderInput, ListMusic, Music, Pause, Play, Search, Trash2 } from 'lucide-react'
+import { Clock3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
 import {
   ALL_KEY,
   ROOT_KEY,
+  TEMP_KEY,
   displayTitle,
   formatClock,
   formatTotalDuration,
@@ -55,6 +56,7 @@ export default function LibraryTrackList({
   metadataByPath,
   selection,
   onRowClick,
+  onShowDetails,
   sourceId,
   readOnly = false,
   search,
@@ -62,6 +64,9 @@ export default function LibraryTrackList({
   onMoveRequest,
   onDeleteRequest,
   onDeleteFolder,
+  dir = 'downloads', // carpeta de origen de lo que se arrastra ('previews' en Temporales)
+  playlistFor = playlistOf,
+  headerActions = null,
 }) {
   const player = usePlayerState()
   const playable = files.filter(isPlayableFile)
@@ -69,19 +74,21 @@ export default function LibraryTrackList({
   const totalDuration = files.reduce((sum, file) => sum + (Number(file.duration) || 0), 0)
   const headerCover = files.map((file) => coverFor(file.path)).find(Boolean) || ''
   const showPlaylistColumn = viewKey === ALL_KEY
-  const kind = viewKey === ALL_KEY ? 'Biblioteca' : viewKey === ROOT_KEY ? 'Canciones sueltas' : childKeys.length ? 'Carpeta' : 'Playlist'
-  const parentPath = viewKey !== ALL_KEY && viewKey !== ROOT_KEY && viewKey.includes('/') ? viewKey.slice(0, viewKey.lastIndexOf('/')) : ''
+  const isTemp = viewKey === TEMP_KEY
+  const kind = viewKey === ALL_KEY ? 'Biblioteca' : isTemp ? 'Sin guardar' : viewKey === ROOT_KEY ? 'Canciones sueltas' : childKeys.length ? 'Carpeta' : 'Playlist'
+  const parentPath = viewKey !== ALL_KEY && viewKey !== ROOT_KEY && !isTemp && viewKey.includes('/') ? viewKey.slice(0, viewKey.lastIndexOf('/')) : ''
 
   const isPlayingFrom = (file) => player.now?.sourceId === sourceId && player.now?.path === file.path
   const playFile = (file) => {
     if (isPlayingFrom(file)) player.actions.toggle()
-    else player.actions.play(sourceId, playlistOf(file.path), file.path)
+    else player.actions.play(sourceId, playlistFor(file.path), file.path)
   }
   const playingHere = playable.some(isPlayingFrom) && player.playing
 
+  // Formato y kbps solo desde lg: en pantallas medianas el título necesita el sitio.
   const gridCols = showPlaylistColumn
-    ? 'grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,0.6fr)_4.5rem_4rem_4.5rem]'
-    : 'grid-cols-[5.5rem_minmax(0,1fr)_4.5rem_4rem_4.5rem]'
+    ? 'grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,0.6fr)_4.5rem] lg:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,0.6fr)_4.5rem_4rem_4.5rem]'
+    : 'grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] lg:grid-cols-[5.5rem_minmax(0,1fr)_4.5rem_4rem_4.5rem]'
 
   return (
     <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
@@ -127,7 +134,8 @@ export default function LibraryTrackList({
                 <button type="button" onClick={() => onDeleteRequest([...selection])} className="btn-icon !p-0 underline hover:text-red-300">borrar</button>
               </span>
             )}
-            {!readOnly && viewKey !== ALL_KEY && viewKey !== ROOT_KEY && files.length === 0 && childKeys.length === 0 && onDeleteFolder && (
+            {headerActions}
+            {!readOnly && viewKey !== ALL_KEY && viewKey !== ROOT_KEY && !isTemp && files.length === 0 && childKeys.length === 0 && onDeleteFolder && (
               <button type="button" onClick={() => onDeleteFolder(viewKey)} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted hover:border-red-400/60 hover:text-red-300">
                 <Trash2 size={13} /> Eliminar playlist
               </button>
@@ -156,7 +164,7 @@ export default function LibraryTrackList({
         {files.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-muted">
             <ListMusic size={28} className="text-dim" />
-            {search ? 'Nada coincide con la búsqueda.' : readOnly ? 'No hay audio aquí.' : 'Esta lista está vacía. Arrastra canciones a su nombre en el panel izquierdo.'}
+            {search ? 'Nada coincide con la búsqueda.' : isTemp ? 'No hay archivos temporales. Aquí aparecen las previews y descargas que aún no has guardado en una playlist.' : readOnly ? 'No hay audio aquí.' : 'Esta lista está vacía. Arrastra canciones a su nombre en el panel izquierdo.'}
           </div>
         ) : (
           <div role="grid" aria-label={`Canciones de ${labelForKey(viewKey)}`} aria-multiselectable="true">
@@ -164,8 +172,8 @@ export default function LibraryTrackList({
               <span className="text-right">#</span>
               <span>Título</span>
               {showPlaylistColumn && <span>Playlist</span>}
-              <span>Formato</span>
-              <span className="text-right">kbps</span>
+              <span className="hidden lg:block">Formato</span>
+              <span className="hidden text-right lg:block">kbps</span>
               <span className="flex justify-end"><Clock3 size={13} aria-label="Duración" /></span>
             </div>
             {files.map((file, index) => {
@@ -186,7 +194,7 @@ export default function LibraryTrackList({
                   onDragStart={(event) => {
                     const paths = selected ? [...selection] : [file.path]
                     event.dataTransfer.effectAllowed = 'move'
-                    event.dataTransfer.setData(FILE_DRAG_TYPE, JSON.stringify({ dir: 'downloads', path: file.path, paths }))
+                    event.dataTransfer.setData(FILE_DRAG_TYPE, JSON.stringify({ dir, path: file.path, paths }))
                     setDragLabel(event, paths.length)
                   }}
                   onClick={(event) => onRowClick(file, index, event)}
@@ -234,10 +242,25 @@ export default function LibraryTrackList({
                   </span>
                   <span className="flex min-w-0 items-center gap-3">
                     <Cover src={coverFor(file.path)} size={40} />
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className={`block truncate font-medium ${current ? 'text-accent' : 'text-fg'}`} title={file.path}>{title}</span>
                       <span className="block truncate text-xs text-muted">{artist || (canPlay ? 'Artista desconocido' : 'No es audio')}</span>
                     </span>
+                    {onShowDetails && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onShowDetails(file, index)
+                        }}
+                        onDoubleClick={(event) => event.stopPropagation()}
+                        title="Mostrar detalles"
+                        aria-label={`Mostrar detalles de ${title}`}
+                        className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-full !p-0 text-muted transition-opacity hover:text-fg focus-visible:opacity-100 md:opacity-0 md:group-hover/row:opacity-100"
+                      >
+                        <Info size={15} />
+                      </button>
+                    )}
                   </span>
                   {showPlaylistColumn && (
                     <button
@@ -251,8 +274,8 @@ export default function LibraryTrackList({
                       {labelForKey(keyOfFile(file.path))}
                     </button>
                   )}
-                  <span className="text-xs text-muted" style={{ fontFamily: FONT_MONO }}>{extension}</span>
-                  <span className="text-right text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
+                  <span className="hidden text-xs text-muted lg:block" style={{ fontFamily: FONT_MONO }}>{extension}</span>
+                  <span className="hidden text-right text-xs text-muted lg:block" style={{ fontFamily: FONT_MONO }}>
                     {file.bitrate ? Math.round(file.bitrate / 1000) : ''}
                   </span>
                   <span className="flex items-center justify-end gap-1 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
@@ -264,7 +287,7 @@ export default function LibraryTrackList({
                             event.stopPropagation()
                             onMoveRequest(selected ? [...selection] : [file.path])
                           }}
-                          title="Mover a otra playlist"
+                          title={isTemp ? 'Guardar en una playlist' : 'Mover a otra playlist'}
                           aria-label={`Mover ${title}`}
                           className="btn-icon flex h-7 w-7 items-center justify-center !p-0 text-muted transition-colors hover:text-fg"
                         >
@@ -282,7 +305,7 @@ export default function LibraryTrackList({
       </div>
       {!readOnly && files.length > 0 && (
         <p className="border-t border-line px-4 py-2 text-[11px] text-dim">
-          Clic para ver detalles · Ctrl/Shift para elegir varias · doble clic para reproducir · arrastra a una playlist de la izquierda para mover
+          Clic para ver detalles · Ctrl/Shift para elegir varias · doble clic para reproducir · arrastra a una playlist de la izquierda para {isTemp ? 'guardarla' : 'mover'}
         </p>
       )}
     </section>
