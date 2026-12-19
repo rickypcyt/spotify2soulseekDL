@@ -48,6 +48,8 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 "track_name": track_name,
                 "artists": artists,
                 "cover_url": cover_url,
+                "size": size,
+                "bitrate": data.get("bitrate"),
             }
         return jsonify(body), status
 

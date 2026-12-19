@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createElement, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
 import { trackIdentity } from '../utils/spotify'
-import { formatElapsed, transferFailureReason, transferPhase } from '../utils/resultFormat'
+import { formatElapsed, previewStatusLabel, splitPath, transferFailureReason, transferPhase } from '../utils/resultFormat'
+import { scrollToTrack } from '../utils/trackNavigation'
+import ToastAction from '../components/ToastAction'
 
 function previewKey(username, filename) {
   return `${username}|${filename}`
@@ -30,7 +32,7 @@ function isFailedTransferState(state) {
   return s.includes('completed') && !s.includes('succeeded')
 }
 
-export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnostics }) {
+export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnostics, onSavedToLibrary }) {
   const [previews, setPreviews] = useState({})
   const previewTimers = useRef({})
   const previewFolders = useRef({})
@@ -50,6 +52,60 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
       Object.keys(timers).forEach((key) => delete timers[key])
     }
   }, [])
+
+  // ---- toasts: en proceso → terminada (con «Ir a la canción») o fallida ----
+  const toastIds = useRef({})
+  const tracksRef = useRef(tracks)
+  useEffect(() => {
+    tracksRef.current = tracks
+  }, [tracks])
+  const trackIndexOf = (key) => (key ? tracksRef.current.findIndex((track) => trackIdentity(track) === key) : -1)
+  const previewName = (preview) => `«${preview.trackName || splitPath(preview.filename).base}»`
+
+  useEffect(() => {
+    const ids = toastIds.current
+    Object.entries(previews).forEach(([key, preview]) => {
+      const id = ids[key]
+      if (['encolando', 'descargando'].includes(preview.state)) {
+        const render = `${previewName(preview)} · ${previewStatusLabel(preview)}`
+        if (id) toast.update(id, { render })
+        else ids[key] = toast.loading(render)
+        return
+      }
+      if (!id) return
+      delete ids[key]
+      if (preview.state === 'completado') {
+        const index = trackIndexOf(preview.ownerKey ?? preview.trackKey)
+        toast.update(id, {
+          render: index >= 0
+            ? createElement(ToastAction, {
+              message: `Descarga terminada: ${previewName(preview)}`,
+              actionLabel: 'Ir a la canción',
+              onAction: () => scrollToTrack(index),
+            })
+            : `Descarga terminada: ${previewName(preview)}`,
+          type: 'success',
+          isLoading: false,
+          autoClose: 7000,
+        })
+      } else {
+        toast.update(id, {
+          render: `No se pudo descargar ${previewName(preview)}: ${preview.error || preview.state}`,
+          type: preview.state === 'error' ? 'error' : 'warning',
+          isLoading: false,
+          autoClose: 8000,
+        })
+      }
+    })
+    // Previews quitadas (canceladas o descartadas): fuera su toast.
+    Object.keys(ids).forEach((key) => {
+      if (!previews[key]) {
+        toast.dismiss(ids[key])
+        delete ids[key]
+      }
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previews])
 
   const updatePreview = useCallback((key, preview) => {
     setPreviews((current) => ({ ...current, [key]: preview }))
@@ -92,15 +148,26 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
           track_name: preview.trackName,
           artists: preview.artists,
           cover_url: preview.coverUrl,
+          // Origen en Soulseek: se guarda para descubrir música en esa carpeta después.
+          username: preview.username,
+          remote_filename: preview.filename,
+          size: preview.size,
+          bitrate: preview.bitrate,
         }),
       })
       updatePreview(key, { ...preview, savedPath: data.path })
+      // La preview era de la propia canción: ya está en la biblioteca.
+      if (preview.trackKey) onSavedToLibrary?.(preview.trackKey)
       fetchDiagnostics()
-      toast.success('Preview guardado en la biblioteca')
+      const index = preview.trackKey ? trackIndexOf(preview.trackKey) : -1
+      const message = `Guardada en la biblioteca: ${previewName(preview)}`
+      toast.success(index >= 0
+        ? createElement(ToastAction, { message, actionLabel: 'Ver en Descargadas', onAction: () => scrollToTrack(index) })
+        : message)
     } catch (err) {
       toast.error('No se pudo guardar el preview: ' + err.message)
     }
-  }, [outputFolderName, playlistKey, fetchDiagnostics, updatePreview])
+  }, [outputFolderName, playlistKey, fetchDiagnostics, updatePreview, onSavedToLibrary])
 
   const discardActivePreview = useCallback(async (preview) => {
     if (!preview?.path || preview.savedPath) return
@@ -124,7 +191,8 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
     }
   }, [fetchDiagnostics, stopPreviewTimer])
 
-  const startPreview = useCallback(async (res, trackIndex, folderName = '') => {
+  // ownerIndex: tarjeta desde la que se lanzó (también para otros archivos de su carpeta).
+  const startPreview = useCallback(async (res, trackIndex, folderName = '', ownerIndex = trackIndex) => {
     const key = previewKey(res.username, res.filename)
     const existing = previews[key]
     if (existing && !existing.error && existing.state !== 'completado') return
@@ -134,10 +202,12 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
       username: res.username,
       filename: res.filename,
       trackKey: tracks[trackIndex] ? trackIdentity(tracks[trackIndex]) : undefined,
+      ownerKey: tracks[ownerIndex] ? trackIdentity(tracks[ownerIndex]) : undefined,
       trackName: tracks[trackIndex]?.track_name,
       artists: tracks[trackIndex]?.artists,
       coverUrl: tracks[trackIndex]?.cover_url,
       size: res.size,
+      bitrate: res.bitrate,
     }
     updatePreview(key, {
       ...base,

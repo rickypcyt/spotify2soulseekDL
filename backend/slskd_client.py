@@ -454,6 +454,9 @@ class SlskdClient:
         for resp in responses if isinstance(responses, list) else []:
             username = resp.get("username") or resp.get("peer")
             upload_speed = resp.get("uploadSpeed") or resp.get("speed") or 0
+            # Disponibilidad: hueco libre = empieza al momento; si no, cuántos hay en su cola.
+            free_slot = resp.get("hasFreeUploadSlot")
+            queue_length = resp.get("queueLength")
             for f in resp.get("files", []):
                 flat.append({
                     "username": username,
@@ -463,6 +466,8 @@ class SlskdClient:
                     "length": f.get("length"),
                     "extension": f.get("extension"),
                     "speed": upload_speed,
+                    "freeSlot": free_slot if isinstance(free_slot, bool) else None,
+                    "queueLength": queue_length if isinstance(queue_length, int) else None,
                 })
         flat.sort(key=lambda x: x.get("speed", 0), reverse=True)
         data["resultsCount"] = len(flat)
@@ -950,6 +955,13 @@ class SlskdClient:
                 artists=metadata.get("artists") or "",
                 cover_url=metadata.get("cover_url") or "",
                 playlist_key=metadata.get("playlist_key") or "",
+                source={
+                    "username": username,
+                    "filename": filename,
+                    "size": metadata.get("size") or 0,
+                    "bitrate": metadata.get("bitrate"),
+                    "kind": "download",
+                },
             )
         except Exception as exc:
             # El archivo ya está en disco: un fallo al guardarlo en la base no debe romper la descarga.

@@ -173,11 +173,71 @@ def _migration_3_drop_last_playlist(connection: sqlite3.Connection) -> None:
     connection.execute("DROP TABLE IF EXISTS last_playlist")
 
 
+def _remote_folder(remote_path: str) -> str:
+    """Carpeta remota de una ruta de Soulseek (sin el nombre del archivo)."""
+    text = str(remote_path or "")
+    cut = max(text.rfind("\\"), text.rfind("/"))
+    return text[:cut] if cut > 0 else ""
+
+
+def _migration_4_track_sources(connection: sqlite3.Connection) -> None:
+    """Origen en Soulseek de cada canción descargada: usuario y ruta remota.
+
+    Sirve para descubrir música en las carpetas de otros. Se conserva aunque el
+    archivo se borre de la biblioteca (``path`` queda vacío).
+    """
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS track_sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            remote_path TEXT NOT NULL,
+            remote_folder TEXT NOT NULL DEFAULT '',
+            size INTEGER NOT NULL DEFAULT 0,
+            extension TEXT NOT NULL DEFAULT '',
+            bitrate INTEGER,
+            path TEXT NOT NULL DEFAULT '',
+            track_key TEXT NOT NULL DEFAULT '',
+            track_name TEXT NOT NULL DEFAULT '',
+            artists TEXT NOT NULL DEFAULT '',
+            playlist_key TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL DEFAULT 'download',
+            downloaded_at TEXT NOT NULL,
+            UNIQUE(username, remote_path)
+        )"""
+    )
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_track_sources_path ON track_sources(path)")
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_track_sources_folder ON track_sources(username, remote_folder)")
+    # Rescata los orígenes que ya estaban en el historial de descargas.
+    rows = connection.execute(
+        "SELECT d.username, d.filename, d.size, d.path, d.track_key, d.playlist_key, "
+        "COALESCE(d.completed_at, d.started_at) AS at, l.track_name, l.artists "
+        "FROM downloads d LEFT JOIN library_tracks l ON l.track_key = d.track_key "
+        "WHERE d.state = 'completed' AND d.username <> '' AND d.filename <> ''"
+    ).fetchall()
+    for row in rows:
+        connection.execute(
+            "INSERT OR IGNORE INTO track_sources(username, remote_path, remote_folder, size, extension, path, "
+            "track_key, track_name, artists, playlist_key, kind, downloaded_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'download', ?)",
+            (
+                row["username"], row["filename"], _remote_folder(row["filename"]), int(row["size"] or 0),
+                _extension_of(row["filename"]), row["path"] or "", row["track_key"] or "",
+                row["track_name"] or "", row["artists"] or "", row["playlist_key"] or "", row["at"] or _now(),
+            ),
+        )
+
+
+def _extension_of(remote_path: str) -> str:
+    name = str(remote_path or "").replace("\\", "/").rsplit("/", 1)[-1]
+    return name.rsplit(".", 1)[-1].lower() if "." in name else ""
+
+
 # Para cambiar el esquema, añade una función al final; nunca edites ni reordenes las existentes.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migration_1_baseline,
     _migration_2_indexes,
     _migration_3_drop_last_playlist,
+    _migration_4_track_sources,
 ]
 SCHEMA_VERSION = len(_MIGRATIONS)
 
@@ -443,6 +503,11 @@ def remove_library_paths(path: str, db_path: Path = DB_PATH) -> None:
             "DELETE FROM library_tracks WHERE path = ? OR path LIKE ? ESCAPE '\\'",
             (path, _like_prefix(path + "/")),
         )
+        # El origen en Soulseek se conserva (sirve para descubrir música); solo pierde la ruta local.
+        connection.execute(
+            "UPDATE track_sources SET path = '' WHERE path = ? OR path LIKE ? ESCAPE '\\'",
+            (path, _like_prefix(path + "/")),
+        )
 
 
 def move_library_path(old_path: str, new_path: str, db_path: Path = DB_PATH) -> None:
@@ -459,6 +524,11 @@ def move_library_path(old_path: str, new_path: str, db_path: Path = DB_PATH) -> 
         old_prefix = old_path + "/"
         connection.execute(
             "UPDATE library_tracks SET path = ? || substr(path, ?) WHERE path LIKE ? ESCAPE '\\'",
+            (new_path + "/", len(old_prefix) + 1, _like_prefix(old_prefix)),
+        )
+        connection.execute("UPDATE track_sources SET path = ? WHERE path = ?", (new_path, old_path))
+        connection.execute(
+            "UPDATE track_sources SET path = ? || substr(path, ?) WHERE path LIKE ? ESCAPE '\\'",
             (new_path + "/", len(old_prefix) + 1, _like_prefix(old_prefix)),
         )
 
@@ -530,20 +600,129 @@ def record_completed_download(
     artists: str = "",
     cover_url: str = "",
     playlist_key: str = "",
+    source: dict[str, Any] | None = None,
     db_path: Path = DB_PATH,
 ) -> None:
     """Todo lo que se guarda al terminar una descarga, en una sola transacción.
 
-    Cierra el registro de la descarga, añade la canción a la biblioteca y la marca
-    como descargada en su playlist. O se guarda todo, o nada.
+    Cierra el registro de la descarga, guarda su origen en Soulseek (``source``:
+    username, filename, size, bitrate, kind), añade la canción a la biblioteca y
+    la marca como descargada en su playlist. O se guarda todo, o nada.
     """
     with _connect(db_path) as connection:
         if download_id:
             _complete_download(connection, download_id, path, "completed")
+        if source and source.get("username") and source.get("filename"):
+            _record_source(
+                connection, source, path,
+                track_key=track_key, track_name=track_name, artists=artists, playlist_key=playlist_key,
+            )
         if track_key:
             _register_track(connection, track_key, track_name, artists, path, cover_url)
             if playlist_key:
                 _set_status(connection, playlist_key, track_key, downloaded=True, ignored=None)
+
+
+# ---- orígenes en Soulseek ----------------------------------------------------------
+def _record_source(
+    connection: sqlite3.Connection,
+    source: dict[str, Any],
+    path: str,
+    track_key: str = "",
+    track_name: str = "",
+    artists: str = "",
+    playlist_key: str = "",
+) -> None:
+    remote_path = str(source["filename"])
+    bitrate = source.get("bitrate")
+    connection.execute(
+        "INSERT INTO track_sources(username, remote_path, remote_folder, size, extension, bitrate, path, "
+        "track_key, track_name, artists, playlist_key, kind, downloaded_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(username, remote_path) DO UPDATE SET path=excluded.path, downloaded_at=excluded.downloaded_at, "
+        "track_key=CASE WHEN excluded.track_key <> '' THEN excluded.track_key ELSE track_sources.track_key END, "
+        "track_name=CASE WHEN excluded.track_name <> '' THEN excluded.track_name ELSE track_sources.track_name END, "
+        "artists=CASE WHEN excluded.artists <> '' THEN excluded.artists ELSE track_sources.artists END, "
+        "playlist_key=CASE WHEN excluded.playlist_key <> '' THEN excluded.playlist_key ELSE track_sources.playlist_key END, "
+        "bitrate=COALESCE(excluded.bitrate, track_sources.bitrate)",
+        (
+            str(source["username"]), remote_path, _remote_folder(remote_path), int(source.get("size") or 0),
+            _extension_of(remote_path), int(bitrate) if isinstance(bitrate, (int, float)) and bitrate > 0 else None,
+            _normalize_rel_path(path) if path else "", str(track_key or ""), str(track_name or ""),
+            str(artists or ""), str(playlist_key or ""), str(source.get("kind") or "download"), _now(),
+        ),
+    )
+
+
+def record_track_source(source: dict[str, Any], path: str = "", db_path: Path = DB_PATH, **track: str) -> None:
+    """Guarda el origen de un archivo descargado (usuario + ruta remota de Soulseek)."""
+    if not source.get("username") or not source.get("filename"):
+        return
+    with _connect(db_path) as connection:
+        _record_source(connection, source, path, **track)
+
+
+def _source_row(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "username": row["username"],
+        "remote_path": row["remote_path"],
+        "remote_folder": row["remote_folder"],
+        "size": row["size"],
+        "extension": row["extension"],
+        "bitrate": row["bitrate"],
+        "path": row["path"],
+        "in_library": bool(row["path"]),
+        "track_key": row["track_key"],
+        "track_name": row["track_name"],
+        "artists": row["artists"],
+        "playlist_key": row["playlist_key"],
+        "kind": row["kind"],
+        "downloaded_at": row["downloaded_at"],
+    }
+
+
+def source_for_path(path: str, db_path: Path = DB_PATH) -> dict[str, Any] | None:
+    """Origen en Soulseek de un archivo de la biblioteca, si se conoce."""
+    path = _normalize_rel_path(path)
+    if not path:
+        return None
+    with _connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT * FROM track_sources WHERE path = ? ORDER BY downloaded_at DESC LIMIT 1", (path,)
+        ).fetchone()
+    return _source_row(row) if row else None
+
+
+def list_track_sources(limit: int = 2000, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    """Todos los orígenes guardados, del más reciente al más antiguo."""
+    with _connect(db_path) as connection:
+        rows = connection.execute(
+            "SELECT * FROM track_sources ORDER BY downloaded_at DESC LIMIT ?", (int(limit),)
+        ).fetchall()
+    return [_source_row(row) for row in rows]
+
+
+def source_folders(limit: int = 500, db_path: Path = DB_PATH) -> list[dict[str, Any]]:
+    """Carpetas remotas de las que has descargado, con cuántas canciones y la última fecha:
+    las que más se repiten suelen ser las de gente con gustos parecidos a los tuyos."""
+    with _connect(db_path) as connection:
+        rows = connection.execute(
+            "SELECT username, remote_folder, COUNT(*) AS tracks, MAX(downloaded_at) AS last_at, "
+            "GROUP_CONCAT(CASE WHEN track_name <> '' THEN track_name || ' — ' || artists END, '\n') AS names "
+            "FROM track_sources GROUP BY username, remote_folder "
+            "ORDER BY tracks DESC, last_at DESC LIMIT ?",
+            (int(limit),),
+        ).fetchall()
+    return [
+        {
+            "username": row["username"],
+            "remote_folder": row["remote_folder"],
+            "tracks": row["tracks"],
+            "last_at": row["last_at"],
+            "track_names": [name for name in str(row["names"] or "").split("\n") if name][:20],
+        }
+        for row in rows
+    ]
 
 
 # ---- logs ------------------------------------------------------------------------

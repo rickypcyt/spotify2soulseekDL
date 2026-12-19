@@ -255,6 +255,97 @@ button.result-dl.is-best {
 button.result-dl.is-best:hover:not(:disabled) {
   background-color: rgb(var(--c-fg) / 0.88) !important;
 }
+button.result-dl.is-retry {
+  border-color: rgb(252 211 77 / 0.45) !important;
+  color: rgb(252 211 77) !important;
+}
+button.result-dl.is-done {
+  border-color: rgb(52 211 153 / 0.4) !important;
+  color: rgb(110 231 183) !important;
+}
+
+/* Botón dentro de un toast («Ir a la canción»). */
+button.toast-action {
+  min-height: 0;
+  padding: 0.3rem 0.65rem;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid rgb(var(--c-accent) / 0.45) !important;
+  background-color: rgb(var(--c-accent) / 0.1) !important;
+  color: rgb(var(--c-accent)) !important;
+}
+button.toast-action:hover {
+  background-color: rgb(var(--c-accent) / 0.2) !important;
+}
+
+/* Tarjeta resaltada al llegar desde un toast. */
+.track-flash {
+  border-radius: 0.5rem;
+  animation: track-flash 1.8s ease-out;
+}
+@keyframes track-flash {
+  0%, 35% { box-shadow: 0 0 0 2px rgb(var(--c-accent)), 0 0 24px rgb(var(--c-accent) / 0.35); }
+  100% { box-shadow: 0 0 0 2px transparent, 0 0 24px transparent; }
+}
+
+/* Descarga en curso: pastilla con la fase, progreso de fondo y cancelar pegado. */
+.dl-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid rgb(var(--c-accent) / 0.45);
+  border-radius: var(--ui-radius);
+  background-color: rgb(var(--c-accent) / 0.06);
+  font-size: 11px;
+}
+.dl-pill-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background-color: rgb(var(--c-accent) / 0.2);
+  transition: width 0.5s ease;
+}
+.dl-pill-fill.is-waiting {
+  width: 40%;
+  background-image: linear-gradient(90deg, transparent, rgb(var(--c-accent) / 0.22), transparent);
+  background-color: transparent;
+  animation: dl-pill-sweep 1.6s ease-in-out infinite;
+}
+@keyframes dl-pill-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+.dl-pill-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 6.25rem;
+  padding: 0.3rem 0.55rem;
+  color: rgb(var(--c-accent));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+button.dl-pill-cancel {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 0;
+  padding: 0 0.5rem;
+  border: none !important;
+  border-left: 1px solid rgb(var(--c-accent) / 0.3) !important;
+  border-radius: 0;
+  background-color: transparent !important;
+  color: rgb(var(--c-muted)) !important;
+}
+button.dl-pill-cancel:hover {
+  background-color: rgb(242 139 130 / 0.14) !important;
+  color: rgb(242 139 130) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-pill-fill.is-waiting { animation: none; }
+}
 
 
 /* ==========================================================================

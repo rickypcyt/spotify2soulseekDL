@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Download, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
+import { FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
 import AudioPlayer from './AudioPlayer'
+import PreviewButton from './PreviewButton'
 import { Chip } from './ui'
 import { apiUrl, requestJson } from '../api/client'
 import { FONT_MONO, formatResultDuration, formatSize } from '../constants'
@@ -155,8 +156,6 @@ export default function FolderBrowserModal({
               const ext = extOf(file)
               const duration = formatResultDuration(file)
               const transferring = preview && ['encolando', 'descargando'].includes(preview.state)
-              const busy = preview && !preview.error && preview.state !== 'completado'
-              const progress = transferring ? Math.min(100, Math.max(0, Number(preview.percent || 0))) : 0
               return (
                 <div
                   key={key}
@@ -179,35 +178,18 @@ export default function FolderBrowserModal({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onStartPreview(file, isOrigin)}
-                        disabled={busy || file.isLocked}
-                        title="Descargar y previsualizar"
-                        className="result-dl inline-flex items-center gap-1.5 rounded font-medium"
-                      >
-                        {transferring ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} strokeWidth={2.2} />}
-                        {transferring ? 'Bajando' : 'Descargar'}
-                      </button>
-                      {transferring && (
-                        <button
-                          type="button"
-                          onClick={() => onCancelPreview(file)}
-                          aria-label="Cancelar descarga"
-                          className="rounded-md px-1.5 py-0.5 text-muted transition-colors hover:text-[#F28B82]"
-                        >
-                          <X size={13} />
-                        </button>
-                      )}
+                      <PreviewButton
+                        preview={preview}
+                        onStart={() => onStartPreview(file, isOrigin)}
+                        onCancel={() => onCancelPreview(file)}
+                        disabled={file.isLocked}
+                      />
                     </div>
                   </div>
 
                   {transferring && (
                     <div className="mt-2">
-                      <p className="mb-1 text-[10.5px] text-amber-200/90" style={{ fontFamily: FONT_MONO }}>{previewStatusLabel(preview)}</p>
-                      <div className="h-1 overflow-hidden rounded-full bg-line">
-                        <div className="h-full rounded-full bg-amber-300 transition-[width] duration-500" style={{ width: `${Math.max(progress, 3)}%` }} />
-                      </div>
+                      <p className="text-[10.5px] text-accent/90" style={{ fontFamily: FONT_MONO }}>{previewStatusLabel(preview)}</p>
                       {previewHint(preview) && <p className="mt-1 text-[10.5px] leading-snug text-muted">{previewHint(preview)}</p>}
                     </div>
                   )}

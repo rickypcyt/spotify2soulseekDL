@@ -41,6 +41,26 @@ Cerrar ventana
 </html>""".encode("utf-8")
 
 
+
+_MOSAIC_SIZE = re.compile(r"^(https://mosaic\.scdn\.co/)(\d+)(/)")
+
+
+def best_image_url(images: list[dict] | None) -> str:
+    """La imagen más grande de una lista de Spotify.
+
+    Las portadas subidas traen una sola imagen; los mosaicos de 4 discos traen
+    640, 300 y 60 px, y la última (la que se usaba antes) se veía borrosa.
+    Si solo hay un mosaico pequeño, se pide su versión de 640 px.
+    """
+    valid = [image for image in (images or []) if image.get("url")]
+    if not valid:
+        return ""
+    largest = max(valid, key=lambda image: image.get("width") or 640)
+    url = str(largest["url"])
+    if (largest.get("width") or 640) < 640:
+        url = _MOSAIC_SIZE.sub(r"\g<1>640\g<3>", url)
+    return url
+
 class _CallbackRequestHandler(BaseHTTPRequestHandler):
     """Receives the Spotify redirect and forwards it to the auth manager."""
 
@@ -518,7 +538,7 @@ class SpotifyAuthManager:
                         ),
                         "kind": kind,
                         "owner": owner.get("display_name") or owner.get("id") or "",
-                        "image": images[-1]["url"] if images else "",
+                        "image": best_image_url(images),
                         "track_count": tracks_info.get("total") if isinstance(tracks_info, dict) else None,
                     })
                 if not response.get("next"):

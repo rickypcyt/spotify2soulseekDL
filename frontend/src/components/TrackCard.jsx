@@ -432,7 +432,7 @@ function TrackCard({
             libraryNames={libraryNames}
             onStartPreview={(res, folderName, { asTrack = true } = {}) =>
               // Otros archivos de la carpeta (no esta canción): sin los datos de la pista.
-              onStartPreview(res, asTrack ? i : undefined, folderName)}
+              onStartPreview(res, asTrack ? i : undefined, folderName, i)}
             onSavePreview={onSavePreview}
             quickSaveLabel={quickSaveLabel}
             onQuickSavePreview={onQuickSavePreview}

@@ -14,6 +14,7 @@ from flask import Blueprint, Response, jsonify, request
 from backend.audio_conversion import AudioConversionError, convert_to_flac
 from backend.fs_utils import move_file_with_retry, remove_file_with_retry, safe_dirname, safe_join
 from backend.audio_tags import read_tags
+from backend.database import list_track_sources, source_folders, source_for_path
 from backend.library_service import embed_cover, extract_embedded_cover, write_audio_metadata, write_bpm
 
 if TYPE_CHECKING:
@@ -62,6 +63,27 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         stem = os.path.splitext(os.path.basename(rel))[0].replace("_", " ")
         query = " ".join(part for part in re.split(r"\s+-\s+", stem, maxsplit=1) if part).strip()
         return state.spotify_auth.search_track_metadata(query)
+
+    # ---- orígenes en Soulseek (usuario + carpeta remota de cada descarga) ----
+    @bp.route("/api/library/source")
+    def api_library_source():
+        """Origen de un archivo de la biblioteca: ?path=Playlist/cancion.flac"""
+        rel = request.args.get("path", "").strip()
+        if not rel:
+            return jsonify({"error": "Falta path"}), 400
+        return jsonify({"source": source_for_path(rel)})
+
+    @bp.route("/api/library/sources")
+    def api_library_sources():
+        """Todos los orígenes guardados, del más reciente al más antiguo."""
+        limit = min(max(request.args.get("limit", 2000, type=int), 1), 10000)
+        return jsonify({"sources": list_track_sources(limit)})
+
+    @bp.route("/api/library/source-folders")
+    def api_library_source_folders():
+        """Carpetas remotas de las que has descargado, ordenadas por cuántas canciones salieron de cada una."""
+        limit = min(max(request.args.get("limit", 500, type=int), 1), 5000)
+        return jsonify({"folders": source_folders(limit)})
 
     @bp.route("/api/library/index")
     def api_library_index():

@@ -3,8 +3,39 @@ import { ChevronDown } from 'lucide-react'
 import { Checkbox, TrackCardSkeleton } from './ui'
 import { apiUrl } from '../api/client'
 import TrackCard from './TrackCard'
+import LazyMount from './LazyMount'
 
 const NO_DOWNLOADS = []
+const NO_PREVIEWS = {}
+// Tarjetas que se montan de entrada; el resto, al acercarse con el scroll.
+const EAGER_CARDS = 8
+
+function sameEntries(a, b) {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+}
+
+/** Previews agrupadas por tarjeta dueña. Un grupo sin cambios conserva su referencia,
+ *  así una preview en curso solo repinta su tarjeta y no la lista entera. */
+function usePreviewsByOwner(previews) {
+  const cache = useRef(new Map())
+  return useMemo(() => {
+    const groups = new Map()
+    Object.entries(previews).forEach(([key, preview]) => {
+      const owner = preview?.ownerKey ?? preview?.trackKey
+      if (!owner) return
+      if (!groups.has(owner)) groups.set(owner, {})
+      groups.get(owner)[key] = preview
+    })
+    const next = new Map()
+    groups.forEach((group, owner) => {
+      const previous = cache.current.get(owner)
+      next.set(owner, previous && sameEntries(previous, group) ? previous : group)
+    })
+    cache.current = next
+    return next
+  }, [previews])
+}
 
 // Funciones que TrackList pasa a cada TrackCard. Se envuelven en referencias
 // estables que llaman siempre a la versión más reciente: así el memo de la
@@ -55,6 +86,7 @@ export default function TrackList(props) {
   previews,
   quickSaveLabel,
   } = props
+  const previewsByOwner = usePreviewsByOwner(previews)
   const [activeEmbedIndex, setActiveEmbedIndex] = useState(null)
   const toggleEmbed = useCallback((i) => setActiveEmbedIndex((prev) => (prev === i ? null : i)), [])
   const gridClass = singleColumn ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 xl:grid-cols-2'
@@ -87,17 +119,14 @@ export default function TrackList(props) {
   // remontaría la card y cortaría la transferencia. Un preview ya
   // completado no retiene la tarjeta: la canción descargada pasa a
   // "Descargadas" aunque quede un preview guardado.
-  const hasActivePreview = (i) => {
-    const results = getTrackSearch(i)?.raw?.results || []
-    return results.some((res) => {
-      const preview = previews[`${res.username}|${res.filename}`]
-      return preview && ['encolando', 'descargando'].includes(preview.state)
-    })
-  }
+  const previewsOf = (t) => previewsByOwner.get(trackIdentity(t)) || NO_PREVIEWS
+  const hasActivePreview = (t) => Object.values(previewsOf(t)).some(
+    (preview) => ['encolando', 'descargando'].includes(preview.state),
+  )
 
   const indexed = tracks.map((t, i) => {
     const downloaded = isDownloaded(t, i)
-    return { track: t, index: i, downloaded, ignored: isIgnored(t), pinned: downloaded && hasActivePreview(i) }
+    return { track: t, index: i, downloaded, ignored: isIgnored(t), pinned: downloaded && hasActivePreview(t) }
   })
   const ignoredList = indexed.filter((item) => item.ignored && !item.downloaded)
   const pendingTracks = indexed.filter((item) => (!item.downloaded || item.pinned) && !item.ignored)
@@ -111,11 +140,12 @@ export default function TrackList(props) {
     return list.length > 0 ? list : NO_DOWNLOADS
   }
 
-  const renderCard = (item) => {
+  const renderCard = (item, position) => {
     const { track: t, index: i } = item
     return (
+      <div key={i} data-track-index={i} className="min-w-0">
+      <LazyMount eager={position < EAGER_CARDS}>
       <TrackCard
-        key={i}
         track={t}
         index={i}
         localPlaylists={localPlaylists}
@@ -142,7 +172,7 @@ export default function TrackList(props) {
         onSearchTrack={handlers.onSearchTrack}
         pickMode={pickMode}
         formatPref={formatPref}
-        previews={previews}
+        previews={previewsOf(t)}
         onStartPreview={handlers.onStartPreview}
         onSavePreview={handlers.onSavePreview}
         quickSaveLabel={quickSaveLabel}
@@ -159,6 +189,8 @@ export default function TrackList(props) {
         embedOpen={activeEmbedIndex === i}
         onToggleEmbed={toggleEmbed}
       />
+      </LazyMount>
+      </div>
     )
   }
 

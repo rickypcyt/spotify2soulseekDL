@@ -1,8 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createElement, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { apiUrl, request } from '../api/client'
 import { trackIdentity } from '../utils/spotify'
-import { transferFailureReason } from '../utils/resultFormat'
+import { splitPath, transferFailureReason } from '../utils/resultFormat'
+import { scrollToTrack } from '../utils/trackNavigation'
+import ToastAction from '../components/ToastAction'
+
+/** Toast de descarga terminada con botón para ir a la tarjeta de la canción. */
+const completedToast = (i, filename) => ({
+  render: createElement(ToastAction, {
+    message: `Descarga terminada: «${splitPath(filename).base}»`,
+    actionLabel: 'Ir a la canción',
+    onAction: () => scrollToTrack(i),
+  }),
+  type: 'success',
+  isLoading: false,
+  autoClose: 7000,
+})
 
 const DEFAULT_MAX_CONCURRENT = 4
 const MAX_CONCURRENT_LIMIT = 8
@@ -156,7 +170,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
   }).catch(() => {})
 
   const startDownload = useCallback(async (i, res, taskId, downloadFolderName, meta) => {
-    const toastId = meta.bulk ? null : toast.loading(`Descargando ${res.filename}`)
+    const toastId = meta.bulk ? null : toast.loading(`Descargando «${splitPath(res.filename).base}»`)
     if (toastId) downloadToastIds.current[taskId] = toastId
     const dropToast = () => { delete downloadToastIds.current[taskId] }
     try {
@@ -167,6 +181,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
           username: res.username,
           filename: res.filename,
           size: res.size,
+          bitrate: res.bitrate,
           folder_name: downloadFolderName,
           playlist_key: playlistKey,
           track_key: trackIdentity(tracks[i]),
@@ -215,7 +230,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
               percent: 100,
             })
             collapseTrackResults(i)
-            if (toastId) toast.update(toastId, { render: `Descarga completada: ${res.filename}`, type: 'success', isLoading: false, autoClose: 3500 })
+            if (toastId) toast.update(toastId, completedToast(i, res.filename))
             dropToast()
             fetchDiagnostics()
             finishDownload(taskId)
@@ -227,7 +242,7 @@ export function useDownloads({ tracks, outputFolderName, playlistKey, maxConcurr
             succeededAt = succeededAt || Date.now()
             if (Date.now() - succeededAt > MOVE_GRACE_MS) {
               updateDownloadTask(i, taskId, { state: 'completado', percent: 100 })
-              if (toastId) toast.update(toastId, { render: `Descarga completada: ${res.filename}`, type: 'success', isLoading: false, autoClose: 3500 })
+              if (toastId) toast.update(toastId, completedToast(i, res.filename))
               dropToast()
               fetchDiagnostics()
               finishDownload(taskId)

@@ -54,6 +54,12 @@ export default function PlaylistSession({
   // seleccionada no tiene entrada, cuenta el resultado recomendado.
   const [picks, setPicks] = useState({})
   const [manualDownloadedTracks, setManualDownloadedTracks] = useState(() => new Set())
+  // Pistas guardadas en la biblioteca desde una preview en esta sesión: pasan a
+  // «Descargadas» al momento, sin esperar al siguiente sondeo del índice.
+  const [savedTrackKeys, setSavedTrackKeys] = useState(() => new Set())
+  const markSavedToLibrary = useCallback((trackKey) => {
+    setSavedTrackKeys((current) => (current.has(trackKey) ? current : new Set(current).add(trackKey)))
+  }, [])
   const [ignoredTracks, setIgnoredTracks] = useState(() => new Set())
   const [outputFolderName, setOutputFolderName] = useState('')
   const [currentPlaylistName, setCurrentPlaylistName] = useState(session.name || '')
@@ -82,7 +88,7 @@ export default function PlaylistSession({
 
   const {
     previews, startPreview, cancelPreview, savePreviewToLibrary, discardActivePreview,
-  } = usePreview({ tracks, outputFolderName, playlistKey: session.url, fetchDiagnostics })
+  } = usePreview({ tracks, outputFolderName, playlistKey: session.url, fetchDiagnostics, onSavedToLibrary: markSavedToLibrary })
 
   // No colapsar los resultados de un track con preview activo: el reproductor
   // desaparecería/cortaría el audio al terminar la descarga.
@@ -537,6 +543,7 @@ export default function PlaylistSession({
   const libraryNames = useMemo(() => new Set(libraryStemList), [libraryStemKey])
 
   const isTrackDownloaded = (track) => {
+    if (savedTrackKeys.has(trackIdentity(track))) return true
     const trackKey = getSpotifyTrackId(track.spotify_url)
     if (!trackKey) return false
     if (libraryIndex?.[trackKey]) return true

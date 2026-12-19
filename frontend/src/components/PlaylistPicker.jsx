@@ -33,6 +33,8 @@ const GRID_CLASSES =
 
 export default function PlaylistPicker({ open, playlists = [], loading = false, onClose, onSelect }) {
   const [search, setSearch] = useState('')
+  // Portadas que no cargaron: se muestra el icono en su lugar.
+  const [brokenImages, setBrokenImages] = useState(() => new Set())
   const [group, setGroupState] = useState(readStoredGroup)
 
   const setGroup = (value) => {
@@ -183,11 +185,13 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                 className="group min-w-0 rounded-xl p-1.5 text-left md:p-2 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-line shadow-[0_8px_20px_rgba(0,0,0,0.35)]">
-                  {playlist.image ? (
+                  {playlist.image && !brokenImages.has(playlist.id) ? (
                     <img
                       src={playlist.image}
                       alt={`Portada de ${playlist.name}`}
                       loading="lazy"
+                      decoding="async"
+                      onError={() => setBrokenImages((current) => new Set(current).add(playlist.id))}
                       className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                     />
                   ) : (

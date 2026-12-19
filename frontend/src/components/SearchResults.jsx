@@ -1,7 +1,8 @@
 import AudioPlayer from './AudioPlayer'
+import PreviewButton from './PreviewButton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckCircle2, ChevronDown, Copy, Download, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Copy, FolderOpen, Gem, RefreshCw, Zap } from 'lucide-react'
 import { apiUrl, requestJson } from '../api/client'
 import { toast } from 'react-toastify'
 import { Checkbox, Chip } from './ui'
@@ -9,7 +10,7 @@ import PlaylistSelectModal from './PlaylistSelectModal'
 import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
-import { extOf, pickBest, rankResults } from '../utils/resultPicker'
+import { extOf, pickBest, pickBestQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
 import { fileStem, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
 
 function formatEta(seconds) {
@@ -71,6 +72,16 @@ export default function SearchResults({
     allResults.slice(0, 40).map((result) => result.username).filter(Boolean)
   )].slice(0, 25).sort().join("\u001f"), [allResults])
   const [presences, setPresences] = useState({})
+  // La fuente que se bajaría antes (hueco libre o cola corta, usuario activo, rápida).
+  const fastestPick = useMemo(
+    () => pickFastest(allResults, presences, formatPref),
+    [allResults, presences, formatPref],
+  )
+  // La de más calidad, independientemente del modo de orden elegido.
+  const qualityPick = useMemo(
+    () => pickBestQuality(allResults, presences, formatPref, formatFilters),
+    [allResults, presences, formatPref, formatFilters],
+  )
   const [openSavePlaylistMenu, setOpenSavePlaylistMenu] = useState(null)
   const audioRef = useRef(null)
   // Clic derecho en un resultado: { x, y, res }. «Ir a carpeta» abre folderTarget.
@@ -175,7 +186,9 @@ export default function SearchResults({
     )
   }
 
-  const results = allResults
+  // La recomendada, la de mejor calidad y la más rápida van arriba del todo, como filas normales.
+  const pinned = [bestPick, qualityPick, fastestPick].filter((res, index, list) => res && list.indexOf(res) === index)
+  const results = pinned.length ? [...pinned, ...allResults.filter((res) => !pinned.includes(res))] : allResults
   // Si hay un preview transfiriéndose en este bloque no lo cerramos al
   // completarse la descarga: el reproductor no debe desaparecer mientras
   // se escucha. Un preview ya descargado no fuerza el bloque abierto.
@@ -212,7 +225,6 @@ export default function SearchResults({
         const resultDownload = getDownloadForResult(res)
         const activePreview = previews[`${res.username}|${res.filename}`]
         const isThisPreview = Boolean(activePreview)
-        const isBusy = activePreview && !activePreview.error && activePreview.state !== 'completado'
         const progress = Math.min(100, Math.max(0, Number(resultDownload?.percent || 0)))
         const remainingBytes = Number(res.size) * (1 - progress / 100)
         const eta = resultDownload?.state === 'completado'
@@ -227,12 +239,14 @@ export default function SearchResults({
         const ext = extOf(res)
         const quality = qualityTier(res)
         const isBest = res === bestPick
+        const isFastest = res === fastestPick
+        const isTopQuality = res === qualityPick
+        const availability = sourceAvailability(res, presences[res.username])
         const pickKey = `${res.username}|${res.filename}`
         const isPicked = trackSelected && (pickedKeys ? pickedKeys.includes(pickKey) : isBest)
         const inLibrary = isInLibrary(res)
         const duration = formatResultDuration(res)
         const isTransferring = isThisPreview && ['encolando', 'descargando'].includes(activePreview.state)
-        const previewProgress = isTransferring ? Math.min(100, Math.max(0, Number(activePreview.percent || 0))) : 0
         return (
         <div
           key={`${res.username || 'unknown'}|${res.filename || res.path || i}|${res.size || 0}`}
@@ -244,6 +258,10 @@ export default function SearchResults({
             ? 'border-l-2 border-l-emerald-400 bg-emerald-400/[0.07]'
             : isBest
             ? 'border-l-2 border-l-accent bg-accent/[0.04]'
+            : isTopQuality
+            ? 'border-l-2 border-l-violet-400/70 bg-violet-400/[0.04]'
+            : isFastest
+            ? 'border-l-2 border-l-emerald-400/70 bg-emerald-400/[0.04]'
             : isThisPreview
               ? 'bg-surface'
               : 'hover:bg-surface'}`}
@@ -286,6 +304,22 @@ export default function SearchResults({
                     Recomendado
                   </span>
                 )}
+                {isTopQuality && !inLibrary && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-0.5 pt-0.5 text-[10px] font-medium uppercase tracking-wider text-violet-300"
+                    title="La de más calidad entre los usuarios conectados"
+                  >
+                    <Gem size={10} /> Mejor calidad
+                  </span>
+                )}
+                {isFastest && !inLibrary && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-0.5 pt-0.5 text-[10px] font-medium uppercase tracking-wider text-emerald-300"
+                    title="La fuente que empezaría antes y bajaría más rápido"
+                  >
+                    <Zap size={10} fill="currentColor" strokeWidth={0} /> Más rápida
+                  </span>
+                )}
               </div>
               {folder && (
                 <button
@@ -314,6 +348,18 @@ export default function SearchResults({
                     <span className="max-w-[140px] truncate">{res.username}</span>
                   </span>
                 )}
+                {availability && (
+                  <span
+                    title={availability.title}
+                    className={`rounded px-1 py-px text-[10px] ${availability.tone === 'free'
+                      ? 'bg-emerald-400/10 text-emerald-300'
+                      : availability.tone === 'queue'
+                        ? 'bg-amber-400/10 text-amber-300'
+                        : 'bg-slate-500/15 text-dim'}`}
+                  >
+                    {availability.label}
+                  </span>
+                )}
                 {res.size ? (
                   <span>{formatSize(res.size)}</span>
                 ) : null}
@@ -324,43 +370,31 @@ export default function SearchResults({
                   <span>{duration}</span>
                 )}
                 {eta && !isTransferring && (
-                  <span className="text-dim" title="Tiempo estimado de descarga">~{eta}</span>
+                  <span
+                    className="text-dim"
+                    title={res.freeSlot === false ? 'Tiempo estimado de descarga, sin contar la espera en su cola' : 'Tiempo estimado de descarga'}
+                  >
+                    ~{eta}{res.freeSlot === false ? ' + cola' : ''}
+                  </span>
                 )}
               </div>
             </div>
 
             <div className="flex shrink-0 flex-col items-end gap-1">
-              <button
-                onClick={() => onStartPreview(res)}
-                disabled={isBusy}
-                title="Descargar y previsualizar"
-                className={`result-dl inline-flex items-center gap-1.5 rounded font-medium ${isBest ? 'is-best' : ''}`}
-              >
-                {isTransferring ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} strokeWidth={2.2} />}
-                {isTransferring ? 'Bajando' : 'Descargar'}
-              </button>
-              {isThisPreview && activePreview.state !== 'completado' && activePreview.state !== 'error' && (
-                <button
-                  onClick={() => onCancelPreview(res)}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-muted transition-colors hover:text-[#F28B82]"
-                >
-                  <X size={11} /> Cancelar
-                </button>
-              )}
+              <PreviewButton
+                preview={activePreview}
+                onStart={() => onStartPreview(res)}
+                onCancel={() => onCancelPreview(res)}
+                isBest={isBest}
+              />
             </div>
           </div>
 
           {isTransferring && (
             <div className="mt-2">
-              <p className="mb-1 text-[10.5px] text-amber-200/90" style={{ fontFamily: FONT_MONO }}>
+              <p className="text-[10.5px] text-accent/90" style={{ fontFamily: FONT_MONO }}>
                 {previewStatusLabel(activePreview)}
               </p>
-              <div className="h-1 overflow-hidden rounded-full bg-line">
-                <div
-                  className="h-full rounded-full bg-amber-300 transition-[width] duration-500"
-                  style={{ width: `${Math.max(previewProgress, 3)}%` }}
-                />
-              </div>
               {previewHint(activePreview) && (
                 <p className="mt-1 text-[10.5px] leading-snug text-muted">{previewHint(activePreview)}</p>
               )}

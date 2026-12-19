@@ -174,6 +174,14 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         track_name = str(data.get("track_name", "")).strip()
         artists = str(data.get("artists", "")).strip()
         cover_url = str(data.get("cover_url", "")).strip()
+        # Origen en Soulseek (usuario + ruta remota): se guarda para descubrir música después.
+        source = {
+            "username": str(data.get("username", "")).strip(),
+            "filename": str(data.get("remote_filename", "")).strip(),
+            "size": data.get("size") or 0,
+            "bitrate": data.get("bitrate"),
+            "kind": "preview",
+        }
         if not rel:
             return jsonify({"error": "Falta el archivo de preview"}), 400
         try:
@@ -200,6 +208,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 artists=artists,
                 cover_url=cover_url,
                 playlist_key=playlist_key or "",
+                source=source,
             )
             state.metadata.tag_download_async(
                 destination,
