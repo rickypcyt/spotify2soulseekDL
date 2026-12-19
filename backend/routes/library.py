@@ -456,7 +456,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             else:
                 os.rmdir(folder)
         except OSError:
-            return jsonify({"error": "La carpeta no está vacía: marca recursive o muere su contenido primero"}), 409
+            return jsonify({"error": "La carpeta no está vacía: marca recursive o mueve su contenido primero"}), 409
         state.logs.add(f"[library] carpeta eliminada: {folder_name}{' (recursivo)' if recursive else ''}")
         return jsonify({"ok": True, "folder": folder_name.replace("\\", "/")})
 
