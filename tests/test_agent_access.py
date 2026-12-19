@@ -32,6 +32,17 @@ def test_same_origin_requests_need_no_token(client_state):
     assert res.get_json()["app"] == "spotify2soulseek"
 
 
+def test_same_origin_post_behind_dev_proxy_needs_no_token(client_state):
+    # Vite (changeOrigin) reescribe Host a 127.0.0.1:5000 pero el Origin sigue siendo el de Vite.
+    client, _ = client_state
+    res = client.post(
+        "/api/preview_audio",
+        json={},
+        headers={"Origin": "http://localhost:5317", "Sec-Fetch-Site": "same-origin"},
+    )
+    assert res.status_code != 401
+
+
 def test_cross_site_without_token_is_rejected(client_state):
     client, _ = client_state
     res = client.get("/api/storage/history", headers=CROSS)

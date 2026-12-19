@@ -89,8 +89,11 @@ def host_allowed(host_header: str) -> bool:
 
 def _is_cross_site() -> bool:
     site = request.headers.get("Sec-Fetch-Site")
-    if site in ("cross-site", "same-site"):
-        return True
+    if site:
+        # El navegador lo calcula respecto a la URL que pidió, así que es fiable
+        # incluso tras un proxy que reescribe Host (Vite usa changeOrigin), donde
+        # comparar Origin con Host daría un falso «cruzado» en los POST.
+        return site in ("cross-site", "same-site")
     origin = request.headers.get("Origin")
     return bool(origin) and origin != request.host_url.rstrip("/")
 
