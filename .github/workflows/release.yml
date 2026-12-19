@@ -1,12 +1,14 @@
 # Publica un GitHub Release con el instalador (dist/spotify2soulseek-setup.exe, lo que
 # descargan los usuarios) y el zip de la carpeta (lo usa el auto-actualizador).
 #
-# - Push a `main`: lee APP_VERSION de backend/version.py y, si el tag vX.Y.Z
-#   todavía no existe, compila y publica el release. Para sacar una versión nueva,
-#   sube el número en backend/version.py. Si no cambió, no hace nada.
+# - Push a `main`: publica SIEMPRE una versión nueva, sin tocar nada a mano. Toma el
+#   último tag vX.Y.Z y sube el último número (v1.9.0 → v1.9.1). APP_VERSION de
+#   backend/version.py es el mínimo: si lo subes por encima del último tag (p. ej.
+#   a 2.0.0), se publica ese. Los cambios solo de docs (*.md) no publican nada.
 # - Push de un tag `v*`, o ejecución manual con un tag: publica ese tag.
 #
-# El exe lleva APP_VERSION igual al tag, así que el self-update compara bien.
+# El exe lleva APP_VERSION igual al tag (se estampa al compilar), así que el
+# self-update compara bien aunque backend/version.py del repo diga otra cosa.
 
 name: Release
 
@@ -14,6 +16,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
     inputs:
       tag:
@@ -22,6 +27,12 @@ on:
 
 permissions:
   contents: write
+
+# Un release cada vez: si llegan dos pushes seguidos, el segundo espera al primero
+# (y calcula su número cuando ya existe el tag del primero).
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   prepare:
@@ -46,11 +57,21 @@ jobs:
           elif [ -n "$INPUT_TAG" ]; then
             tag="$INPUT_TAG"
           else
-            version=$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' backend/version.py)
+            base=$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' backend/version.py)
+            latest=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/v##' \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+            if [ -z "$latest" ] || [ "$(printf '%s\n%s\n' "$latest" "$base" | sort -V | tail -n1)" != "$latest" ]; then
+              # version.py va por delante del último release: se publica ese número.
+              version="$base"
+            else
+              IFS=. read -r major minor patch <<< "$latest"
+              version="$major.$minor.$((patch + 1))"
+            fi
             tag="v$version"
+            echo "Último release: v${latest:-ninguno} · version.py: $base"
           fi
-          if [ "$EVENT" = "push" ] && [ "$REF_TYPE" = "branch" ] && git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "El tag $tag ya existe: no se publica nada. Sube el número en backend/version.py."
+          if [ "$REF_TYPE" = "branch" ] && [ -z "$INPUT_TAG" ] && git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "El tag $tag ya existe: no se publica nada."
             should=false
           else
             should=true

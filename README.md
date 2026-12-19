@@ -157,7 +157,7 @@ dist\spotify2soulseek.exe --update         # descarga e instala la última versi
 
 Al arrancar, la app comprueba en segundo plano si hay una versión más nueva en GitHub. En el exe empaquetado muestra una **ventana de Windows** preguntando si quieres instalarla; si aceptas, se descarga, se instala y la app se reinicia sola. Si respondes que no, esa versión no se vuelve a preguntar. El check se desactiva con `--no-update-check` o `SOULSEEK_NO_UPDATE_CHECK=1`. En modo desarrollo (`python -m backend.spotify_web --update`) la descarga reemplaza la carpeta `dist/spotify2soulseek/`. Los releases se publican como `spotify2soulseek-windows.zip` (la carpeta completa de la app).
 
-Para publicar una versión nueva, pushea un tag `v*` (p.ej. `git tag v1.1.0 && git push origin v1.1.0`): el workflow `.github/workflows/release.yml` compila el exe y lo publica como asset `spotify2soulseek.exe` en GitHub Releases, con `APP_VERSION` igual al tag. También puede lanzarse manualmente desde *Actions → Release* indicando el tag.
+Los releases son automáticos: **cada push a `main` publica una versión nueva** (el workflow `.github/workflows/release.yml` toma el último tag y sube el último número, p. ej. v1.9.0 → v1.9.1), así que la app instalada siempre ofrece la última. Los pushes que solo cambian `*.md` no publican nada. Para saltar a una versión mayor (p. ej. 2.0.0), sube `APP_VERSION` en `backend/version.py`: se usa como mínimo. El exe lleva `APP_VERSION` igual al tag. También se puede publicar un tag concreto pusheándolo (`git tag v2.1.0 && git push origin v2.1.0`) o desde *Actions → Release*.
 
 La misma consulta está disponible vía API local: `GET /api/update/check` y `POST /api/update` (esta última solo en el exe empaquetado).
 
