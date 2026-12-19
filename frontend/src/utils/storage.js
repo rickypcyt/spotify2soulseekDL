@@ -84,6 +84,23 @@ export async function saveSearchPreferences(pickMode, formatPref, formatFilters)
   } catch {}
 }
 
+// ---- nombre de un link de Spotify -------------------------------------------
+const SPOTIFY_LINK_RE = /(?:open\.spotify\.com\/|spotify:)(track|album|playlist|artist)[/:]/
+
+export function isSpotifyLink(url) {
+  return SPOTIFY_LINK_RE.test(String(url || ''))
+}
+
+export async function fetchSpotifyLinkName(url) {
+  if (!isSpotifyLink(url)) return ''
+  try {
+    const data = await requestJson(`/api/spotify/link-name?url=${encodeURIComponent(url)}`)
+    return data?.name || ''
+  } catch {
+    return ''
+  }
+}
+
 // ---- playlist tabs ---------------------------------------------------------
 export async function loadPlaylistTabs() {
   try {

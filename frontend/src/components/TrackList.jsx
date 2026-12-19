@@ -82,14 +82,16 @@ export default function TrackList(props) {
 
   const isIgnored = (t) => ignoredTracks.has(trackIdentity(t))
 
-  // Si el track tiene un preview sonando, se queda en pendientes aunque la
-  // descarga haya terminado: moverlo a "Descargadas" remontaría la card y
-  // cortaría el reproductor.
+  // Si el track tiene un preview en curso (bajando audio) se queda en
+  // pendientes aunque la descarga haya terminado: moverlo a "Descargadas"
+  // remontaría la card y cortaría la transferencia. Un preview ya
+  // completado no retiene la tarjeta: la canción descargada pasa a
+  // "Descargadas" aunque quede un preview guardado.
   const hasActivePreview = (i) => {
     const results = getTrackSearch(i)?.raw?.results || []
     return results.some((res) => {
       const preview = previews[`${res.username}|${res.filename}`]
-      return preview && preview.state !== 'error'
+      return preview && ['encolando', 'descargando'].includes(preview.state)
     })
   }
 

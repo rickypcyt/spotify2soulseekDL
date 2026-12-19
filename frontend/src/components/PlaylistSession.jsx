@@ -9,7 +9,7 @@ import { isLibraryFile } from '../constants'
 import { pickBest, rankResults } from '../utils/resultPicker'
 import { fileStem } from '../utils/resultFormat'
 import { getSpotifyTrackId, matchesLibraryFile, trackIdentity } from '../utils/spotify'
-import { loadPlaylistSnapshot, loadSearchCache, savePlaylistSnapshot } from '../utils/storage'
+import { fetchSpotifyLinkName, loadPlaylistSnapshot, loadSearchCache, savePlaylistSnapshot } from '../utils/storage'
 import { useDownloads } from '../hooks/useDownloads'
 import { usePreview } from '../hooks/usePreview'
 import { useSearches } from '../hooks/useSearches'
@@ -124,7 +124,13 @@ export default function PlaylistSession({
       const data = await r.json()
       if (!r.ok) throw new Error(data.error || 'Error')
       const loaded = data.tracks || []
-      setCurrentPlaylistName(data.source === 'spotify' ? (data.playlist_name || '') : (data.playlist_name || ''))
+      // Si el backend no trajo nombre (p. ej. el archivo de nombre quedó vacío),
+      // se resuelve contra la API de Spotify para que la pestaña muestre el título.
+      let playlistName = data.playlist_name || ''
+      if (!playlistName && session.provider !== 'soulseek') {
+        playlistName = await fetchSpotifyLinkName(session.url)
+      }
+      setCurrentPlaylistName(playlistName)
       const cachedSearches = await loadSearchCache(session.url, loaded)
       setSearches(cachedSearches)
       setTracks(loaded)
@@ -138,7 +144,7 @@ export default function PlaylistSession({
           if (q) searchTrack(i, q)
         })
       } else {
-        onHistoryAdd?.({ url: session.url, name: data.playlist_name || session.url })
+        onHistoryAdd?.({ url: session.url, name: playlistName || session.url })
       }
     } catch (err) {
       setError(err.message)
@@ -171,7 +177,13 @@ export default function PlaylistSession({
         setSelected(new Set())
         setPicks({})
         setOutputFolderName(snapshot.outputFolderName || '')
-        setCurrentPlaylistName(snapshot.playlist_name || session.name || '')
+        const snapshotName = snapshot.playlist_name || session.name || ''
+        setCurrentPlaylistName(snapshotName)
+        if (!snapshotName && session.provider !== 'soulseek') {
+          fetchSpotifyLinkName(session.url).then((name) => {
+            if (name) setCurrentPlaylistName(name)
+          })
+        }
       } else {
         fetchPlaylist()
       }
@@ -288,7 +300,7 @@ export default function PlaylistSession({
   const activeSearchCount = searches.filter(
     (s) => s.searchId && !s.raw?.isComplete && !TERMINAL_SEARCH_STATUSES.includes(String(s.status || '').toLowerCase())
   ).length
-  const displayName = currentPlaylistName || session.name || session.url
+  const displayName = currentPlaylistName || session.name || ''
 
   useEffect(() => {
     onMeta?.(session.key, {

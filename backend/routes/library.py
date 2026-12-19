@@ -391,6 +391,44 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
 
+    @bp.route("/api/library/folder/rename", methods=["POST"])
+    def api_library_folder_rename():
+        """Renombra (o mueve) una playlist/carpeta y actualiza las rutas en la BD."""
+        data = request.get_json() or {}
+        folder_name = str(data.get("folder_name", "")).strip().strip("/\\")
+        new_name = str(data.get("new_name", "")).strip().strip("/\\")
+        if not folder_name or not new_name:
+            return jsonify({"error": "Faltan el nombre actual y el nuevo"}), 400
+        first_part = folder_name.replace("\\", "/").split("/")[0].lower()
+        new_first = new_name.replace("\\", "/").split("/")[0].lower()
+        if first_part in {"temp", ".incomplete"} or new_first in {"temp", ".incomplete"}:
+            return jsonify({"error": "Esa carpeta es del sistema"}), 400
+        try:
+            source = safe_join(state.current_downloads_dir, folder_name)
+            destination = safe_join(state.current_downloads_dir, new_name)
+        except ValueError:
+            return jsonify({"error": "Nombre de carpeta inválido"}), 400
+        if os.path.abspath(source) == os.path.abspath(state.current_downloads_dir):
+            return jsonify({"error": "No se puede renombrar la carpeta principal"}), 400
+        if not os.path.isdir(source):
+            return jsonify({"error": "La carpeta ya no existe"}), 404
+        old_norm = folder_name.replace("\\", "/").rstrip("/")
+        new_norm = new_name.replace("\\", "/").rstrip("/")
+        if new_norm == old_norm:
+            return jsonify({"ok": True, "folder": old_norm})
+        if new_norm == old_norm or new_norm.startswith(old_norm + "/"):
+            return jsonify({"error": "No se puede mover una carpeta dentro de sí misma"}), 400
+        if os.path.exists(destination):
+            return jsonify({"error": "Ya existe una playlist con ese nombre"}), 409
+        try:
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            os.rename(source, destination)
+        except OSError as exc:
+            return jsonify({"error": str(exc)}), 500
+        state.library.move_path(old_norm, new_norm)
+        state.logs.add(f"[library] playlist renombrada: {old_norm} -> {new_norm}")
+        return jsonify({"ok": True, "folder": new_norm})
+
     @bp.route("/api/library/folder/delete", methods=["POST"])
     def api_library_folder_delete():
         """Elimina una carpeta SOLO si está vacía (os.rmdir nunca borra contenido)."""

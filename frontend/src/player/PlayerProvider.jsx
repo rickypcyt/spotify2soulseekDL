@@ -12,6 +12,15 @@ function locate(sourcePlaylists, current) {
 }
 
 const VOLUME_KEY = 'soulseek.player.volume'
+const SHUFFLE_KEY = 'soulseek.player.shuffle'
+
+function readFlag(key) {
+  try {
+    return window.localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
 
 function readVolume() {
   try {
@@ -40,12 +49,15 @@ export default function PlayerProvider({ children }) {
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(readVolume)
   const [muted, setMuted] = useState(false)
+  const [shuffle, setShuffle] = useState(() => readFlag(SHUFFLE_KEY))
 
   const nowRef = useRef(now)
   const sourcesRef = useRef(sources)
+  const shuffleRef = useRef(shuffle)
   useEffect(() => {
     nowRef.current = now
     sourcesRef.current = sources
+    shuffleRef.current = shuffle
   })
 
   const findQueue = useCallback((sourceId, playlist) => {
@@ -75,7 +87,15 @@ export default function PlayerProvider({ children }) {
     const playlist = home ? home.name : current.playlist
     const queue = findQueue(current.sourceId, playlist)
     const index = queue.findIndex((entry) => entry.path === current.path)
-    const target = queue[index + direction]
+    let target
+    if (direction > 0 && shuffleRef.current && queue.length > 1 && index >= 0) {
+      // Aleatorio sin repetir la actual; con 2+ canciones siempre hay otra.
+      let nextIndex = index
+      while (nextIndex === index) nextIndex = Math.floor(Math.random() * queue.length)
+      target = queue[nextIndex]
+    } else {
+      target = queue[index + direction]
+    }
     if (index < 0 || !target) return false
     startItem(current.sourceId, playlist, target)
     return true
@@ -131,6 +151,18 @@ export default function PlayerProvider({ children }) {
   }, [])
 
   const toggleMute = useCallback(() => setMuted((value) => !value), [])
+
+  const toggleShuffle = useCallback(() => {
+    setShuffle((value) => {
+      const next = !value
+      try {
+        window.localStorage.setItem(SHUFFLE_KEY, next ? '1' : '0')
+      } catch {
+        // sin almacenamiento: solo dura esta sesión
+      }
+      return next
+    })
+  }, [])
 
   // Cada fuente puede registrar cómo mover sus archivos (la biblioteca local).
   const movers = useRef({})
@@ -198,7 +230,7 @@ export default function PlayerProvider({ children }) {
   const index = now ? queue.findIndex((entry) => entry.path === now.path) : -1
   const item = now ? (index >= 0 ? queue[index] : now.item) : null
   const hasPrev = index > 0
-  const hasNext = index >= 0 && index < queue.length - 1
+  const hasNext = index >= 0 && (shuffle ? queue.length > 1 : index < queue.length - 1)
 
   // Teclas multimedia y pantalla de bloqueo
   useEffect(() => {
@@ -230,13 +262,13 @@ export default function PlayerProvider({ children }) {
   }, [now, playing, hasPrev, hasNext, toggle, prev, next])
 
   const actions = useMemo(
-    () => ({ play, toggle, next, prev, seek, stop, setVolume, toggleMute, registerSource, registerMover, moveFile }),
-    [play, toggle, next, prev, seek, stop, setVolume, toggleMute, registerSource, registerMover, moveFile],
+    () => ({ play, toggle, next, prev, seek, stop, setVolume, toggleMute, toggleShuffle, registerSource, registerMover, moveFile }),
+    [play, toggle, next, prev, seek, stop, setVolume, toggleMute, toggleShuffle, registerSource, registerMover, moveFile],
   )
 
   const state = useMemo(
-    () => ({ now: nowResolved, item, index, queue, sources, playing, volume, muted, hasPrev, hasNext, actions }),
-    [nowResolved, item, index, queue, sources, playing, volume, muted, hasPrev, hasNext, actions],
+    () => ({ now: nowResolved, item, index, queue, sources, playing, volume, muted, shuffle, hasPrev, hasNext, actions }),
+    [nowResolved, item, index, queue, sources, playing, volume, muted, shuffle, hasPrev, hasNext, actions],
   )
   const time = useMemo(() => ({ currentTime, duration }), [currentTime, duration])
 

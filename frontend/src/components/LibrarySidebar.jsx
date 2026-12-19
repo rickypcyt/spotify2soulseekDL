@@ -1,4 +1,4 @@
-import { ChevronRight, Folder, FolderPlus, Inbox, Library, ListMusic, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, Folder, FolderPlus, Inbox, Library, ListMusic, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { FONT_MONO, getFolderStats, isLibraryFileDrag } from '../constants'
 import { ALL_KEY, ROOT_KEY, collectFiles, dropTargetForKey, keyOfFile, nodeAt, readDraggedFiles } from '../utils/libraryView'
@@ -35,11 +35,13 @@ export default function LibrarySidebar({
   newFolderName,
   onNewFolderNameChange,
   onCreateFolder,
+  onRenameFolder,
   onDeleteFolder,
 }) {
   const [expanded, setExpanded] = useState(readExpanded)
   const [dragOverKey, setDragOverKey] = useState(null)
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState(null) // { path, value }
 
   const setExpandedPersist = (updater) => {
     setExpanded((current) => {
@@ -63,6 +65,17 @@ export default function LibrarySidebar({
     if (!newFolderName.trim()) return
     onCreateFolder()
     setCreating(false)
+  }
+
+  const startRename = (path) => setEditing({ path, value: path.split('/').pop() })
+  const submitRename = () => {
+    if (!editing) return
+    const { path, value } = editing
+    setEditing(null)
+    const leaf = value.trim()
+    if (!leaf || leaf === path.split('/').pop()) return
+    const parent = path.split('/').slice(0, -1).join('/')
+    onRenameFolder?.(path, parent ? `${parent}/${leaf}` : leaf)
   }
 
   const dropProps = (key) => {
@@ -131,17 +144,47 @@ export default function LibrarySidebar({
           >
             <ChevronRight size={15} className={`transition-transform ${isOpen ? 'rotate-90' : ''}`} />
           </button>
-          <button type="button" onClick={() => onSelect(path)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
-            <Thumb src={firstFile ? coverFor(firstFile.path) : ''} icon={hasChildren ? Folder : ListMusic} accent />
-            <span className="min-w-0 flex-1">
-              <span className={`block truncate text-sm ${selectedKey === path ? 'font-semibold text-accent' : 'text-fg'}`} title={path}>{name}</span>
-              <span className="block truncate text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
-                {hasChildren ? 'Carpeta' : 'Playlist'} · {stats.files}
+          {editing?.path === path ? (
+            <input
+              autoFocus
+              value={editing.value}
+              onChange={(event) => setEditing((current) => ({ ...current, value: event.target.value }))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  submitRename()
+                } else if (event.key === 'Escape') {
+                  setEditing(null)
+                }
+              }}
+              onBlur={submitRename}
+              aria-label={`Nuevo nombre de ${name}`}
+              className="min-w-0 flex-1 rounded-md border border-line bg-sunken px-2 py-1 text-sm text-fg outline-none focus:border-accent/70"
+            />
+          ) : (
+            <button type="button" onClick={() => onSelect(path)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
+              <Thumb src={firstFile ? coverFor(firstFile.path) : ''} icon={hasChildren ? Folder : ListMusic} accent />
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-sm ${selectedKey === path ? 'font-semibold text-accent' : 'text-fg'}`} title={path}>{name}</span>
+                <span className="block truncate text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
+                  {hasChildren ? 'Carpeta' : 'Playlist'} · {stats.files}
+                </span>
               </span>
-            </span>
-          </button>
-          {!readOnly && (
+            </button>
+          )}
+          {!readOnly && !editing && (
             <span className="hidden shrink-0 items-center group-focus-within/item:flex group-hover/item:flex">
+              {onRenameFolder && (
+                <button
+                  type="button"
+                  onClick={() => startRename(path)}
+                  title={`Renombrar ${name}`}
+                  aria-label={`Renombrar la playlist ${name}`}
+                  className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-fg"
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => startCreate(path)}

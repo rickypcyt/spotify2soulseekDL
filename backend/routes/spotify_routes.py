@@ -32,6 +32,17 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             return jsonify({"error": error}), 500
         return jsonify({"playlists": playlists})
 
+    @bp.route("/api/spotify/link-name")
+    def api_spotify_link_name():
+        url = request.args.get("url", "").strip()
+        if not url:
+            return jsonify({"error": "Falta url"}), 400
+        try:
+            return jsonify({"name": state.spotify_auth.link_name(url)})
+        except Exception as exc:
+            state.logs.add(f"[spotify] Error al resolver nombre del link: {exc}")
+            return jsonify({"name": "", "error": str(exc)})
+
     @bp.route("/api/playlist/status", methods=["GET", "POST"])
     def api_playlist_status():
         if request.method == "GET":

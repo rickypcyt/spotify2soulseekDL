@@ -447,6 +447,19 @@ button.player-play:hover:not(:disabled) {
   background-color: rgb(var(--c-fg)) !important;
 }
 
+/* Botones laterales del transporte (shuffle/anterior/siguiente): círculo sombreado. */
+button.player-side {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+button.player-side:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+button.player-side.is-active {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+}
+
 input[type="range"].player-range {
   -webkit-appearance: none;
   appearance: none;

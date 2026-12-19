@@ -176,11 +176,12 @@ export default function SearchResults({
   }
 
   const results = allResults
-  // Si hay un preview sonando en este bloque no lo cerramos al completarse la
-  // descarga: el reproductor no debe desaparecer mientras se escucha.
+  // Si hay un preview transfiriéndose en este bloque no lo cerramos al
+  // completarse la descarga: el reproductor no debe desaparecer mientras
+  // se escucha. Un preview ya descargado no fuerza el bloque abierto.
   const hasActivePreview = results.some((res) => {
     const preview = previews[`${res.username}|${res.filename}`]
-    return preview && preview.state !== 'error'
+    return preview && ['encolando', 'descargando'].includes(preview.state)
   })
   const getDownloadForResult = (res) => trackDownloads.find((download) =>
     download.username === res.username && download.filename === res.filename

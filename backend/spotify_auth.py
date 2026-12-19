@@ -17,7 +17,7 @@ from spotipy.cache_handler import MemoryCacheHandler
 from spotipy.oauth2 import SpotifyClientCredentials
 
 from backend.paths import data_dir
-from backend.spotify_to_csv import LocalSpotifyOAuth
+from backend.spotify_to_csv import LocalSpotifyOAuth, parse_spotify_id
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
@@ -461,6 +461,29 @@ class SpotifyAuthManager:
                 "thumb_url": thumb,
             })
         return candidates
+
+    def link_name(self, url: str) -> str:
+        """Nombre visible de un link de Spotify (playlist, álbum, artista o track)."""
+        link_type, link_id = parse_spotify_id(url)
+        fetchers = {
+            "playlist": lambda sp: sp.playlist(link_id),
+            "album": lambda sp: sp.album(link_id),
+            "artist": lambda sp: sp.artist(link_id),
+            "track": lambda sp: sp.track(link_id),
+        }
+        fetch = fetchers.get(link_type)
+        if fetch is None:
+            return ""
+        try:
+            return str(fetch(self._app_client()).get("name") or "")
+        except Exception:
+            pass
+        # Playlists privadas no las ve el cliente de credenciales de app:
+        # hace falta el token OAuth del usuario (si conectó Spotify).
+        auth = self._oauth()
+        if not auth.cache_handler.get_cached_token():
+            raise RuntimeError("No se pudo obtener el nombre del link de Spotify.")
+        return str(fetch(spotipy.Spotify(auth_manager=auth)).get("name") or "")
 
     def playlists(self) -> tuple[list[dict], str | None]:
         """Return (playlists, error_message)."""

@@ -161,7 +161,7 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
               <button
                 key={playlist.id}
                 type="button"
-                onClick={() => onSelect(playlist.url)}
+                onClick={() => onSelect(playlist)}
                 className="group min-w-0 rounded-xl p-2 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-line shadow-[0_8px_20px_rgba(0,0,0,0.35)]">

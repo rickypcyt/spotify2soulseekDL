@@ -196,6 +196,22 @@ export function useLibraryOps({ fetchDiagnostics }) {
     }
   }, [newLibraryFolderName, fetchDiagnostics])
 
+  const renameLibraryFolder = useCallback(async (folderName, newName) => {
+    const name = newName.trim()
+    if (!name || name === folderName) return
+    try {
+      await requestJson('/api/library/folder/rename', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folder_name: folderName, new_name: name }),
+      })
+      await fetchDiagnostics()
+      toast.success(`Playlist renombrada: ${name}`)
+    } catch (err) {
+      toast.error('No se pudo renombrar la playlist: ' + err.message)
+    }
+  }, [fetchDiagnostics])
+
   const deleteLibraryFolder = useCallback(async (folderName) => {
     if (!await confirm(`¿Eliminar la playlist vacía «${folderName}»?`, { title: 'Eliminar playlist', confirmLabel: 'Eliminar' })) return
     try {
@@ -225,6 +241,7 @@ export function useLibraryOps({ fetchDiagnostics }) {
     deleteLibraryFiles,
     renameLibraryFile,
     createLibraryFolder,
+    renameLibraryFolder,
     deleteLibraryFolder,
   }
 }
