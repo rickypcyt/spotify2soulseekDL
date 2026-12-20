@@ -11,6 +11,7 @@ import glob
 import os
 import secrets
 import shutil
+import socket
 import subprocess
 import threading
 import time
@@ -28,6 +29,12 @@ if TYPE_CHECKING:
     from backend.runtime import RuntimeState
 
 MAX_SEARCH_QUERY_LENGTH = 200
+# Puerto de escucha de Soulseek. El de slskd (50300) cae dentro del rango
+# dinámico de Windows, que Hyper-V/WSL/Docker reservan por bloques: si está
+# reservado slskd se cierra al arrancar. Se prueban alternativas fuera de ese
+# rango (2234 es el clásico de Soulseek).
+DEFAULT_LISTEN_PORT = 50300
+FALLBACK_LISTEN_PORTS = (2234, 2235, 2236, 2237, 2238, 2239, 2240, 2241, 2242, 2243)
 # Búsquedas simultáneas en slskd. Más no acelera "buscar todas": satura la red,
 # el servidor de Soulseek puede expulsar por flood y cada sondeo pesa más.
 MAX_ACTIVE_SEARCHES = 6
@@ -154,6 +161,7 @@ class SlskdClient:
             # puede ser de solo lectura (p. ej. Program Files).
             pass
         api_key = self._ensure_api_key()
+        listen_port = self._pick_listen_port()
         username = soulseek_username or self.state.config_store.get_secret("soulseek_username") or ""
         password = soulseek_password or self.state.config_store.get_secret("soulseek_password") or ""
         environment = os.environ.copy()
@@ -178,7 +186,16 @@ class SlskdClient:
         except OSError:
             log_handle = None
         self.process = subprocess.Popen(
-            [path, "--headless", "--downloads", previews_dir, "--incomplete", incomplete_dir],
+            [
+                path,
+                "--headless",
+                "--downloads",
+                previews_dir,
+                "--incomplete",
+                incomplete_dir,
+                "--slsk-listen-port",
+                str(listen_port),
+            ],
             env=environment,
             stdout=log_handle if log_handle else subprocess.DEVNULL,
             stderr=subprocess.STDOUT if log_handle else subprocess.DEVNULL,
@@ -188,6 +205,40 @@ class SlskdClient:
         self._started_at = time.monotonic()
         self.state.logs.add("[slskd] Servicio iniciado desde la configuración local")
         return True
+
+    @staticmethod
+    def _port_free(port: int) -> bool:
+        """True si se puede escuchar en ``port`` (no usado ni reservado por Windows)."""
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            try:
+                probe.bind(("0.0.0.0", port))
+            except OSError:
+                return False
+        return True
+
+    def _pick_listen_port(self) -> int:
+        """Puerto de escucha de Soulseek para slskd: el último que funcionó, el
+        de por defecto o una alternativa. Se guarda para que no cambie entre
+        arranques (importa si el usuario lo tiene abierto en el router)."""
+        saved = self.state.config_store.get().get("slsk_listen_port")
+        candidates = [saved] if saved else []
+        candidates += [DEFAULT_LISTEN_PORT, *FALLBACK_LISTEN_PORTS]
+        for port in candidates:
+            if self._port_free(port):
+                if port != saved:
+                    self.state.config_store.update({"slsk_listen_port": port})
+                    if port != DEFAULT_LISTEN_PORT:
+                        self.state.logs.add(
+                            f"[slskd] Puerto {DEFAULT_LISTEN_PORT} no disponible (reservado por Windows "
+                            f"o en uso); Soulseek escuchará en el {port}"
+                        )
+                return port
+        # Ninguno libre: que el sistema asigne uno.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(("0.0.0.0", 0))
+            port = probe.getsockname()[1]
+        self.state.logs.add(f"[slskd] Sin puertos fijos libres; Soulseek escuchará en el {port}")
+        return port
 
     def _recover_slskd_path(self) -> str:
         """La ruta configurada falta o no existe: busca un slskd.exe ya instalado

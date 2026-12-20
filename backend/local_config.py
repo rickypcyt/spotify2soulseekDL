@@ -27,6 +27,15 @@ def _as_concurrency(value: Any) -> int:
         return 4
 
 
+def _as_port(value: Any) -> int | None:
+    """Puerto TCP guardado (1-65535) o None si no hay uno válido."""
+    try:
+        port = int(value)
+    except (TypeError, ValueError):
+        return None
+    return port if 0 < port < 65536 else None
+
+
 class LocalConfigStore:
     """Stores public settings in the per-user SQLite database and secrets in keyring."""
 
@@ -64,6 +73,7 @@ class LocalConfigStore:
             "downloads_dir": public.get("downloads_dir", ""),
             "slskd_path": public.get("slskd_path", ""),
             "download_concurrency": _as_concurrency(public.get("download_concurrency")),
+            "slsk_listen_port": _as_port(public.get("slsk_listen_port")),
         }
         result["bpm_min"], result["bpm_max"] = normalize_range(public.get("bpm_min", 70), public.get("bpm_max", 180))
         for name in SECRET_NAMES:
@@ -83,6 +93,7 @@ class LocalConfigStore:
             "downloads_dir",
             "slskd_path",
             "download_concurrency",
+            "slsk_listen_port",
             "bpm_min",
             "bpm_max",
         }
