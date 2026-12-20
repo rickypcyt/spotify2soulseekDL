@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { requestJson } from '../api/client'
 
 // Búsquedas («origen|texto» → promesa del primer resultado), compartidas por todas las
@@ -27,12 +27,30 @@ function cacheKeyOf(source, text) {
   return `${source}|${String(text || '').trim().toLowerCase()}`
 }
 
+// Pocas búsquedas a la vez: una carpeta puede pedir muchas de golpe y YouTube limita.
+const MAX_CONCURRENT = 3
+let running = 0
+const waiting = []
+function limited(task) {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      running += 1
+      task().then(resolve, reject).finally(() => {
+        running -= 1
+        waiting.shift()?.()
+      })
+    }
+    if (running < MAX_CONCURRENT) start()
+    else waiting.push(start)
+  })
+}
+
 /** Busca (o reutiliza) el primer resultado. Rechaza con un mensaje si no hay. */
-function findFirst(source, text) {
+export function findFirst(source, text) {
   const query = String(text || '').trim()
   const key = cacheKeyOf(source, query)
   if (!resultCache.has(key)) {
-    const promise = requestJson(`${SOURCES[source].endpoint}?q=${encodeURIComponent(query)}`)
+    const promise = limited(() => requestJson(`${SOURCES[source].endpoint}?q=${encodeURIComponent(query)}`))
       .then((data) => {
         const item = (data.results || [])[0]
         if (!item) throw new Error(`«${query}» no aparece en ${SOURCES[source].label}.`)
@@ -62,6 +80,8 @@ const SOURCES = {
       return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`
     },
     height: 'aspect-video',
+    // Centrado y con ancho máximo: a lo ancho de la card quedaba gigante.
+    frameWrap: 'mx-auto w-full max-w-[280px]',
   },
   soundcloud: {
     label: 'SoundCloud',
@@ -160,13 +180,92 @@ export function EmbedLookupPanel({ source, lookup, onOpenSearch }) {
           </button>
         )}
       </div>
-      <iframe
-        title={`${config.label}: ${item.title || ''}`}
-        src={config.embedUrl(item)}
-        className={`w-full rounded-lg border-0 ${config.height}`}
-        allow="autoplay; encrypted-media; picture-in-picture"
-        allowFullScreen
-      />
+      <div className={config.frameWrap || ''}>
+        <iframe
+          title={`${config.label}: ${item.title || ''}`}
+          src={config.embedUrl(item)}
+          className={`w-full rounded-lg border-0 ${config.height}`}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          allowFullScreen
+        />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Reproductor de YouTube que se busca solo (cuando la canción no está en Spotify).
+ * Primero enseña la miniatura y carga el reproductor de YouTube (pesado) al darle play.
+ */
+export function YouTubeAutoEmbed({ text, onOpenSearch, reason = 'No está en Spotify', reasonTitle }) {
+  const [state, setState] = useState({ status: 'loading' })
+  const [playing, setPlaying] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    const query = String(text || '').trim()
+    setPlaying(false)
+    if (!query) {
+      setState({ status: 'error', error: 'No se pudo sacar el nombre del archivo.' })
+      return undefined
+    }
+    setState({ status: 'loading' })
+    findFirst('youtube', query).then(
+      (item) => { if (!cancelled) setState({ status: 'ok', item }) },
+      (error) => { if (!cancelled) setState({ status: 'error', error: error.message || 'YouTube no respondió.' }) },
+    )
+    return () => { cancelled = true }
+  }, [text])
+
+  if (state.status === 'loading') {
+    return <p className="mt-2 text-[10.5px] text-muted" title={reasonTitle}>{reason} · buscando en YouTube…</p>
+  }
+  if (state.status === 'error') {
+    return <p className="mt-2 text-[11px] text-amber-300" title={reasonTitle}>{reason} · {state.error}</p>
+  }
+  const { item } = state
+  const config = SOURCES.youtube
+  return (
+    <div className="mt-2">
+      <div className="mb-1 flex items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-[10.5px] text-muted" title={`${reasonTitle || reason}: primer resultado en YouTube`}>
+          YouTube: {[item.channel, item.title].filter(Boolean).join(' — ')}
+        </p>
+        {onOpenSearch && (
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            title="Ver todos los resultados en YouTube para elegir otro o descargarlo"
+            className="shrink-0 text-[10.5px] text-muted underline-offset-2 hover:text-fg hover:underline"
+          >
+            más resultados
+          </button>
+        )}
+      </div>
+      <div className={config.frameWrap}>
+        {playing ? (
+          <iframe
+            title={`YouTube: ${item.title || ''}`}
+            src={config.embedUrl(item)}
+            className={`w-full rounded-lg border-0 ${config.height}`}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+        ) : (
+          <button
+            type="button"
+            onMouseEnter={() => preconnect('youtube')}
+            onClick={() => { preconnect('youtube'); setPlaying(true) }}
+            title="Reproducir en YouTube"
+            className="group relative block w-full overflow-hidden rounded-lg border border-line aspect-video"
+          >
+            <img src={item.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover opacity-80 transition-opacity group-hover:opacity-100" />
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="flex h-9 w-12 items-center justify-center rounded-lg bg-red-600/90 text-white shadow">▶</span>
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   )
 }

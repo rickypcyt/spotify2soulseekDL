@@ -67,9 +67,28 @@ export default function PlayerProvider({ children }) {
     return playlists.find((entry) => entry.name === playlist)?.items || []
   }, [])
 
-  const startItem = useCallback((sourceId, playlist, item) => {
+  // Aleatorio de verdad: no se repite ninguna canción hasta haber sonado todas las de la
+  // playlist (como barajar un mazo). `history` guarda el orden para que "anterior" vuelva atrás.
+  const shuffleState = useRef({ key: null, played: new Set(), history: [] })
+  const [historySize, setHistorySize] = useState(0)
+
+  const trackShuffle = useCallback((sourceId, playlist, path, { fromHistory = false, fromPath = null } = {}) => {
+    const key = `${sourceId}\u0000${playlist}`
+    const state = shuffleState.current
+    if (state.key !== key) {
+      state.key = key
+      state.played = new Set()
+      state.history = []
+    }
+    if (!fromHistory && fromPath && fromPath !== path) state.history.push(fromPath)
+    state.played.add(path)
+    setHistorySize(state.history.length)
+  }, [])
+
+  const startItem = useCallback((sourceId, playlist, item, shuffleInfo) => {
     const audio = audioRef.current
     if (!audio || !item) return
+    trackShuffle(sourceId, playlist, item.path, shuffleInfo)
     // `src`: la URL que de verdad tiene cargada el <audio>. No cambia aunque el archivo se
     // mueva (el servidor sigue sirviéndolo por la ruta vieja), así no se corta nada.
     setNow({ sourceId, playlist, path: item.path, item, src: item.streamUrl })
@@ -77,12 +96,34 @@ export default function PlayerProvider({ children }) {
     setDuration(0)
     audio.src = item.streamUrl
     audio.play().catch(() => {})
-  }, [])
+  }, [trackShuffle])
 
   const play = useCallback((sourceId, playlist, path) => {
     const item = findQueue(sourceId, playlist).find((entry) => entry.path === path)
+    // Elegir una canción a mano empieza una tanda nueva de aleatorio.
+    shuffleState.current.key = null
     startItem(sourceId, playlist, item)
   }, [findQueue, startItem])
+
+  // Reproduce una playlist entera: con aleatorio empieza por una canción al azar.
+  const playPlaylist = useCallback((sourceId, playlist) => {
+    const queue = findQueue(sourceId, playlist)
+    if (!queue.length) return
+    const item = shuffleRef.current ? queue[Math.floor(Math.random() * queue.length)] : queue[0]
+    shuffleState.current.key = null
+    startItem(sourceId, playlist, item)
+  }, [findQueue, startItem])
+
+  const pickShuffled = useCallback((queue, currentPath) => {
+    const state = shuffleState.current
+    let pool = queue.filter((entry) => !state.played.has(entry.path))
+    if (!pool.length) {
+      // Ya sonaron todas: se baraja de nuevo, sin repetir la que acaba de sonar.
+      state.played = new Set([currentPath])
+      pool = queue.filter((entry) => entry.path !== currentPath)
+    }
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null
+  }, [])
 
   const step = useCallback((direction) => {
     const current = nowRef.current
@@ -91,19 +132,38 @@ export default function PlayerProvider({ children }) {
     const playlist = home ? home.name : current.playlist
     const queue = findQueue(current.sourceId, playlist)
     const index = queue.findIndex((entry) => entry.path === current.path)
-    let target
-    if (direction > 0 && shuffleRef.current && queue.length > 1 && index >= 0) {
-      // Aleatorio sin repetir la actual; con 2+ canciones siempre hay otra.
-      let nextIndex = index
-      while (nextIndex === index) nextIndex = Math.floor(Math.random() * queue.length)
-      target = queue[nextIndex]
-    } else {
-      target = queue[index + direction]
+    if (index < 0) return false
+    if (shuffleRef.current && queue.length > 1) {
+      const state = shuffleState.current
+      const key = `${current.sourceId}\u0000${playlist}`
+      if (state.key !== key) {
+        state.key = key
+        state.played = new Set([current.path])
+        state.history = []
+      }
+      if (direction < 0) {
+        const paths = new Set(queue.map((entry) => entry.path))
+        while (state.history.length) {
+          const back = state.history.pop()
+          const target = paths.has(back) && queue.find((entry) => entry.path === back)
+          if (target) {
+            startItem(current.sourceId, playlist, target, { fromHistory: true })
+            return true
+          }
+        }
+        setHistorySize(0)
+        return false
+      }
+      const target = pickShuffled(queue, current.path)
+      if (!target) return false
+      startItem(current.sourceId, playlist, target, { fromPath: current.path })
+      return true
     }
-    if (index < 0 || !target) return false
+    const target = queue[index + direction]
+    if (!target) return false
     startItem(current.sourceId, playlist, target)
     return true
-  }, [findQueue, startItem])
+  }, [findQueue, startItem, pickShuffled])
 
   const next = useCallback(() => step(1), [step])
 
@@ -258,7 +318,7 @@ export default function PlayerProvider({ children }) {
   )
   const index = now ? queue.findIndex((entry) => entry.path === now.path) : -1
   const item = now ? (index >= 0 ? queue[index] : now.item) : null
-  const hasPrev = index > 0
+  const hasPrev = shuffle && queue.length > 1 ? historySize > 0 : index > 0
   const hasNext = index >= 0 && (shuffle ? queue.length > 1 : index < queue.length - 1)
 
   // Teclas multimedia y pantalla de bloqueo
@@ -291,8 +351,8 @@ export default function PlayerProvider({ children }) {
   }, [now, playing, hasPrev, hasNext, toggle, prev, next])
 
   const actions = useMemo(
-    () => ({ play, toggle, next, prev, seek, stop, setVolume, toggleMute, toggleShuffle, registerSource, registerMover, moveFile }),
-    [play, toggle, next, prev, seek, stop, setVolume, toggleMute, toggleShuffle, registerSource, registerMover, moveFile],
+    () => ({ play, playPlaylist, toggle, next, prev, seek, stop, setVolume, toggleMute, toggleShuffle, registerSource, registerMover, moveFile }),
+    [play, playPlaylist, toggle, next, prev, seek, stop, setVolume, toggleMute, toggleShuffle, registerSource, registerMover, moveFile],
   )
 
   const state = useMemo(

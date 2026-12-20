@@ -81,14 +81,8 @@ def audio_mimetype(path: str) -> str:
     return _AUDIO_MIMETYPES.get(ext) or mimetypes.guess_type(path)[0] or "application/octet-stream"
 
 
-def serve_file_range(path: str, mimetype: str) -> Response:
-    """Serve a file honouring HTTP Range requests (seekable <audio>).
-
-    Reads only the requested bytes and closes the file before responding,
-    so Windows stays free to move/rename/delete it while the browser holds
-    the connection — unlike ``send_file``, which keeps the handle open.
-    """
-    size = os.path.getsize(path)
+def parse_range(size: int) -> tuple[int, int, int] | Response:
+    """(start, end, status) de la cabecera Range de la petición, o una respuesta 416."""
     start, end, status = 0, size - 1, 200
     range_header = request.headers.get("Range", "")
     if range_header.startswith("bytes="):
@@ -106,6 +100,21 @@ def serve_file_range(path: str, mimetype: str) -> Response:
             status = 206
         except ValueError:
             start, end = 0, size - 1  # header malformado: servir entero
+    return start, end, status
+
+
+def serve_file_range(path: str, mimetype: str) -> Response:
+    """Serve a file honouring HTTP Range requests (seekable <audio>).
+
+    Reads only the requested bytes and closes the file before responding,
+    so Windows stays free to move/rename/delete it while the browser holds
+    the connection — unlike ``send_file``, which keeps the handle open.
+    """
+    size = os.path.getsize(path)
+    parsed = parse_range(size)
+    if isinstance(parsed, Response):
+        return parsed
+    start, end, status = parsed
     length = max(end - start + 1, 0)
     headers = {"Accept-Ranges": "bytes", "Content-Length": str(length)}
     if status == 206:

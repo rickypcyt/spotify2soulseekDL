@@ -21,6 +21,29 @@ const FORMAT_COLORS = {
 
 const FALLBACK_COLOR = 'bg-slate-400'
 
+// Mismo tono en texto/borde, para chips sin rellenar.
+const FORMAT_TEXT = {
+  flac: 'text-cyan-300 hover:border-cyan-400/60',
+  wav: 'text-blue-300 hover:border-blue-400/60',
+  aiff: 'text-indigo-300 hover:border-indigo-300/60',
+  aif: 'text-indigo-300 hover:border-indigo-300/60',
+  alac: 'text-teal-300 hover:border-teal-300/60',
+  ape: 'text-violet-300 hover:border-violet-300/60',
+  wv: 'text-violet-300 hover:border-violet-300/60',
+  mp3: 'text-amber-300 hover:border-amber-400/60',
+  m4a: 'text-pink-300 hover:border-pink-400/60',
+  aac: 'text-pink-300 hover:border-pink-400/60',
+  ogg: 'text-lime-300 hover:border-lime-400/60',
+  opus: 'text-fuchsia-300 hover:border-fuchsia-400/60',
+  wma: 'text-orange-300 hover:border-orange-400/60',
+}
+
+/** Clases de texto + borde al pasar el ratón, en el color del formato. */
+export function formatTextColor(ext) {
+  const key = String(ext || '').toLowerCase().split('.').pop()
+  return FORMAT_TEXT[key] || 'text-slate-300 hover:border-slate-400/60'
+}
+
 const SIZES = {
   sm: 'px-1.5 py-px text-[10px]',
   md: 'px-2 py-0.5 text-[12px]',

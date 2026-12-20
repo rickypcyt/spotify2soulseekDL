@@ -16,20 +16,38 @@ export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
   const [newLibraryFolderName, setNewLibraryFolderName] = useState('')
   const [dragOverLibraryFolder, setDragOverLibraryFolder] = useState(null)
 
-  const deleteItem = useCallback(async (path, dir) => {
-    try {
-      const response = await request('/api/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, dir }),
-      })
-      const data = await response.json()
-      if (!response.ok || data.error) throw new Error(data.error || 'No se pudo borrar el archivo')
-      await fetchDiagnostics()
-    } catch (err) {
-      toast.error(`No se pudo borrar: ${err.message}`)
-    }
-  }, [fetchDiagnostics])
+  // Borrado optimista: los archivos salen de la lista al instante; el servidor
+  // borra en paralelo y el refresco final corrige (o los devuelve si falló).
+  const deletePaths = useCallback(async (paths, dir = 'downloads') => {
+    if (!paths.length) return
+    const key = dir === 'previews' ? 'previews' : 'downloads'
+    const gone = new Set(paths)
+    patchDiagnostics?.((prev) => ({
+      ...prev,
+      [key]: (prev[key] || []).filter((file) => !gone.has(file.path)),
+    }))
+    const results = await Promise.all(paths.map(async (path) => {
+      try {
+        const response = await request('/api/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path, dir }),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok || data.error) throw new Error(data.error || 'No se pudo borrar el archivo')
+        return null
+      } catch (err) {
+        return err.message
+      }
+    }))
+    const failures = results.filter(Boolean)
+    fetchDiagnostics()
+    if (!failures.length) return
+    if (paths.length === 1) toast.error(`No se pudo borrar: ${failures[0]}`)
+    else toast.error(`No se pudieron borrar ${failures.length}`)
+  }, [patchDiagnostics, fetchDiagnostics])
+
+  const deleteItem = useCallback((path, dir) => deletePaths([path], dir), [deletePaths])
 
   const cleanupAll = useCallback(async () => {
     if (!await confirm('¿Borrar todos los temporales e incompletos?', { title: 'Limpiar temporales', confirmLabel: 'Limpiar' })) return
@@ -171,24 +189,7 @@ export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
   )
 
   // Borrado múltiple: una confirmación, un refresco.
-  const deleteLibraryFiles = useCallback(async (paths, dir = 'downloads') => {
-    let deleted = 0
-    for (const path of paths) {
-      try {
-        const response = await request('/api/delete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path, dir }),
-        })
-        const data = await response.json().catch(() => ({}))
-        if (response.ok && !data.error) deleted += 1
-      } catch {
-        // se informa abajo con el total
-      }
-    }
-    await fetchDiagnostics()
-    if (deleted < paths.length) toast.error(`No se pudieron borrar ${paths.length - deleted}`)
-  }, [fetchDiagnostics])
+  const deleteLibraryFiles = deletePaths
 
   const createLibraryFolder = useCallback(async () => {
     const folderName = newLibraryFolderName.trim()

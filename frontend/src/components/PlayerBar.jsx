@@ -202,7 +202,7 @@ function QueuePanel({ player, onClose, className }) {
           {items.length > 0 && (
             <button
               type="button"
-              onClick={() => actions.play(now.sourceId, selected.name, items[0].path)}
+              onClick={() => actions.playPlaylist(now.sourceId, selected.name)}
               className="mb-1.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-accent transition-colors hover:bg-accent/10"
             >
               <Play size={14} fill="currentColor" strokeWidth={0} />

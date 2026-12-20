@@ -89,6 +89,7 @@ export default function TrackList(props) {
   collapsedSearches,
   previews,
   quickSaveLabel,
+  header = null,  // cabecera de la sesión (título, carpeta…); va dentro del card con la barra de acciones
   } = props
   const previewsByOwner = usePreviewsByOwner(previews)
   const containerRef = useRef(null)
@@ -128,19 +129,36 @@ export default function TrackList(props) {
   const toggleEmbed = useCallback((i) => setActiveEmbedIndex((prev) => (prev === i ? null : i)), [])
   const gridClass = singleColumn ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 xl:grid-cols-2'
 
+  // Card flotante con la cabecera de la sesión y, debajo, la barra de acciones.
+  const headerCard = (toolbar = null) => {
+    if (!header && !toolbar) return null
+    return (
+      <div className="float-card mb-4 rounded-xl p-4">
+        {header}
+        {toolbar && <div className={header ? 'mt-4 border-t border-white/[0.07] pt-4' : ''}>{toolbar}</div>}
+      </div>
+    )
+  }
+
   if (loading) {
     return (
-      <div className={gridClass} aria-label="Cargando pistas">
-        {Array.from({ length: 6 }, (_, index) => <TrackCardSkeleton key={index} />)}
-      </div>
+      <>
+        {headerCard()}
+        <div className={gridClass} aria-label="Cargando pistas">
+          {Array.from({ length: 6 }, (_, index) => <TrackCardSkeleton key={index} />)}
+        </div>
+      </>
     )
   }
 
   if (tracks.length === 0) {
     return (
-      <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-line text-center text-sm text-dim">
-        <p>Pegá el link de una playlist para ver sus pistas acá.</p>
-      </div>
+      <>
+        {headerCard()}
+        <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-line text-center text-sm text-dim">
+          <p>Pegá el link de una playlist para ver sus pistas acá.</p>
+        </div>
+      </>
     )
   }
 
@@ -256,6 +274,7 @@ export default function TrackList(props) {
   if (layout === 'search') {
     return (
       <div className="space-y-3">
+        {headerCard(
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="mr-auto text-xs text-muted">Marcá resultados con la casilla y descargalos juntos.</span>
           <button
@@ -266,6 +285,7 @@ export default function TrackList(props) {
             descargar marcados
           </button>
         </div>
+        )}
         {indexed.map((item, position) => renderCard(item, position))}
       </div>
     )
@@ -275,7 +295,8 @@ export default function TrackList(props) {
     // Riel en una columna propia: no tapa las tarjetas y puede ocupar toda la altura.
     <div ref={containerRef} className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      {headerCard(
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
           <label className="flex cursor-pointer items-center gap-2">
             <Checkbox
@@ -315,6 +336,7 @@ export default function TrackList(props) {
           </a>
         </div>
       </div>
+      )}
 
       {/* Descargadas (colapsable) */}
       {downloadedTracks.length > 0 && (

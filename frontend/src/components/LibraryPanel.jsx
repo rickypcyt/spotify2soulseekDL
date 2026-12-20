@@ -378,10 +378,10 @@ export default function LibraryPanel({
       if (target) playerActions.play(viewSourceId, player.now.playlist, target.path)
       else playerActions.stop()
     }
-    if (paths.length === 1) await onDeleteFile(paths[0], viewDir)
-    else await onDeleteFiles(paths, viewDir)
     clearSelection()
     if (paths.includes(activePath)) setActivePath(null)
+    if (paths.length === 1) onDeleteFile(paths[0], viewDir)
+    else onDeleteFiles(paths, viewDir)
   }
 
   // Tecla Supr/Delete: borra las canciones seleccionadas (con confirmación).
@@ -675,6 +675,7 @@ export default function LibraryPanel({
                 onShowDetails={showDetails}
                 onEditMetadata={!isExternal && !isTempView && onUpdateMetadata ? editMetadata : undefined}
                 onSearchMetadata={!isExternal && !isTempView ? onSearchMetadata : undefined}
+                onSyncBpm={!isExternal && !isTempView ? onSyncBpm : undefined}
                 sourceId={viewSourceId}
                 dir={viewDir}
                 playlistFor={isTempView ? () => TEMP_PLAYLIST : undefined}

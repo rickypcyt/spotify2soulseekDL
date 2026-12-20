@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Columns3, FilePenLine, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Tag, Trash2, Wand2, X } from 'lucide-react'
+import { Activity, ChevronDown, ChevronUp, Columns3, FilePenLine, Folder, FolderInput, Info, ListMusic, LoaderCircle, Music, Pause, Play, Search, Tag, Trash2, Wand2, X } from 'lucide-react'
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
@@ -201,6 +201,7 @@ export default function LibraryTrackList({
   onShowDetails,
   onEditMetadata,
   onSearchMetadata,
+  onSyncBpm,
   sourceId,
   readOnly = false,
   search,
@@ -261,6 +262,21 @@ export default function LibraryTrackList({
   const [columnPrefs, setColumnPrefs] = useState(readColumnPrefs)
   const [columnMenu, setColumnMenu] = useState(null) // { x, y }
   const [contextMenu, setContextMenu] = useState(null) // { file, x, y }
+  // Canciones cuyo BPM se está calculando (una a una, desde la fila o el menú).
+  const [bpmBusy, setBpmBusy] = useState(() => new Set())
+  const syncBpm = async (path) => {
+    if (!onSyncBpm || bpmBusy.has(path)) return
+    setBpmBusy((current) => new Set(current).add(path))
+    try {
+      await onSyncBpm(path)
+    } finally {
+      setBpmBusy((current) => {
+        const next = new Set(current)
+        next.delete(path)
+        return next
+      })
+    }
+  }
   const resizeRef = useRef(null)
 
   const contextMenuRef = useRef(null)
@@ -308,7 +324,7 @@ export default function LibraryTrackList({
     }
     setColumnDrag(null)
   }
-  const ACTIONS_WIDTH = !readOnly && onSearchMetadata ? 88 : 64
+  const ACTIONS_WIDTH = 64 + (!readOnly && onSearchMetadata ? 24 : 0) + (!readOnly && onSyncBpm ? 24 : 0)
   const gridTemplate = `${ACTIONS_WIDTH}px ${columns.map((column) => `${columnWidth(column, columnPrefs)}px`).join(' ')} minmax(0,1fr)`
   const tableWidth = ACTIONS_WIDTH + columns.reduce((sum, column) => sum + columnWidth(column, columnPrefs), 0) + 32
   const toggleColumn = (column) => updatePrefs((current) => {
@@ -674,6 +690,21 @@ export default function LibraryTrackList({
                         <Wand2 size={13} />
                       </button>
                     )}
+                    {!readOnly && onSyncBpm && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          syncBpm(file.path)
+                        }}
+                        disabled={bpmBusy.has(file.path)}
+                        title="Calcular BPM (Deezer o análisis del audio)"
+                        aria-label={`Calcular BPM de ${title}`}
+                        className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted transition-opacity hover:text-accent focus-visible:opacity-100"
+                      >
+                        {bpmBusy.has(file.path) ? <LoaderCircle size={13} className="animate-spin" /> : <Activity size={13} />}
+                      </button>
+                    )}
                   </span>
                   {columns.map((column) => renderCell(column, file, { title, artist, current, canPlay }))}
                   <span />
@@ -710,6 +741,7 @@ export default function LibraryTrackList({
             onShowDetails && { icon: Info, label: 'Ver detalles', run: () => onShowDetails(contextMenu.file, rowIndexOf(contextMenu.file)) },
             onEditMetadata && { icon: FilePenLine, label: 'Editar metadatos', run: () => onEditMetadata(contextMenu.file, rowIndexOf(contextMenu.file)) },
             onSearchMetadata && { icon: Wand2, label: 'Buscar metadatos en Spotify', run: () => onSearchMetadata(contextMenu.file.path) },
+            onSyncBpm && { icon: Activity, label: 'Calcular BPM', run: () => syncBpm(contextMenu.file.path) },
             onMoveRequest && { icon: FolderInput, label: isTemp ? 'Guardar en una playlist' : 'Mover a otra playlist', run: () => onMoveRequest([contextMenu.file.path]) },
             onDeleteRequest && { icon: Trash2, label: 'Borrar', danger: true, run: () => onDeleteRequest([contextMenu.file.path]) },
           ].filter(Boolean).map(({ icon: Icon, label, danger, run }) => (

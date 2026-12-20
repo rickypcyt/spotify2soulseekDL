@@ -6,14 +6,15 @@ en la carpeta principal de descargas. Solo lista, reproduce y lee portadas.
 
 from __future__ import annotations
 
-import mimetypes
 import os
 from typing import TYPE_CHECKING
 
 from flask import Blueprint, Response, abort, jsonify, request
 
 from backend.audio_info import audio_info
-from backend.fs_utils import safe_join, serve_file_range
+from backend.audio_conversion import AudioConversionError
+from backend.audio_stream import serve_audio
+from backend.fs_utils import safe_join
 from backend.library_service import extract_embedded_cover
 
 if TYPE_CHECKING:
@@ -93,8 +94,10 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
     @bp.route("/api/library/external/stream")
     def api_external_stream():
         full = _audio_file(request.args.get("root", ""), request.args.get("path", ""))
-        mimetype = mimetypes.guess_type(full)[0] or "application/octet-stream"
-        return serve_file_range(full, mimetype)
+        try:
+            return serve_audio(full)
+        except AudioConversionError as exc:
+            return jsonify({"error": str(exc)}), 415
 
     @bp.route("/api/library/external/cover")
     def api_external_cover():

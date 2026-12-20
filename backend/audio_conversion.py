@@ -206,7 +206,10 @@ def convert_to_dj_aiff(source: str | Path) -> Path:
 # (preview o biblioteca) se sirve una copia FLAC; el archivo original no se toca.
 BROWSER_UNPLAYABLE = {".aiff", ".aif", ".aifc", ".wma", ".ape", ".wv"}
 _PLAYBACK_CACHE_MAX_FILES = 30
-_playback_lock = threading.Lock()
+# Un candado por archivo: varias peticiones Range de la misma canción esperan a una
+# sola conversión, pero convertir una canción no bloquea a las demás.
+_playback_locks: dict[str, threading.Lock] = {}
+_playback_locks_guard = threading.Lock()
 
 
 def _playback_cache_dir() -> Path:
@@ -233,8 +236,9 @@ def playable_path(source: str | Path) -> Path:
     key = hashlib.sha1(f"{source_path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}".encode("utf-8")).hexdigest()
     directory = _playback_cache_dir()
     destination = directory / f"{key}.flac"
-    # Varias peticiones Range llegan a la vez: solo una convierte, el resto espera.
-    with _playback_lock:
+    with _playback_locks_guard:
+        lock = _playback_locks.setdefault(key, threading.Lock())
+    with lock:
         if destination.is_file():
             destination.touch()
             return destination

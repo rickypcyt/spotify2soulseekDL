@@ -577,7 +577,7 @@ export default function ExternalDownloadPanel({
       {active && tabBar && (tabSlot ? createPortal(tabBar, tabSlot) : <div className="mb-3">{tabBar}</div>)}
 
       <section
-        className={`mb-3 rounded-xl border border-line bg-surface p-4 transition-colors ${isDragging ? 'border-accent bg-accent/10' : ''}`}
+        className={`float-card mb-4 rounded-xl p-4 ${isDragging ? 'outline outline-2 outline-offset-2 outline-accent' : ''}`}
         onDrop={canDownload ? handleDrop : undefined}
         onDragOver={canDownload ? (event) => handleDrag(event) : undefined}
         onDragEnter={canDownload ? (event) => handleDrag(event, true) : undefined}
@@ -602,7 +602,7 @@ export default function ExternalDownloadPanel({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={config.placeholder}
-              className="w-full rounded-lg border border-line bg-sunken py-3 pl-10 pr-3.5 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70"
+              className="w-full rounded-lg border border-line bg-bg py-3 pl-10 pr-3.5 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70"
               style={inputIsLink ? { fontFamily: FONT_MONO } : undefined}
             />
           </div>
@@ -623,7 +623,7 @@ export default function ExternalDownloadPanel({
                 type="button"
                 onClick={updateYtdlp}
                 disabled={updatingYtdlp}
-                className="flex items-center gap-1.5 rounded-lg border border-line bg-sunken px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-accent/70 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-lg border border-line bg-bg px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-accent/70 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw size={13} className={updatingYtdlp ? 'animate-spin' : ''} />
                 {updatingYtdlp ? 'Actualizando...' : 'Actualizar yt-dlp'}
@@ -634,7 +634,7 @@ export default function ExternalDownloadPanel({
         {orphanJobs.length > 0 && (
           <ul className="mt-3 flex flex-col gap-2">
             {orphanJobs.map((job) => (
-              <li key={job.id} className="rounded-lg border border-line bg-sunken px-3 py-2.5">
+              <li key={job.id} className="rounded-lg border border-line bg-bg px-3 py-2.5">
                 <p className="mb-2 flex items-center gap-2 truncate text-sm text-fg" title={job.title}>
                   <LoaderCircle size={14} className="shrink-0 animate-spin text-accent" /> {job.title}
                 </p>

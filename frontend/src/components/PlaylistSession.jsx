@@ -510,18 +510,20 @@ export default function PlaylistSession({
     if (!reviewItem) return
     const { task, index, track } = reviewItem
     markReviewed(task.id)
+    // Optimista: se marca eliminada al instante; si el servidor falla se restaura.
+    const key = trackIdentity(track)
+    const hadManual = manualDownloadedTracks.has(key)
+    updateDownloadTask(index, task.id, { state: 'eliminado', path: null })
+    setManualDownloadedTracks((current) => {
+      const next = new Set(current)
+      next.delete(key)
+      return next
+    })
     try {
       await requestJson('/api/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: task.path, dir: 'downloads' }),
-      })
-      updateDownloadTask(index, task.id, { state: 'eliminado', path: null })
-      const key = trackIdentity(track)
-      setManualDownloadedTracks((current) => {
-        const next = new Set(current)
-        next.delete(key)
-        return next
       })
       await requestJson('/api/playlist/status', {
         method: 'POST',
@@ -531,6 +533,8 @@ export default function PlaylistSession({
       fetchDiagnostics()
       toast.info(`Eliminada: ${track?.track_name || task.filename}. Queda pendiente para probar otra versión.`)
     } catch (err) {
+      updateDownloadTask(index, task.id, { state: task.state, path: task.path })
+      if (hadManual) setManualDownloadedTracks((current) => new Set(current).add(key))
       setReviewedTasks((current) => {
         const next = new Set(current)
         next.delete(task.id)
@@ -639,15 +643,6 @@ export default function PlaylistSession({
           {error}
         </div>
       )}
-      {tracks.length > 0 && downloadFolder && (
-        <p className="mb-3 flex items-center gap-1.5 text-xs text-muted">
-          {existingPlaylistFolder || outputFolderName.trim() ? <Folder size={13} /> : <FolderPlus size={13} />}
-          Las descargas se guardan en <span className="font-medium text-fg">{downloadFolder}</span>
-          <span className="text-dim">
-            {existingPlaylistFolder || outputFolderName.trim() ? '· carpeta de tu biblioteca' : '· se creará al descargar'}
-          </span>
-        </p>
-      )}
       {reviewItem && (
         <DownloadReview
           item={reviewItem}
@@ -662,6 +657,21 @@ export default function PlaylistSession({
       )}
       <div ref={trackListRef} className="scroll-mt-28" aria-hidden="true" />
       <TrackList
+        header={
+          <>
+            <h2 className="text-xl font-semibold text-fg">Revisar y descargar canciones</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted">Selecciona pistas, busca versiones disponibles y elige escuchar o descargar cada resultado.</p>
+            {tracks.length > 0 && downloadFolder && (
+              <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
+                {existingPlaylistFolder || outputFolderName.trim() ? <Folder size={13} /> : <FolderPlus size={13} />}
+                Las descargas se guardan en <span className="font-medium text-fg">{downloadFolder}</span>
+                <span className="text-dim">
+                  {existingPlaylistFolder || outputFolderName.trim() ? '· carpeta de tu biblioteca' : '· se creará al descargar'}
+                </span>
+              </p>
+            )}
+          </>
+        }
         tracks={tracks}
         singleColumn={session.provider === 'soulseek'}
         layout={session.provider === 'soulseek' && tracks.length === 1 && !tracks[0].spotify_url ? 'search' : 'card'}

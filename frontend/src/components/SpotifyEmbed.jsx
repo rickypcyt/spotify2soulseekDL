@@ -1,8 +1,128 @@
 import AudioPlayer from './AudioPlayer'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import { DEMO_MODE } from '../api/client'
+
+// Cada embed de Spotify es una app web entera (JS, audio, animaciones). Con uno
+// por tarjeta y sin desmontarlos nunca, tras recorrer la playlist quedaban
+// decenas vivos: el scroll se arrastraba y Spotify dejaba de cargar algunos.
+// Ahora el iframe solo existe cerca de la vista; fuera, una caja vacía de la
+// misma altura. El que el usuario ha tocado (puede estar sonando) no se quita.
+const EMBED_MARGIN = '400px 0px'
+// Pasar de largo con el scroll no debe pedir nada a Spotify: solo se carga lo
+// que se queda cerca un momento, y se suelta con algo de margen al alejarse.
+const SHOW_DELAY_MS = 300
+const HIDE_DELAY_MS = 1500
+// Spotify corta (embed en blanco) si le llegan muchas cargas a la vez: van en fila.
+const MAX_CONCURRENT_LOADS = 2
+// Si un embed no termina de cargar en este tiempo, se reintenta.
+const LOAD_TIMEOUT_MS = 10000
+const MAX_RETRIES = 2
+
+const loadQueue = { active: 0, waiting: [] }
+
+function pumpQueue() {
+  while (loadQueue.active < MAX_CONCURRENT_LOADS && loadQueue.waiting.length > 0) {
+    loadQueue.active += 1
+    loadQueue.waiting.shift()()
+  }
+}
+
+/** Pide turno para cargar. Devuelve cancel(); el turno se libera con release(). */
+function requestLoadSlot(onGranted) {
+  let state = 'waiting'
+  const grant = () => {
+    state = 'granted'
+    onGranted()
+  }
+  loadQueue.waiting.push(grant)
+  pumpQueue()
+  const release = () => {
+    if (state === 'waiting') {
+      loadQueue.waiting = loadQueue.waiting.filter((fn) => fn !== grant)
+    } else if (state === 'granted') {
+      loadQueue.active -= 1
+      pumpQueue()
+    }
+    state = 'done'
+  }
+  return release
+}
+
+function useEmbedVisibility(reloadKey) {
+  // Callback ref: la caja puede aparecer más tarde (al abrir el embed desde la preview).
+  const [box, boxRef] = useState(null)
+  const frameRef = useRef(null)
+  const [near, setNear] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const [allowed, setAllowed] = useState(false)  // tiene turno o ya cargó
+  const [retry, setRetry] = useState(0)
+  const releaseRef = useRef(null)
+
+  useEffect(() => {
+    if (!box) return undefined
+    if (typeof IntersectionObserver === 'undefined') {
+      setNear(true)
+      return undefined
+    }
+    let timer = null
+    const observer = new IntersectionObserver(([entry]) => {
+      clearTimeout(timer)
+      const visible = entry.isIntersecting
+      timer = setTimeout(() => setNear(visible), visible ? SHOW_DELAY_MS : HIDE_DELAY_MS)
+    }, { rootMargin: EMBED_MARGIN })
+    observer.observe(box)
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
+    }
+  }, [box])
+
+  const wanted = near || pinned
+
+  // Turno en la fila de cargas: se pide al acercarse (o al recargar/reintentar).
+  useEffect(() => {
+    if (!wanted) {
+      setAllowed(false)
+      return undefined
+    }
+    setAllowed(false)
+    const release = requestLoadSlot(() => setAllowed(true))
+    releaseRef.current = release
+    return () => {
+      release()
+      releaseRef.current = null
+    }
+  }, [wanted, reloadKey, retry])
+
+  // Sin onLoad a tiempo: se suelta el turno y se reintenta.
+  useEffect(() => {
+    if (!allowed) return undefined
+    const timer = setTimeout(() => {
+      releaseRef.current?.()
+      setRetry((n) => (n < MAX_RETRIES ? n + 1 : n))
+    }, LOAD_TIMEOUT_MS)
+    frameRef.current?.addEventListener('load', () => clearTimeout(timer), { once: true })
+    return () => clearTimeout(timer)
+  }, [allowed])
+
+  const onLoad = () => releaseRef.current?.()
+
+  // Un clic dentro del iframe quita el foco a la ventana y lo deja en el iframe.
+  useEffect(() => {
+    if (pinned) return undefined
+    const onBlur = () => {
+      setTimeout(() => {
+        if (frameRef.current && document.activeElement === frameRef.current) setPinned(true)
+      }, 0)
+    }
+    window.addEventListener('blur', onBlur)
+    return () => window.removeEventListener('blur', onBlur)
+  }, [pinned])
+
+  return { boxRef, frameRef, show: wanted && allowed, frameKey: `${reloadKey}-${retry}`, onLoad }
+}
 
 export default function SpotifyEmbed({
   trackId,
@@ -17,6 +137,7 @@ export default function SpotifyEmbed({
 }) {
   const [saveMenuOpen, setSaveMenuOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const { boxRef, frameRef, show, frameKey, onLoad } = useEmbedVisibility(reloadKey)
   // En la demo las canciones son inventadas: el reproductor de Spotify no las encuentra.
   if (DEMO_MODE || (!trackId && !previewUrl)) return null
 
@@ -30,19 +151,26 @@ export default function SpotifyEmbed({
   // tiempo para saltar dentro del track. El compacto de 80 px no la trae.
   const embedFrame = (
     <div className="flex items-center gap-1.5">
+      <div ref={boxRef} className="min-w-0 flex-1" style={{ height: 152 }}>
+      {show ? (
       <iframe
-        key={reloadKey}
+        ref={frameRef}
+        key={frameKey}
         src={embedUrl}
+        onLoad={onLoad}
         title="Reproductor de Spotify"
         width="100%"
         height="152"
         frameBorder="0"
         allowFullScreen
-        className="min-w-0 flex-1"
+        className="block"
         style={{ border: 0, borderRadius: '12px' }}
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-        loading="lazy"
       />
+      ) : (
+        <div className="h-full w-full rounded-xl bg-sunken" aria-hidden="true" />
+      )}
+      </div>
       {/* Fuera del iframe: dentro taparía el logo de Spotify de la esquina. */}
       <button
         type="button"

@@ -159,7 +159,7 @@ export default function LibrarySidebar({
     const playingHere = isCurrent && player.playing
     const playFolder = () => {
       if (isCurrent) player.actions.toggle()
-      else if (first) player.actions.play(sourceId, playlistOf(first.path), first.path)
+      else if (first) player.actions.playPlaylist(sourceId, playlistOf(first.path))
     }
     return (
       <li key={path}>

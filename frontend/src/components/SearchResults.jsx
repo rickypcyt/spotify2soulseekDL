@@ -10,7 +10,7 @@ import { Checkbox, Chip } from './ui'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
-import FormatBadge from './FormatBadge'
+import FormatBadge, { formatColor, formatTextColor } from './FormatBadge'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
 import { extOf, observedQueuesFrom, pickBest, pickBestQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
 import { fileStem, formatEta, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
@@ -713,19 +713,35 @@ export default function SearchResults({
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-1.5" style={{ fontFamily: FONT_MONO }}>
-            <button type="button" onClick={() => setPageFormat('all')} className={chipClass(pageFormat === 'all')}>
-              Todos · {total}
+            <button
+              type="button"
+              onClick={() => setPageFormat('all')}
+              aria-pressed={pageFormat === 'all'}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border pl-3 pr-1 text-[11px] font-semibold tracking-wide transition-all ${pageFormat === 'all'
+                ? 'border-transparent bg-accent text-sunken shadow-sm'
+                : 'border-line bg-surface text-muted hover:border-line-strong hover:text-fg'}`}
+            >
+              TODOS
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${pageFormat === 'all' ? 'bg-black/20' : 'bg-sunken text-dim'}`}>{total}</span>
             </button>
-            {formatCounts.map(([ext, count]) => (
-              <button
-                key={ext}
-                type="button"
-                onClick={() => setPageFormat(pageFormat === ext ? 'all' : ext)}
-                className={`${chipClass(pageFormat === ext)} inline-flex items-center gap-1.5`}
-              >
-                <FormatBadge ext={ext} size="sm" /> {count}
-              </button>
-            ))}
+            {formatCounts.map(([ext, count]) => {
+              const on = pageFormat === ext
+              return (
+                <button
+                  key={ext}
+                  type="button"
+                  onClick={() => setPageFormat(on ? 'all' : ext)}
+                  aria-pressed={on}
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-full border pl-2.5 pr-1 text-[11px] font-bold tracking-wide transition-all ${on
+                    ? `border-transparent ${formatColor(ext)} text-[#0b0b0f] shadow-sm`
+                    : `border-line bg-surface ${formatTextColor(ext)}`}`}
+                >
+                  {!on && <span className={`h-1.5 w-1.5 rounded-full ${formatColor(ext)}`} aria-hidden="true" />}
+                  {String(ext).toUpperCase()}
+                  <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums ${on ? 'bg-black/20' : 'bg-sunken text-dim'}`}>{count}</span>
+                </button>
+              )
+            })}
             <span className="ml-auto text-[11px] text-muted">
               {stillSearching && <span className="mr-2 text-amber-300">buscando…</span>}
               {baseResults.length === total ? `${total} resultados` : `${baseResults.length} de ${total}`}

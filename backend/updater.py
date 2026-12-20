@@ -41,6 +41,9 @@ _UPDATE_SUFFIXES = (".old", ".new")
 _UPDATE_DIR = "_update_new"
 _UPDATE_ZIP = "_update.zip"
 _UPDATE_SCRIPT = "_update.cmd"
+_UPDATE_VERSION = "_update_version.txt"  # versión que hay en _UPDATE_DIR
+_UPDATE_FAILED = "_update_failed.txt"  # lo escribe el script si la copia falla
+_UPDATE_LOG = "_update.log"
 
 
 def console_print(msg: str) -> None:
@@ -146,6 +149,8 @@ def download_exe(
                 else:
                     console_print(f"\r{prefix}Descargando... {downloaded // 1024} KB")
         console_print("")
+        if total and downloaded != total:
+            raise OSError(f"descarga incompleta ({downloaded} de {total} bytes)")
         return True
     except Exception as exc:
         console_print(f"{prefix}Error descargando actualización: {exc}")
@@ -191,7 +196,9 @@ def cleanup_stale_files() -> None:
             return
     except OSError:
         pass
-    for name in (_UPDATE_ZIP, _UPDATE_SCRIPT):
+    if PENDING.restore(folder):
+        return  # actualización descargada sin instalar: se ofrece desde el menú
+    for name in (_UPDATE_ZIP, _UPDATE_SCRIPT, _UPDATE_VERSION, _UPDATE_FAILED):
         try:
             (folder / name).unlink(missing_ok=True)
         except OSError:
@@ -312,10 +319,29 @@ def ask_update_dialog(info: dict) -> bool:
         answer = _message_box(
             f"Hay una nueva versión disponible: v{info['latest']} "
             f"(actual: v{info['current']}).\n\n"
-            "¿Descargar e instalar ahora? La aplicación se cerrará y "
-            "volverá a abrirse actualizada.",
+            "¿Descargarla ahora? Se descarga en segundo plano mientras usas "
+            "el programa y te avisará cuando esté lista para instalar.",
             "spotify2soulseek — Actualización disponible",
             MB_YESNO | MB_ICONQUESTION,
+        )
+        return answer == IDYES
+    except Exception:
+        return False
+
+
+def ask_install_ready_dialog(version: str) -> bool:
+    """Ventana nativa: la descarga terminó; ¿instalar y reiniciar ya?"""
+    if os.name != "nt":
+        return False
+    try:
+        MB_YESNO, MB_ICONINFORMATION, IDYES = 0x4, 0x40, 6
+        answer = _message_box(
+            f"La versión v{version} está descargada y lista.\n\n"
+            "¿Instalar y reiniciar ahora? El programa se cerrará y volverá a "
+            "abrirse actualizado (las descargas en curso se interrumpen).\n\n"
+            "Si eliges «No», se instalará al cerrar el programa.",
+            "spotify2soulseek — Actualización lista",
+            MB_YESNO | MB_ICONINFORMATION,
         )
         return answer == IDYES
     except Exception:
@@ -356,34 +382,66 @@ def download_update(info: dict, progress: Callable[[int], None] | None = None) -
     console_print(f"[update] Descargando v{info['latest']} (actual: v{info['current']})...")
     app_dir = target_exe_path().parent
     zip_path = app_dir / _UPDATE_ZIP
+    for name in (_UPDATE_VERSION, _UPDATE_FAILED):
+        (app_dir / name).unlink(missing_ok=True)
     if not download_exe(info["download_url"], zip_path, progress=progress):
         return None
-    return _extract_release(zip_path, app_dir / _UPDATE_DIR)
+    source = _extract_release(zip_path, app_dir / _UPDATE_DIR)
+    if source is not None:
+        zip_path.unlink(missing_ok=True)  # ya descomprimido
+        (app_dir / _UPDATE_VERSION).write_text(f"{info['latest']}\n{source}\n", encoding="utf-8")
+    return source
 
 
 def write_update_script(source: Path, relaunch_app: bool = True) -> Path:
     """Escribe el ``.cmd`` que, cuando este proceso termine, copia ``source``
-    sobre la app y (si ``relaunch_app``) la vuelve a abrir."""
+    sobre la app y (si ``relaunch_app``) la vuelve a abrir.
+
+    - Espera como mucho ~60 s a que el proceso salga; después lo fuerza.
+    - Si robocopy falla (código >= 8) deja ``_update_failed.txt`` y conserva los
+      archivos descargados: la app (que se reabre igualmente) ofrece reintentar.
+    - Todo queda en ``_update.log`` para poder diagnosticar.
+    """
     target = target_exe_path()
     app_dir = target.parent
-    zip_path = app_dir / _UPDATE_ZIP
+    log = app_dir / _UPDATE_LOG
+    failed = app_dir / _UPDATE_FAILED
     lines = [
         "@echo off",
-        f"set PID={os.getpid()}",
-        ":wait",
+        "setlocal",
         # Rutas completas: si Git está en el PATH, "find"/"timeout" serían las de Unix.
-        'set SYS=%SystemRoot%\\System32',
-        '"%SYS%\\tasklist.exe" /FI "PID eq %PID%" /NH | "%SYS%\\findstr.exe" /C:" %PID% " >nul'
+        'set "SYS=%SystemRoot%\\System32"',
+        f"set PID={os.getpid()}",
+        "set /a TRIES=0",
+        f'echo [%date% %time%] Esperando a que termine el proceso %PID%... > "{log}"',
+        ":wait",
+        '"%SYS%\\tasklist.exe" /FI "PID eq %PID%" /NH | "%SYS%\\findstr.exe" /C:" %PID% " >nul || goto copy',
+        "set /a TRIES+=1",
+        "if %TRIES% GEQ 60 goto force",
         # ping como pausa de ~1 s: timeout.exe falla sin consola y el bucle giraría sin parar.
-        ' && ("%SYS%\\PING.EXE" -n 2 127.0.0.1 >nul & goto wait)',
-        f'robocopy "{source}" "{app_dir}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >nul',
+        '"%SYS%\\PING.EXE" -n 2 127.0.0.1 >nul',
+        "goto wait",
+        ":force",
+        f'echo [%date% %time%] El proceso no salio: se fuerza el cierre. >> "{log}"',
+        '"%SYS%\\taskkill.exe" /F /PID %PID% >nul 2>&1',
+        '"%SYS%\\PING.EXE" -n 3 127.0.0.1 >nul',
+        ":copy",
+        f'echo [%date% %time%] Copiando archivos nuevos... >> "{log}"',
+        f'"%SYS%\\robocopy.exe" "{source}" "{app_dir}" /E /R:10 /W:1 /NFL /NDL /NJH /NP >> "{log}" 2>&1',
+        "if errorlevel 8 goto failed",
         f'rmdir /S /Q "{app_dir / _UPDATE_DIR}"',
-        f'del /Q "{zip_path}"',
+        f'del /Q "{app_dir / _UPDATE_ZIP}" "{app_dir / _UPDATE_VERSION}" "{failed}" >nul 2>&1',
+        f'echo [%date% %time%] Actualizacion instalada. >> "{log}"',
+        "goto relaunch",
+        ":failed",
+        f'echo [%date% %time%] ERROR: robocopy termino con codigo %ERRORLEVEL%. >> "{log}"',
+        f'echo No se pudieron copiar los archivos nuevos (robocopy %ERRORLEVEL%). Revisa {_UPDATE_LOG}. > "{failed}"',
+        ":relaunch",
     ]
     if relaunch_app:
-        # --from-web: la web (o el navegador ya abierto) sigue ahí; no abrir otra pestaña.
-        # Usar PowerShell para abrir la app de forma más robusta
-        lines.append(f'powershell -Command "Start-Process \\"{target}\\" --from-web"')
+        # --from-web: no abrir otra pestaña; --after-restart: esperar a que el puerto quede libre.
+        lines.append(f'start "" /D "{app_dir}" "{target}" --from-web --after-restart')
+        lines.append(f'echo [%date% %time%] Programa relanzado. >> "{log}"')
     lines += [
         # Borrarse a sí mismo sin el error "The batch file cannot be found".
         '(goto) 2>nul & del "%~f0"',
@@ -434,7 +492,9 @@ class PendingUpdate:
 
     Estados: ``idle`` → ``downloading`` → ``ready`` (o ``error``). Cuando está
     lista se instala al cerrar el programa (``install(relaunch_app=False)``) o
-    al reiniciar (``install(relaunch_app=True)``).
+    al pulsar «Instalar y reiniciar ahora» (``install(relaunch_app=True)``).
+    ``install_error`` guarda por qué falló la última instalación (sigue ``ready``
+    para poder reintentarla desde la interfaz).
     """
 
     def __init__(self) -> None:
@@ -443,7 +503,9 @@ class PendingUpdate:
         self.version = ""
         self.progress = 0
         self.error = ""
+        self.install_error = ""
         self._source: Path | None = None
+        self.on_ready: Callable[[str], None] | None = None
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -452,38 +514,81 @@ class PendingUpdate:
                 "version": self.version,
                 "progress": self.progress,
                 "error": self.error,
+                "install_error": self.install_error,
             }
 
     def is_ready(self) -> bool:
         with self._lock:
             return self.state == "ready" and self._source is not None
 
-    def start(self, info: dict) -> bool:
+    def is_busy(self) -> bool:
+        with self._lock:
+            return self.state in ("downloading", "ready")
+
+    def restore(self, app_dir: Path) -> bool:
+        """Al arrancar: recupera una actualización ya descargada y sin instalar
+        (cerrada antes de instalarla o con una instalación fallida)."""
+        try:
+            version, source_str = (app_dir / _UPDATE_VERSION).read_text(encoding="utf-8").splitlines()[:2]
+        except (OSError, ValueError):
+            return False
+        source = Path(source_str)
+        if not is_newer(version, APP_VERSION) or not (source / EXE_ASSET_NAME).is_file():
+            return False
+        failed = app_dir / _UPDATE_FAILED
+        install_error = ""
+        try:
+            install_error = failed.read_text(encoding="mbcs" if os.name == "nt" else "utf-8").strip()
+            failed.unlink()
+        except OSError:
+            pass
+        with self._lock:
+            self.state, self.version, self.progress, self.error = "ready", version, 100, ""
+            self.install_error = install_error
+            self._source = source
+        console_print(f"[update] v{version} descargada y pendiente de instalar.")
+        return True
+
+    def start(self, info: dict, force: bool = False) -> bool:
         """Empieza a descargar ``info['latest']`` (si no se está ya). False si no hay zip.
+        ``force`` vuelve a descargarla aunque ya esté lista (p. ej. si falló al instalar).
         En desarrollo (sin empaquetar) no hace nada: no hay exe que actualizar."""
         if not is_frozen() or not info.get("download_url"):
             return False
         with self._lock:
-            if self.state in ("downloading", "ready") and self.version == info["latest"]:
+            if self.version == info["latest"] and (
+                self.state == "downloading" or (self.state == "ready" and not force)
+            ):
                 return True
             self.state, self.version, self.progress, self.error = "downloading", info["latest"], 0, ""
+            self.install_error = ""
             self._source = None
         threading.Thread(target=self._download, args=(info,), daemon=True).start()
         return True
 
     def _set_progress(self, percent: int) -> None:
         with self._lock:
-            self.progress = percent
+            self.progress = min(percent, 99)  # 100 = descomprimido y listo
 
     def _download(self, info: dict) -> None:
-        source = download_update(info, progress=self._set_progress)
+        try:
+            source = download_update(info, progress=self._set_progress)
+        except Exception as exc:  # disco lleno, permisos...
+            console_print(f"[update] Error preparando la actualización: {exc}")
+            source = None
         with self._lock:
             if source is None:
-                self.state, self.error = "error", "No se pudo descargar la actualización."
+                self.state = "error"
+                self.error = "No se pudo descargar la actualización. Revisa la conexión y vuelve a intentarlo."
             else:
                 self.state, self.progress, self._source = "ready", 100, source
         if source is not None:
-            console_print(f"[update] v{info['latest']} lista: se instalará al cerrar el programa.")
+            console_print(f"[update] v{info['latest']} lista para instalar.")
+            if self.on_ready:
+                try:
+                    self.on_ready(info["latest"])
+                except Exception as exc:
+                    console_print(f"[update] Aviso de actualización lista falló: {exc}")
 
     def install(self, relaunch_app: bool) -> bool:
         """Lanza el script de instalación (el caller debe salir justo después).
@@ -492,7 +597,10 @@ class PendingUpdate:
             return False
         with self._lock:
             source = self._source if self.state == "ready" else None
-        if source is None or not source.is_dir():
+        if source is None or not (source / EXE_ASSET_NAME).is_file():
+            with self._lock:
+                self.state, self._source = "error", None
+                self.error = "Los archivos descargados ya no están. Descarga la actualización de nuevo."
             return False
         try:
             script = write_update_script(source, relaunch_app=relaunch_app)
@@ -500,8 +608,10 @@ class PendingUpdate:
             launch_update_script(script)
         except OSError as exc:
             console_print(f"[update] No se pudo lanzar la instalación: {exc}")
+            with self._lock:
+                self.install_error = f"No se pudo lanzar la instalación: {exc}"
             return False
-        console_print(f"[update] Instalando v{self.version} al cerrar...")
+        console_print(f"[update] Instalando v{self.version}...")
         return True
 
 

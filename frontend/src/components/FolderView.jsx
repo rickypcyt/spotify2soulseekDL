@@ -7,8 +7,8 @@ import AudioPlayer from './AudioPlayer'
 import PreviewButton from './PreviewButton'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import { Chip } from './ui'
-import { SpotifyLookupButton, SpotifyLookupPanel, useSpotifyLookups } from './SpotifyLookup'
-import { EmbedLookupButton, EmbedLookupPanel, useEmbedLookups } from './EmbedLookup'
+import { SpotifyLookupPanel } from './SpotifyLookup'
+import { EmbedLookupButton, EmbedLookupPanel, YouTubeAutoEmbed, useEmbedLookups } from './EmbedLookup'
 import { cachedNotice } from '../hooks/useSavedFolders'
 import { extOf } from '../utils/resultPicker'
 import { previewHint, previewStatusLabel, spotifyGuessFor } from '../utils/resultFormat'
@@ -42,7 +42,9 @@ export default function FolderView({
   const [state, setState] = useState({ loading: true, error: '', files: [] })
   const [reloadKey, setReloadKey] = useState(0)
   const [matches, setMatches] = useState({})
-  const { lookups: spotifyLookups, toggle: toggleSpotify } = useSpotifyLookups()
+  const [matchesDone, setMatchesDone] = useState(false)
+  // Por qué Spotify no pudo comprobar (sin configurar, sin respuesta…); vacío si respondió.
+  const [matchError, setMatchError] = useState('')
   const { lookups: embedLookups, toggle: toggleEmbed } = useEmbedLookups()
   const [saveTarget, setSaveTarget] = useState(null) // preview que se va a guardar en otra carpeta
   const [audioRefs] = useState(() => new Map())
@@ -100,6 +102,8 @@ export default function FolderView({
     if (!tracks.length) return undefined
     let cancelled = false
     setMatches({})
+    setMatchesDone(false)
+    setMatchError('')
     const items = tracks
       .filter((track) => track.guess)
       .map((track) => ({
@@ -118,13 +122,18 @@ export default function FolderView({
           })
           if (cancelled) return
           setMatches((previous) => ({ ...previous, ...(data.matches || {}) }))
-          if (data.error) return
-        } catch {
+          if (data.error) {
+            setMatchError(data.error)
+            return
+          }
+        } catch (error) {
+          if (!cancelled) setMatchError(error?.message || 'Spotify no respondió.')
           return
         }
       }
     }
-    run()
+    // Al terminar (o fallar), lo que no esté en Spotify pasa a YouTube.
+    run().finally(() => { if (!cancelled) setMatchesDone(true) })
     return () => { cancelled = true }
   }, [tracks])
 
@@ -257,7 +266,6 @@ export default function FolderView({
                       disabled={file.isLocked}
                     />
                   )}
-                  <SpotifyLookupButton lookup={spotifyLookups[key]} onToggle={() => toggleSpotify(key, file.filename)} />
                   <EmbedLookupButton source="youtube" lookup={embeds.youtube} onToggle={() => toggleEmbed(key, 'youtube', searchText)} prefetchText={searchText} />
                   <EmbedLookupButton source="soundcloud" lookup={embeds.soundcloud} onToggle={() => toggleEmbed(key, 'soundcloud', searchText)} prefetchText={searchText} />
                 </div>
@@ -312,7 +320,17 @@ export default function FolderView({
                 {preview?.state === 'offline' && <div className="mt-2"><Chip tone="amber">usuario offline · inténtalo más tarde</Chip></div>}
                 {preview?.state === 'no_disponible' && <div className="mt-2"><Chip tone="amber">usuario no disponible</Chip></div>}
                 {preview?.state === 'error' && <div className="mt-2"><Chip tone="coral">error · {preview.error}</Chip></div>}
-                <SpotifyLookupPanel lookup={spotifyLookups[key]} />
+                {/* Automático: Spotify si está; si no, YouTube (salvo que ya se abrió a mano). */}
+                {match?.track_key ? (
+                  <SpotifyLookupPanel lookup={{ status: 'ok', data: match }} />
+                ) : (match === null || matchesDone) && !embeds.youtube ? (
+                  <YouTubeAutoEmbed
+                    text={searchText}
+                    reason={match === null ? 'No está en Spotify' : matchError ? 'Spotify no disponible' : 'Sin comprobar en Spotify'}
+                    reasonTitle={match === null ? undefined : matchError || undefined}
+                    onOpenSearch={onSearchExternal ? () => onSearchExternal('youtube', searchText) : undefined}
+                  />
+                ) : null}
                 <EmbedLookupPanel
                   source="youtube"
                   lookup={embeds.youtube}

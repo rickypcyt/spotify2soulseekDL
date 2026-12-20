@@ -456,12 +456,16 @@ function App() {
 
   const syncLibraryBpm = useCallback(async (path) => {
     try {
-      await requestJson('/api/library/bpm/sync', {
+      const found = await requestJson('/api/library/bpm/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path }),
       })
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
+      if (found?.bpm) {
+        const source = { deezer: 'Deezer', analysis: 'análisis del audio', tags: 'tags del archivo' }[found.source] || found.source
+        toast.success(`${Math.round(Number(found.bpm))} BPM (${source}): ${path.split('/').pop()}`)
+      }
     } catch (error) {
       toast.error(`No se pudo guardar el BPM: ${error.message}`)
     }
@@ -770,12 +774,6 @@ function App() {
         )}
 
         {/* main grid: cards + monitor */}
-        {sessionProvider && sectionTabs.length > 0 && (
-          <div className="mb-3">
-            <h2 className="text-xl font-semibold text-slate-100">Revisar y descargar canciones</h2>
-            <p className="mt-1 text-sm leading-relaxed text-slate-300">Selecciona pistas, busca versiones disponibles y elige escuchar o descargar cada resultado.</p>
-          </div>
-        )}
         <div className={fixedView ? 'flex min-h-0 flex-1 flex-col' : 'grid grid-cols-1 gap-4'}>
           {/* Las sesiones quedan montadas aunque cambies de tab para que las
               búsquedas y descargas sigan en segundo plano. */}

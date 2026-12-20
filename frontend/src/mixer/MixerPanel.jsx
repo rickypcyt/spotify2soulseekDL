@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronsLeft, ChevronsRight, ChevronUp, ListMusic, Loader2, Minus, Pause, Play, Plus, Search } from 'lucide-react'
+import { ChevronDown, ChevronsLeft, ChevronsRight, ChevronUp, ListMusic, Loader2, Minus, Pause, Play, Plus, RotateCcw, Search } from 'lucide-react'
 import { usePlayerState } from '../player/usePlayer'
 import { MIXER_DRAG_TYPE } from '../constants'
 import { TEMP_SOURCE } from '../utils/libraryView'
@@ -59,7 +59,7 @@ function TransportButton({ color, on, disabled, onClick, children, title, wide, 
   )
 }
 
-function Deck({ id, deck, other, bpm, otherBpm, active, mirrored }) {
+function Deck({ id, deck, other, bpm, otherBpm, active, mirrored, autoSync }) {
   const accent = DECK_ACCENT[id]
   const [range, setRange] = useState(8)
   const [dropping, setDropping] = useState(false)
@@ -76,6 +76,15 @@ function Deck({ id, deck, other, bpm, otherBpm, active, mirrored }) {
     if (neededRange !== range) setRange(neededRange)
     deck.setPitch(Math.max(-neededRange, Math.min(neededRange, Math.round(target * 100) / 100)))
   }
+
+  // Sync automático: al terminar de cargar esta pista, si el otro deck ya tiene una con BPM,
+  // se iguala el tempo. Solo el deck que acaba de cargar se ajusta al otro.
+  const prevStatus = useRef(deck.status)
+  useEffect(() => {
+    const justLoaded = prevStatus.current === 'loading' && deck.status === 'ready'
+    prevStatus.current = deck.status
+    if (justLoaded && autoSync && canSync && Math.abs(otherEffective / bpm - 1) <= 0.16) sync()
+  })
 
   const onDrop = (event) => {
     setDropping(false)
@@ -371,7 +380,17 @@ function TrackBrowser({ deckA, deckB, bpmByPath }) {
     const { search: _search, listKey: _listKey, index: _index, bpm: _bpm, ...rest } = track
     return rest
   }
-  const autoDeck = () => (deckA.track && !deckB.track ? deckB : deckA)
+  // Deck libre; si los dos tienen pista, el que no suena (para no cortar lo que escuchas).
+  const autoDeck = () => {
+    if (!deckA.track) return deckA
+    if (!deckB.track) return deckB
+    if (deckA.playing && !deckB.playing) return deckB
+    if (deckB.playing && !deckA.playing) return deckA
+    return lastLoaded.current === 'A' ? deckB : deckA
+  }
+  const lastLoaded = useRef('B')
+  useEffect(() => { if (deckA.track) lastLoaded.current = 'A' }, [deckA.track])
+  useEffect(() => { if (deckB.track) lastLoaded.current = 'B' }, [deckB.track])
 
   const onKeyDown = (event) => {
     if (!visible.length) return
@@ -533,7 +552,7 @@ function TrackBrowser({ deckA, deckB, bpmByPath }) {
           </ul>
         )}
         <div className="border-t border-[#2A2A2F] bg-[#141416] px-2.5 py-1 text-[10px] text-white/30">
-          ↑ ↓ moverse · ← cargar en A · → cargar en B · Enter / doble clic: deck libre · arrastra a un deck
+          ↑ ↓ moverse · ← cargar en A · → cargar en B · Enter / doble clic: deck libre o el que no suena · Espacio: play/pausa los dos
         </div>
       </div>
     </section>
@@ -561,6 +580,42 @@ export default function MixerPanel({ active, bpmByPath }) {
 
   const bpmA = bpmOf(deckA.track, bpmByPath)
   const bpmB = bpmOf(deckB.track, bpmByPath)
+  const [autoSync, setAutoSync] = useState(true)
+
+  const bothReady = deckA.status === 'ready' && deckB.status === 'ready'
+  const anyPlaying = deckA.playing || deckB.playing
+  // Play/pausa de los dos a la vez (lo que hace falta para oír cómo quedan juntas).
+  const toggleBoth = useCallback(() => {
+    if (anyPlaying) {
+      deckA.pause()
+      deckB.pause()
+    } else {
+      deckA.play()
+      deckB.play()
+    }
+  }, [anyPlaying, deckA, deckB])
+  // Vuelve los dos al cue y arranca a la vez.
+  const restartBoth = useCallback(() => {
+    deckA.seek(deckA.cue)
+    deckB.seek(deckB.cue)
+    deckA.play()
+    deckB.play()
+  }, [deckA, deckB])
+
+  useEffect(() => {
+    if (!active) return undefined
+    const onKey = (event) => {
+      const tag = event.target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable) return
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.code === 'Space') toggleBoth()
+      else if (event.key === 'r' || event.key === 'R') restartBoth()
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active, toggleBoth, restartBoth])
 
   return (
     <div className="flex flex-col gap-2 rounded-[4px] border border-[#232327] bg-[#0F0F11] p-2 text-white">
@@ -579,10 +634,55 @@ export default function MixerPanel({ active, bpmByPath }) {
         </div>
       </section>
 
+      {/* Controles de los dos decks a la vez */}
+      <section className={`${panel} flex flex-wrap items-center gap-2 px-2.5 py-2`}>
+        <TransportButton
+          color={PLAY_ON}
+          on={anyPlaying}
+          disabled={deckA.status !== 'ready' && deckB.status !== 'ready'}
+          onClick={toggleBoth}
+          title="Reproducir / pausar los dos decks a la vez (Espacio)"
+          wide
+        >
+          {anyPlaying ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
+        </TransportButton>
+        <TransportButton
+          color={CUE_ON}
+          disabled={!bothReady}
+          onClick={restartBoth}
+          title="Volver los dos al cue y arrancar juntos (R)"
+        >
+          <RotateCcw size={16} />
+        </TransportButton>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">A + B juntos</span>
+        <span className="mx-1 h-6 w-px bg-[#2A2A2F]" />
+        <button
+          type="button"
+          onClick={() => setAutoSync((v) => !v)}
+          className="flex items-center gap-1.5 rounded-[3px] border px-2 py-1 text-[11px] font-semibold transition-colors"
+          style={autoSync
+            ? { borderColor: '#3DA5FF', color: '#8CC8FF', backgroundColor: '#3DA5FF1F' }
+            : { borderColor: '#34343A', color: '#8A8A92', backgroundColor: '#222226' }}
+          title="Al cargar una pista, igualar su BPM con el otro deck"
+        >
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: autoSync ? '#3DA5FF' : '#4A4A52' }} />
+          Sync automático
+        </button>
+        <button
+          type="button"
+          onClick={() => setCrossfader(0)}
+          className="rounded-[3px] border border-[#34343A] bg-[#222226] px-2 py-1 text-[11px] font-semibold text-white/70 hover:text-white"
+          title="Crossfader al centro: los dos suenan igual"
+        >
+          Crossfader al centro
+        </button>
+        <span className="ml-auto hidden text-[10px] text-white/30 md:inline">Espacio: play/pausa ambos · R: reiniciar ambos</span>
+      </section>
+
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        <Deck id="A" deck={deckA} other={deckB} bpm={bpmA} otherBpm={bpmB} active={active} />
+        <Deck id="A" deck={deckA} other={deckB} bpm={bpmA} otherBpm={bpmB} active={active} autoSync={autoSync} />
         <MixerStrip deckA={deckA} deckB={deckB} crossfader={crossfader} onCrossfader={setCrossfader} active={active} />
-        <Deck id="B" deck={deckB} other={deckA} bpm={bpmB} otherBpm={bpmA} active={active} mirrored />
+        <Deck id="B" deck={deckB} other={deckA} bpm={bpmB} otherBpm={bpmA} active={active} mirrored autoSync={autoSync} />
       </div>
 
       <TrackBrowser deckA={deckA} deckB={deckB} bpmByPath={bpmByPath} />

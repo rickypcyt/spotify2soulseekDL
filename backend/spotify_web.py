@@ -20,17 +20,14 @@ from backend.app import create_app
 from backend.bootstrap import ensure_slskd
 from backend.paths import data_dir, is_frozen
 from backend.updater import (
+    ask_install_ready_dialog,
     ask_update_dialog,
     check_latest_release,
     cleanup_stale_files,
     cli_check_update,
     cli_self_update,
     console_print,
-    launch_update_script,
     PENDING,
-    prepare_update,
-    show_update_dialog,
-    stop_other_instances,
 )
 from backend.version import APP_VERSION
 
@@ -108,13 +105,35 @@ from backend.fs_utils import safe_dirname as _safe_dirname  # noqa: F401
 app, state = create_app()
 
 
+# Versiones cuya descarga se aceptó en la ventana nativa del arranque: al terminar
+# se pregunta con otra ventana nativa (la interfaz avisa además con su propio aviso).
+_ASK_WHEN_READY: set[str] = set()
+
+
+def _on_update_ready(version: str) -> None:
+    if version not in _ASK_WHEN_READY:
+        return
+    _ASK_WHEN_READY.discard(version)
+    if not ask_install_ready_dialog(version):
+        return  # se instalará al cerrar, o desde el menú ⏻
+    if PENDING.install(relaunch_app=True):
+        try:
+            state.slskd.stop()
+        except Exception:
+            pass
+        os._exit(0)  # el script espera a que este proceso termine, copia y reabre
+
+
+PENDING.on_ready = _on_update_ready
+
+
 def _check_updates_background() -> None:
-    """Consulta GitHub en segundo plano y, si hay nueva versión, ofrece instalarla.
+    """Consulta GitHub en segundo plano y, si hay nueva versión, ofrece descargarla.
 
     En el exe empaquetado muestra una ventana de Windows (Sí/No). Si el
     usuario la rechaza, la versión queda registrada como ignorada y no se
-    vuelve a preguntar por ella. La respuesta afirmativa descarga el exe,
-    lo intercambia y reinicia la aplicación.
+    vuelve a preguntar por ella. Si acepta, se descarga en segundo plano (la app
+    sigue funcionando) y, cuando está lista, se pregunta si instalar y reiniciar.
     """
 
     def _run() -> None:
@@ -128,56 +147,37 @@ def _check_updates_background() -> None:
         )
         if not is_frozen():
             return
+        snap = PENDING.snapshot()
+        if snap["version"] == info["latest"] and snap["state"] in ("downloading", "ready"):
+            return  # ya descargada (p. ej. de una sesión anterior): la interfaz la ofrece
         if state.config_store.get().get("skipped_update_version") == info["latest"]:
             return
         if not ask_update_dialog(info):
             state.config_store.update({"skipped_update_version": info["latest"]})
             return
-        script = prepare_update(info)
-        if script is None:
-            show_update_dialog(
-                "spotify2soulseek — Error de actualización",
-                "No se pudo instalar la nueva versión. "
-                "Inténtalo de nuevo con 'spotify2soulseek.exe --update'.",
-                error=True,
-            )
-            return
-        try:
-            state.slskd.stop()
-        except Exception:
-            pass
-        stop_other_instances("spotify2soulseek.exe")
-        launch_update_script(script)
-        os._exit(0)  # el script espera a que este proceso termine para copiar
+        _ASK_WHEN_READY.add(info["latest"])
+        PENDING.start(info)
 
     threading.Thread(target=_run, daemon=True).start()
 
 
-# Chequeo periódico cada 5 minutos para notificar actualizaciones disponibles
 def _periodic_update_check() -> None:
-    """Revisa cada 5 minutos si hay actualizaciones y notifica al usuario."""
+    """Cada 30 minutos: si hay una versión nueva, la descarga en segundo plano.
+    La interfaz avisa cuando está lista («Instalar y reiniciar ahora»)."""
     if not is_frozen():
         return  # en desarrollo no se descargan ni instalan actualizaciones
 
     def _run() -> None:
         while True:
-            time.sleep(300)  # 5 minutos
+            time.sleep(1800)
             try:
                 info = check_latest_release(timeout=8)
-                if not info or not info["update_available"]:
+                if not info or not info["update_available"] or PENDING.is_busy():
                     continue
-                # No notificar si ya hay una descarga en curso o lista
-                if PENDING.is_ready():
+                if state.config_store.get().get("skipped_update_version") == info["latest"]:
                     continue
-                # Iniciar descarga en segundo plano
                 if PENDING.start(info):
                     console_print(f"[update] v{info['latest']} descargándose en segundo plano...")
-                    # Notificar al usuario vía consola (podría expandirse a notificación de escritorio)
-                    show_update_dialog(
-                        "spotify2soulseek — Actualización disponible",
-                        f"La versión v{info['latest']} está disponible. Se descargará en segundo plano y se instalará al cerrar el programa. Ve al menú ⏻ para más opciones.",
-                        error=False,
-                    )
             except Exception as exc:
                 console_print(f"[update] Error en chequeo periódico: {exc}")
 

@@ -12,11 +12,8 @@ from flask import Blueprint, jsonify, request
 from backend.paths import is_frozen
 from backend.updater import (
     check_latest_release,
-    launch_update_script,
     PENDING,
-    prepare_update,
     relaunch,
-    stop_other_instances,
     target_exe_path,
 )
 from backend.youtube_service import _find_ytdlp, _update_ytdlp
@@ -161,9 +158,13 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if not info["download_url"]:
             return jsonify({"error": "El release no incluye el zip de la aplicación."}), 502
 
-        if not PENDING.start(info):
+        force = bool((request.get_json(silent=True) or {}).get("force"))
+        if not PENDING.start(info, force=force):
             return jsonify({"error": "No se pudo iniciar la descarga."}), 502
 
+        if PENDING.is_ready():
+            return jsonify({"ok": True, "ready": True, "version": info["latest"],
+                            "message": f"v{info['latest']} ya está descargada y lista para instalar."})
         state.logs.add(f"[update] Descargando v{info['latest']} en segundo plano...")
         return jsonify({"ok": True, "downloading": True, "version": info["latest"]})
 
@@ -172,19 +173,13 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         """Instala la actualización descargada (al cerrar o reiniciar)."""
         if not is_frozen():
             return jsonify({"error": "Solo disponible en el ejecutable empaquetado."}), 400
-        relaunch = request.get_json(silent=True) and request.get_json().get("relaunch", False)
+        relaunch = bool((request.get_json(silent=True) or {}).get("relaunch", True))
         if not PENDING.install(relaunch_app=relaunch):
-            return jsonify({"error": "No hay actualización lista para instalar."}), 400
-
-        def _exit() -> None:
-            time.sleep(1.0)
-            try:
-                state.slskd.stop()
-            except Exception:
-                pass
-            os._exit(0)
-
-        threading.Thread(target=_exit, daemon=True).start()
+            snap = PENDING.snapshot()
+            return jsonify({"error": snap["install_error"] or snap["error"] or "No hay actualización lista para instalar."}), 400
+        # El script espera a que este proceso termine, copia los archivos y (si
+        # relaunch) vuelve a abrir el programa ya actualizado.
+        exit_soon(lambda: None)
         state.logs.add(f"[update] Instalando v{PENDING.version} (relaunch={relaunch})...")
         return jsonify({"ok": True, "installing": True, "version": PENDING.version, "restarting": relaunch})
 
