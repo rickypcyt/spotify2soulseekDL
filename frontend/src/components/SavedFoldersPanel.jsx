@@ -1,31 +1,30 @@
 import { useState } from 'react'
-import { Bookmark, Check, FolderOpen, Pencil, Trash2, X } from 'lucide-react'
-import FolderBrowserModal from './FolderBrowserModal'
+import { Bookmark, Check, Cloud, FolderOpen, Pencil, Trash2, X, Youtube } from 'lucide-react'
+import FolderView from './FolderView'
 import { FONT_MONO } from '../constants'
-import { usePreview } from '../hooks/usePreview'
-import { removeFolder, renameFolder, useSavedFolders } from '../hooks/useSavedFolders'
+import { removeFolder, renameFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
 
-const NO_TRACKS = []
+// Sección «Carpetas»: carpetas guardadas de Soulseek, YouTube y SoundCloud.
+export default function SavedFoldersPanel({ localPlaylists = [] }) {
+  const handleSearchSoulseek = (query) => {
+    // Navegar a la sección Soulseek y buscar
+    window.location.hash = '#soulseek'
+    // TODO: pasar la query al componente Soulseek
+  }
 
-// Sección «Carpetas»: carpetas de usuarios de Soulseek guardadas desde «Ir a carpeta»,
-// para volver a ellas y escuchar o descargar lo que tengan.
-export default function SavedFoldersPanel({ localPlaylists = [], fetchDiagnostics, storedFileStreamUrl }) {
+  const handleSearchExternal = (source, query) => {
+    // Navegar a la sección correspondiente y buscar
+    window.location.hash = `#${source}`
+    // TODO: pasar la query al componente
+  }
   const { folders, loaded } = useSavedFolders()
   const [filter, setFilter] = useState('')
-  const [target, setTarget] = useState(null)
-  const [editing, setEditing] = useState(null) // { username, directory, name }
-  const [destFolder, setDestFolder] = useState('')
-
-  const { previews, startPreview, cancelPreview, savePreviewToLibrary, discardActivePreview } = usePreview({
-    tracks: NO_TRACKS,
-    outputFolderName: destFolder,
-    playlistKey: '',
-    fetchDiagnostics,
-  })
+  const [viewFolder, setViewFolder] = useState(null) // { source, username, directory, query, name }
+  const [editing, setEditing] = useState(null)
 
   const query = filter.trim().toLowerCase()
   const visible = query
-    ? folders.filter((folder) => [folder.name, folder.username, folder.directory].some((text) => String(text || '').toLowerCase().includes(query)))
+    ? folders.filter((folder) => [folder.name, folder.username, folder.directory, folder.query].some((text) => String(text || '').toLowerCase().includes(query)))
     : folders
 
   const commitRename = () => {
@@ -33,12 +32,34 @@ export default function SavedFoldersPanel({ localPlaylists = [], fetchDiagnostic
     setEditing(null)
   }
 
+  // Si hay una carpeta seleccionada, mostrar la vista navegable
+  if (viewFolder) {
+    return (
+      <FolderView
+        source={viewFolder.source}
+        username={viewFolder.username}
+        directory={viewFolder.directory}
+        query={viewFolder.query}
+        onBack={() => setViewFolder(null)}
+        localPlaylists={localPlaylists}
+        onSearchSoulseek={onSearchSoulseek}
+        onSearchExternal={onSearchExternal}
+      />
+    )
+  }
+
+  const sourceIcon = (source) => {
+    if (source === 'youtube') return <Youtube size={16} className="text-accent" />
+    if (source === 'soundcloud') return <Cloud size={16} className="text-accent" />
+    return <FolderOpen size={16} className="text-accent" />
+  }
+
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div>
         <h2 className="text-xl font-semibold text-fg">Carpetas guardadas</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted">
-          Carpetas de otros usuarios de Soulseek. Guárdalas desde «Ir a carpeta» en un resultado de búsqueda (botón <Bookmark size={13} className="inline -mt-0.5" /> Guardar carpeta).
+          Carpetas de Soulseek, YouTube y SoundCloud. Guárdalas desde los resultados de búsqueda.
         </p>
       </div>
 
@@ -47,28 +68,16 @@ export default function SavedFoldersPanel({ localPlaylists = [], fetchDiagnostic
           type="search"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          placeholder="Buscar por nombre, usuario o ruta"
+          placeholder="Buscar por nombre"
           className="min-w-0 flex-1 rounded-lg border border-line bg-sunken px-3 py-2 text-sm text-fg placeholder:text-dim focus:border-accent focus:outline-none"
         />
-        <input
-          type="text"
-          list="saved-folders-playlists"
-          value={destFolder}
-          onChange={(event) => setDestFolder(event.target.value)}
-          placeholder="Playlist donde guardar las descargas"
-          title="Al pulsar «Guardar en biblioteca» en un archivo, se guarda en esta carpeta de tu biblioteca"
-          className="min-w-0 rounded-lg border border-line bg-sunken px-3 py-2 text-sm text-fg placeholder:text-dim focus:border-accent focus:outline-none sm:w-72"
-        />
-        <datalist id="saved-folders-playlists">
-          {localPlaylists.map((name) => <option key={name} value={name} />)}
-        </datalist>
       </div>
 
       <div className="overflow-hidden rounded-lg border border-line">
         {!loaded && <p className="px-4 py-6 text-sm text-muted">Cargando…</p>}
         {loaded && folders.length === 0 && (
           <p className="px-4 py-8 text-center text-sm text-muted">
-            Aún no hay carpetas guardadas. Haz clic en la ruta de un resultado de Soulseek y pulsa «Guardar carpeta».
+            Aún no hay carpetas guardadas. Guárdalas desde los resultados de búsqueda.
           </p>
         )}
         {loaded && folders.length > 0 && visible.length === 0 && (
@@ -76,11 +85,17 @@ export default function SavedFoldersPanel({ localPlaylists = [], fetchDiagnostic
         )}
         <ul className="divide-y divide-line">
           {visible.map((folder) => {
-            const key = `${folder.username}|${folder.directory}`
-            const isEditing = editing && editing.username === folder.username && editing.directory === folder.directory
+            const key = folder.source === 'soulseek'
+              ? `${folder.source}|${folder.username}|${folder.directory}`
+              : `${folder.source}|${folder.query}`
+            const isEditing = editing && folder.source === editing.source && (
+              (folder.source === 'soulseek'
+                ? editing.username === folder.username && editing.directory === folder.directory
+                : editing.query === folder.query)
+            )
             return (
               <li key={key} className="group flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2">
-                <FolderOpen size={18} className="shrink-0 text-accent" />
+                {sourceIcon(folder.source)}
                 <div className="min-w-0 flex-1">
                   {isEditing ? (
                     <input
@@ -97,15 +112,18 @@ export default function SavedFoldersPanel({ localPlaylists = [], fetchDiagnostic
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setTarget({ username: folder.username, directory: folder.directory, filename: '' })}
+                      onClick={() => setViewFolder(folder)}
                       className="btn-icon block w-full truncate !p-0 text-left text-sm font-medium text-fg hover:!bg-transparent hover:underline"
-                      title={`Abrir ${folder.directory}`}
+                      title={`Abrir ${folder.name}`}
                     >
-                      {folder.name || folder.directory}
+                      {folder.name}
                     </button>
                   )}
-                  <p className="mt-0.5 truncate text-[11px] text-muted" style={{ fontFamily: FONT_MONO }} title={folder.directory}>
-                    {folder.username} · {folder.directory}
+                  <p className="mt-0.5 truncate text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
+                    {folder.source === 'soulseek'
+                      ? `@${folder.username} · ${folder.directory}`
+                      : `${folder.source === 'youtube' ? 'YouTube' : 'SoundCloud'} · ${folder.query}`
+                    }
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
@@ -122,7 +140,7 @@ export default function SavedFoldersPanel({ localPlaylists = [], fetchDiagnostic
                     <>
                       <button
                         type="button"
-                        onClick={() => setEditing({ username: folder.username, directory: folder.directory, name: folder.name || '' })}
+                        onClick={() => setEditing(folder)}
                         aria-label="Renombrar"
                         title="Renombrar"
                         className="btn-icon flex h-8 w-8 items-center justify-center rounded-lg !p-0 text-muted hover:bg-line hover:text-fg"
@@ -146,18 +164,6 @@ export default function SavedFoldersPanel({ localPlaylists = [], fetchDiagnostic
           })}
         </ul>
       </div>
-
-      <FolderBrowserModal
-        key={target ? `${target.username}|${target.directory}` : 'closed'}
-        target={target}
-        onClose={() => setTarget(null)}
-        previews={previews}
-        onStartPreview={(file) => startPreview(file, undefined)}
-        onCancelPreview={cancelPreview}
-        onSavePreview={(preview) => savePreviewToLibrary(preview, destFolder)}
-        onDiscardPreview={discardActivePreview}
-        storedFileStreamUrl={storedFileStreamUrl}
-      />
     </div>
   )
 }

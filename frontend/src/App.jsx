@@ -671,22 +671,16 @@ function App() {
             activeTransfers={activeTransfers}
             onCancelTransfer={cancelTransfer}
             statusProps={{ config, diagnostics, backendOnline, spotifyAuth, onStartSpotifyAuth: startSpotifyAuth }}
+            sectionTabs={sectionTabs}
+            activePlaylistKey={activePlaylistKey}
+            sessionMeta={sessionMeta}
+            selectPlaylistTab={selectPlaylistTab}
+            closePlaylistTab={closePlaylistTab}
+            closeAllPlaylistTabs={closeAllPlaylistTabs}
+            refreshPlaylistTab={refreshPlaylistTab}
+            newPlaylistTab={newPlaylistTab}
+            reorderPlaylistTab={reorderPlaylistTab}
           />
-          {sessionProvider && sectionTabs.length > 0 && (
-            <div className="border-b border-line px-3 py-2 sm:px-4">
-            <PlaylistTabBar
-              tabs={sectionTabs}
-              activeKey={activePlaylistKey}
-              meta={sessionMeta}
-              onSelect={selectPlaylistTab}
-              onClose={closePlaylistTab}
-              onCloseAll={closeAllPlaylistTabs}
-              onRefresh={refreshPlaylistTab}
-              onNew={newPlaylistTab}
-              onReorder={reorderPlaylistTab}
-            />
-            </div>
-          )}
         </div>
 
       <div className={fixedView ? 'flex min-h-0 w-full flex-1 flex-col p-2' : 'w-full px-3 py-3 sm:px-4 sm:py-4'}>
@@ -745,8 +739,16 @@ function App() {
         <div className={activeTab === 'folders' ? '' : 'hidden'}>
           <SavedFoldersPanel
             localPlaylists={localPlaylists}
-            fetchDiagnostics={fetchDiagnostics}
-            storedFileStreamUrl={storedFileStreamUrl}
+            onSearchSoulseek={(query) => {
+              setActiveKeyFor('soulseek', null)
+              setInputFor('soulseek', query)
+              // TODO: disparar búsqueda automáticamente
+            }}
+            onSearchExternal={(source, query) => {
+              setActiveKeyFor(source, null)
+              setInputFor(source, query)
+              // TODO: disparar búsqueda automáticamente
+            }}
           />
         </div>
 

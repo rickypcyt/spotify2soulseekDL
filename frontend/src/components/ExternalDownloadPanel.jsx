@@ -135,6 +135,7 @@ export default function ExternalDownloadPanel({
   const [message, setMessage] = useState('')
   const [showYtdlpUpdate, setShowYtdlpUpdate] = useState(false)
   const [updatingYtdlp, setUpdatingYtdlp] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
   const [downloaded, setDownloaded] = useState([]) // [{ path, name }] en temporales
   // Carpeta de la biblioteca donde se guarda al terminar ('' = temporales, decidir después).
   const [destination, setDestination] = useState(() => loadDestination(source))
@@ -326,6 +327,34 @@ export default function ExternalDownloadPanel({
     setDownloaded((current) => current.filter((item) => item.path !== path))
   }
 
+  function handleDrop(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    setIsDragging(false)
+    const data = event.dataTransfer.getData('text/plain')
+    if (data && data.trim()) {
+      setUrl(data.trim())
+      setTimeout(() => downloadUrl(data.trim()), 100)
+    }
+  }
+
+  function handleDragOver(event) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  function handleDragEnter(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    setIsDragging(true)
+  }
+
+  function handleDragLeave(event) {
+    event.preventDefault()
+    event.stopPropagation()
+    setIsDragging(false)
+  }
+
   async function updateYtdlp() {
     setUpdatingYtdlp(true)
     try {
@@ -347,7 +376,13 @@ export default function ExternalDownloadPanel({
 
   return (
     <>
-      <section className="mb-3 rounded-xl border border-line bg-surface p-4">
+      <section
+        className={`mb-3 rounded-xl border border-line bg-surface p-4 transition-colors ${isDragging ? 'border-accent bg-accent/10' : ''}`}
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+      >
         <div className="mb-4 flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-line text-accent"><Icon size={18} /></span>
           <div>
@@ -484,74 +519,79 @@ export default function ExternalDownloadPanel({
                 const job = jobByUrl.get(video.url)
                 return (
                   <li key={video.id} className="rounded-lg border border-line bg-sunken p-2">
-                    <div className="flex items-center gap-3">
+                    <div className="flex gap-3">
                       <button
                         type="button"
                         onClick={() => setPlayingId(playing ? null : video.id)}
-                        className={`group relative ${config.thumbClass} flex-shrink-0 overflow-hidden rounded-md bg-line`}
+                        className={`group relative shrink-0 overflow-hidden rounded-md bg-line ${playing ? 'w-48 h-32' : config.thumbClass}`}
                         title={playing ? 'Cerrar' : 'Ver'}
                       >
-                        {video.thumbnail ? (
+                        {playing ? (
+                          <div className="w-full h-full overflow-hidden rounded-md bg-black">
+                            <iframe
+                              src={config.embedUrl(video)}
+                              title={video.title}
+                              className="h-full w-full"
+                              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                              referrerPolicy="strict-origin-when-cross-origin"
+                              allowFullScreen
+                            />
+                          </div>
+                        ) : video.thumbnail ? (
                           <img src={video.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />
                         ) : (
                           <span className="flex h-full w-full items-center justify-center text-muted"><Icon size={20} /></span>
                         )}
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity">
-                          {playing ? <X size={20} className="text-white" /> : <Play size={20} className="text-white" />}
-                        </span>
-                        {video.duration != null && (
+                        {!playing && (
+                          <span className="absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity">
+                            <Play size={20} className="text-white" />
+                          </span>
+                        )}
+                        {video.duration != null && !playing && (
                           <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 text-[10px] text-white" style={{ fontFamily: FONT_MONO }}>
                             {formatDuration(video.duration)}
                           </span>
                         )}
                       </button>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-fg" title={video.title}>{video.title}</p>
-                        <p className="truncate text-xs text-muted">
-                          {[video.channel, formatViews(video.views, config.viewsLabel)].filter(Boolean).join(' · ')}
-                        </p>
+                      <div className="min-w-0 flex-1 flex flex-col justify-between">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-fg" title={video.title}>{video.title}</p>
+                          <p className="truncate text-xs text-muted">
+                            {[video.channel, formatViews(video.views, config.viewsLabel)].filter(Boolean).join(' · ')}
+                          </p>
+                        </div>
+                        <div className="mt-2 flex items-center gap-2">
+                          {job && job.status === 'running' && (
+                            <div className="flex-1 h-1.5 overflow-hidden rounded-full bg-line" title={externalJobStage(job)}>
+                              <div
+                                className="h-full rounded-full bg-accent transition-[width] duration-500"
+                                style={{ width: `${Math.max(2, Math.min(100, job.percent || 0))}%` }}
+                              />
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => downloadUrl(video.url, video.title)}
+                            disabled={Boolean(job)}
+                            title={destination ? `Descargar AIFF en «${destination}»` : 'Descargar AIFF en temporales'}
+                            className="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-60"
+                            style={job ? { fontFamily: FONT_MONO } : undefined}
+                          >
+                            {job ? (
+                              <>
+                                <LoaderCircle size={14} className="animate-spin" />
+                                {job.status === 'queued' ? 'cola' : `${Math.round(job.percent || 0)}%`}
+                              </>
+                            ) : (
+                              <>
+                                <Download size={14} />
+                                AIFF
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => downloadUrl(video.url, video.title)}
-                        disabled={Boolean(job)}
-                        title={destination ? `Descargar AIFF en «${destination}»` : 'Descargar AIFF en temporales'}
-                        className="flex min-w-[4.5rem] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-60"
-                        style={job ? { fontFamily: FONT_MONO } : undefined}
-                      >
-                        {job ? (
-                          <>
-                            <LoaderCircle size={14} className="animate-spin" />
-                            {job.status === 'queued' ? 'cola' : `${Math.round(job.percent || 0)}%`}
-                          </>
-                        ) : (
-                          <>
-                            <Download size={14} />
-                            AIFF
-                          </>
-                        )}
-                      </button>
                     </div>
-                    {job && job.status === 'running' && (
-                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-line" title={externalJobStage(job)}>
-                        <div
-                          className="h-full rounded-full bg-accent transition-[width] duration-500"
-                          style={{ width: `${Math.max(2, Math.min(100, job.percent || 0))}%` }}
-                        />
-                      </div>
-                    )}
-                    {playing && (
-                      <div className={`mt-2 ${config.playerClass} w-full overflow-hidden rounded-md bg-black`}>
-                        <iframe
-                          src={config.embedUrl(video)}
-                          title={video.title}
-                          className="h-full w-full"
-                          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                          referrerPolicy="strict-origin-when-cross-origin"
-                          allowFullScreen
-                        />
-                      </div>
-                    )}
                   </li>
                 )
               })}

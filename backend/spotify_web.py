@@ -153,6 +153,35 @@ def _check_updates_background() -> None:
     threading.Thread(target=_run, daemon=True).start()
 
 
+# Chequeo periódico cada 5 minutos para notificar actualizaciones disponibles
+def _periodic_update_check() -> None:
+    """Revisa cada 5 minutos si hay actualizaciones y notifica al usuario."""
+
+    def _run() -> None:
+        while True:
+            time.sleep(300)  # 5 minutos
+            try:
+                info = check_latest_release(timeout=8)
+                if not info or not info["update_available"]:
+                    continue
+                # No notificar si ya hay una descarga en curso o lista
+                if PENDING.is_ready():
+                    continue
+                # Iniciar descarga en segundo plano
+                if PENDING.start(info):
+                    console_print(f"[update] v{info['latest']} descargándose en segundo plano...")
+                    # Notificar al usuario vía consola (podría expandirse a notificación de escritorio)
+                    show_update_dialog(
+                        "spotify2soulseek — Actualización disponible",
+                        f"La versión v{info['latest']} está disponible. Se descargará en segundo plano y se instalará al cerrar el programa. Ve al menú ⏻ para más opciones.",
+                        error=False,
+                    )
+            except Exception as exc:
+                console_print(f"[update] Error en chequeo periódico: {exc}")
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
 def _print_welcome(url: str) -> None:
     bar = "=" * 58
     print()
@@ -268,6 +297,7 @@ def _run_desktop(host: str, port: int, url: str) -> None:
     cleanup_stale_files()
     if "--no-update-check" not in sys.argv and os.getenv("SOULSEEK_NO_UPDATE_CHECK") != "1":
         _check_updates_background()
+        _periodic_update_check()
     _print_welcome(url)
 
     server = threading.Thread(

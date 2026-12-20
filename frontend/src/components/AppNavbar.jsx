@@ -2,6 +2,7 @@ import AppControls from './AppControls'
 import StatusMenu from './StatusMenu'
 import ActivityMenu from './ActivityMenu'
 import HScroll from './HScroll'
+import PlaylistTabBar from './PlaylistTabBar'
 import { AudioLines, Bookmark, Cloud, Disc3, Library, ListMusic, ScrollText, Search, Settings, Youtube } from 'lucide-react'
 
 import { TAB_PATHS } from '../utils/tabs'
@@ -19,7 +20,7 @@ const TAB_ICONS = {
 }
 
 
-export default function AppNavbar({ activeTab, navigate, libraryCount, queuedDownloadCount, activeSearchCount, activeTransfers = [], onCancelTransfer, statusProps }) {
+export default function AppNavbar({ activeTab, navigate, libraryCount, queuedDownloadCount, activeSearchCount, activeTransfers = [], onCancelTransfer, statusProps, sectionTabs, activePlaylistKey, sessionMeta, selectPlaylistTab, closePlaylistTab, closeAllPlaylistTabs, refreshPlaylistTab, newPlaylistTab, reorderPlaylistTab }) {
   const tabButton = (tab, label) => {
     const Icon = TAB_ICONS[tab]
     return (
@@ -91,6 +92,22 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, queuedDow
           </button>
         </div>
       </div>
+      {/* Pestañas de playlists (Spotify, Soulseek, YouTube, SoundCloud) */}
+      {sectionTabs && sectionTabs.length > 0 && (
+        <div className="mt-2">
+          <PlaylistTabBar
+            tabs={sectionTabs}
+            activeKey={activePlaylistKey}
+            meta={sessionMeta}
+            onSelect={selectPlaylistTab}
+            onClose={closePlaylistTab}
+            onCloseAll={closeAllPlaylistTabs}
+            onRefresh={refreshPlaylistTab}
+            onNew={newPlaylistTab}
+            onReorder={reorderPlaylistTab}
+          />
+        </div>
+      )}
     </header>
   )
 }
