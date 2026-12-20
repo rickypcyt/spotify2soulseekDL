@@ -12,7 +12,7 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 
 - **Spotify**: playlists, álbumes, artistas y canciones por enlace, o tus propias playlists iniciando sesión. Cada fuente se abre en su propia pestaña y conserva su progreso.
 - **Soulseek directo**: búsqueda por texto sin pasar por Spotify; las pestañas se titulan con lo buscado.
-- **YouTube y SoundCloud**: para lo que no está en Soulseek, con conversión automática a FLAC.
+- **YouTube y SoundCloud**: para lo que no está en Soulseek: el mejor audio disponible, convertido a AIFF 16 bits · 44,1 kHz con tags y portada, listo para mixers y CDJ.
 - **Carpetas de usuarios**: abrir la carpeta de la que viene un archivo, guardarla y volver a ella para escuchar o descargar más.
 
 ### Elegir el archivo correcto

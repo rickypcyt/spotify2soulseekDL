@@ -55,7 +55,7 @@ const FEATURE_GROUPS = [
     items: [
       { icon: ListMusic, title: 'Spotify playlists, albums & artists', text: 'Paste a link or log in to browse your own playlists. Each one opens in its own tab and keeps its progress.' },
       { icon: Search, title: 'Direct Soulseek search', text: 'Skip Spotify and search Soulseek by text. Tabs are named after what you searched.' },
-      { icon: Radio, title: 'YouTube & SoundCloud', text: 'Grab tracks that aren\'t on Soulseek. Audio is converted to FLAC automatically.' },
+      { icon: Radio, title: 'YouTube & SoundCloud', text: 'Grab tracks that aren\'t on Soulseek. The best available audio, converted to 16-bit / 44.1 kHz AIFF with tags and artwork, ready for mixers and CDJs.' },
       { icon: FolderSearch, title: 'Browse user folders', text: 'Open the folder a file came from, save it for later and come back to listen or download more.' },
     ],
   },

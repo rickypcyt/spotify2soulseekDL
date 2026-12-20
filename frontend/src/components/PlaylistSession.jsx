@@ -770,6 +770,7 @@ export default function PlaylistSession({
         title="Elegir carpeta destino"
         subtitle={relocateFolder ? `Para la playlist “${relocateFolder.playlistName}”` : ''}
         allowEmpty={false}
+        allowCreate
         onClose={() => setRelocateFolder(null)}
         onSelect={(playlist) => {
           if (relocateFolder && playlist) {

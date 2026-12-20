@@ -116,11 +116,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if not url:
             return jsonify({"error": "falta url"}), 400
         try:
-            output_path = download_youtube_audio(
-                url,
-                Path(state.previews_dir),
-                audio_format="flac",
-            )
+            output_path = download_youtube_audio(url, Path(state.previews_dir))
             rel = os.path.relpath(str(output_path), state.previews_dir).replace("\\", "/")
             return jsonify({"ok": True, "file": str(output_path), "rel": rel})
         except YouTubeServiceError as e:

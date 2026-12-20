@@ -10,7 +10,7 @@ function topBarHeight() {
 }
 
 /**
- * Riel flotante a la derecha (al estilo del minimapa de Grok): una marca por fila
+ * Riel en su propia columna a la derecha de las tarjetas, fijo y a toda la altura (al estilo del minimapa de Grok): una marca por fila
  * de pistas visible, la actual resaltada. Pasar el mouse muestra el nombre; clic o arrastre
  * salta a esa pista. Arriba y abajo, botones para ir al principio y al final.
  *
@@ -24,6 +24,18 @@ export default function TrackScrubber({ containerRef, tracks }) {
   const [hover, setHover] = useState(null) // { position, y }
   const railRef = useRef(null)
   const draggingRef = useRef(false)
+  const [topOffset, setTopOffset] = useState(0) // alto de la barra superior fija
+
+  // La columna se pega bajo la barra superior: seguir su alto (cambia con las pestañas).
+  useEffect(() => {
+    const bar = document.querySelector('[data-top-bar]')
+    if (!bar) return undefined
+    const update = () => setTopOffset(bar.getBoundingClientRect().height)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [])
 
   // Una marca por fila: en el grid de dos columnas, las tarjetas que comparten fila
   // (mismo contenedor y misma altura) van juntas, así cada paso mueve la vista.
@@ -147,8 +159,8 @@ export default function TrackScrubber({ containerRef, tracks }) {
 
   return (
     <div
-      className="fixed right-1.5 z-20 flex flex-col items-center gap-2 sm:right-3"
-      style={{ top: '50%', transform: 'translateY(-50%)', marginTop: 'calc(var(--player-h, 0px) / -2 + 2rem)' }}
+      className="sticky z-10 flex w-8 shrink-0 flex-col items-center gap-2 self-start py-3"
+      style={{ top: topOffset, height: `calc(100vh - ${topOffset}px - var(--player-h, 0px))` }}
     >
       <button type="button" className={buttonClass} title="Ir a la primera fila" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
         <ArrowUp size={14} />
@@ -162,8 +174,7 @@ export default function TrackScrubber({ containerRef, tracks }) {
         aria-valuemax={items.length}
         aria-valuenow={current + 1}
         tabIndex={0}
-        className="group relative w-7 cursor-pointer touch-none select-none rounded-full py-1"
-        style={{ height: 'min(45vh, 360px)' }}
+        className="group relative min-h-0 w-7 flex-1 cursor-pointer touch-none select-none rounded-full py-1"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}

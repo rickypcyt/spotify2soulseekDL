@@ -7,6 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from backend.audio_conversion import AudioConversionError, convert_to_dj_aiff
 from backend.youtube_service import (
     YouTubeServiceError,
     _download_error,
@@ -63,21 +64,38 @@ def build_command(ytdlp: str, url: str, output_dir: Path, ffmpeg: str | None) ->
     if ffmpeg:
         command.extend(["--ffmpeg-location", ffmpeg])
     command.extend([
+        # Mejor audio disponible; si el artista habilitó la descarga, el archivo original.
+        "-f",
+        "bestaudio/best",
         playlist_flag,
         "--no-progress",
         "--ignore-errors" if _is_set_url(url) else "--abort-on-error",
+        "-x",
+        "--embed-metadata",
+        "--write-thumbnail",
+        "--convert-thumbnails",
+        "jpg",
         "--print",
         "after_move:filepath",
-        "-x",
-        "--audio-format",
-        "flac",
-        "--audio-quality",
-        "0",
         "-o",
         template,
         url,
     ])
     return command
+
+
+_IGNORED_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".part", ".ytdl"}
+
+
+def _to_aiff(files: list[Path]) -> list[Path]:
+    """Pasa cada descarga a AIFF 16 bits / 44,1 kHz (mixers y CDJ)."""
+    converted = []
+    for path in files:
+        try:
+            converted.append(convert_to_dj_aiff(path))
+        except AudioConversionError as exc:
+            raise SoundCloudServiceError(f"No se pudo convertir a AIFF {path.name}: {exc}") from exc
+    return converted
 
 
 def _downloaded_files(stdout: str) -> list[Path]:
@@ -90,7 +108,7 @@ def _downloaded_files(stdout: str) -> list[Path]:
 
 
 def download_soundcloud(url: str, output_dir: Path) -> str:
-    """Descarga un tema (devuelve el archivo) o un set (devuelve su carpeta)."""
+    """Descarga un tema (devuelve el archivo) o un set (devuelve su carpeta), en AIFF."""
     url = _resolve_short_url(url)
     if not _is_soundcloud_url(url):
         raise SoundCloudServiceError("La URL no parece ser de SoundCloud.")
@@ -107,10 +125,14 @@ def download_soundcloud(url: str, output_dir: Path) -> str:
 
     command = build_command(ytdlp, url, output_dir, ffmpeg)
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+        result = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False
+        )
         if result.returncode != 0 and not _downloaded_files(result.stdout) and _update_ytdlp(ytdlp):
             command[0] = _find_ytdlp()
-            result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+            result = subprocess.run(
+                command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False
+            )
     except subprocess.TimeoutExpired as exc:
         raise SoundCloudServiceError("La descarga de SoundCloud tardó demasiado.") from exc
 
@@ -118,9 +140,13 @@ def download_soundcloud(url: str, output_dir: Path) -> str:
     if not files:
         if result.returncode != 0:
             raise SoundCloudServiceError(_download_error(result))
-        files = [p for p in output_dir.rglob("*") if p.is_file() and p.stat().st_mtime > start_time]
+        files = [
+            p for p in output_dir.rglob("*")
+            if p.is_file() and p.stat().st_mtime > start_time and p.suffix.lower() not in _IGNORED_SUFFIXES
+        ]
         if not files:
             raise SoundCloudServiceError("No se encontró el archivo descargado.")
+    files = _to_aiff(files)
     if _is_set_url(url):
         return str(files[0].parent)
     return str(max(files, key=lambda p: p.stat().st_mtime))

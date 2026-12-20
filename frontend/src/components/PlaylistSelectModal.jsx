@@ -30,12 +30,14 @@ export default function PlaylistSelectModal({
   }, [open, onClose])
 
   const query = search.trim()
+  // Las carpetas del sistema (temp, .incomplete) no se pueden crear desde aquí.
+  const reservedName = ['temp', '.incomplete'].includes(query.replace(/\\/g, '/').split('/')[0].toLowerCase())
   const filtered = useMemo(
     () => playlists.filter((playlist) => playlist.toLowerCase().includes(query.toLowerCase())),
     [playlists, query],
   )
   const exactMatch = playlists.some((playlist) => playlist.toLowerCase() === query.toLowerCase())
-  const canCreate = allowCreate && query.length > 0 && !exactMatch
+  const canCreate = allowCreate && query.length > 0 && !exactMatch && !reservedName && !query.includes('..')
 
   if (!open) return null
 

@@ -272,8 +272,9 @@ export default function TrackList(props) {
   }
 
   return (
-    <div ref={containerRef}>
-      <TrackScrubber containerRef={containerRef} tracks={tracks} />
+    // Riel en una columna propia: no tapa las tarjetas y puede ocupar toda la altura.
+    <div ref={containerRef} className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
           <label className="flex cursor-pointer items-center gap-2">
@@ -352,6 +353,8 @@ export default function TrackList(props) {
           </div>
         </div>
       )}
+      </div>
+      <TrackScrubber containerRef={containerRef} tracks={tracks} />
     </div>
   )
 }

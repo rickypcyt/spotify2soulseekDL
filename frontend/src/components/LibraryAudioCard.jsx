@@ -341,15 +341,12 @@ export default function LibraryAudioCard({
               icon={Download}
               label={downloadLabel === 'descargar' ? 'Descargar' : 'Guardar en carpeta'}
               title={downloadTitle}
-              onClick={() => {
-                if (downloadPlaylists.length > 0) setDownloadMenuOpen(true)
-                else onDownload(file.path)
-              }}
+              onClick={() => setDownloadMenuOpen(true)}
             />
           ) : downloadUrl ? (
             <ActionButton tone="neutral" icon={Download} label="Descargar" title="Descargar este archivo al equipo" href={downloadUrl} />
           ) : null}
-          {onMoveToPlaylist && movePlaylists.length > 0 && (
+          {onMoveToPlaylist && (
             showPlayer && <ActionButton icon={FolderInput} label="Mover" title="Mover a otra playlist" onClick={() => setMoveMenuOpen(true)} />
           )}
           {onUpdateMetadata && (
@@ -393,10 +390,11 @@ export default function LibraryAudioCard({
       </article>
 
       <PlaylistSelectModal
-        open={downloadMenuOpen && downloadPlaylists.length > 0}
+        open={downloadMenuOpen}
         playlists={downloadPlaylists}
         title={downloadLabel === 'descargar' ? 'Descargar' : 'Guardar en carpeta'}
         subtitle={file.name}
+        allowCreate
         onClose={() => setDownloadMenuOpen(false)}
         onSelect={(playlist) => {
           setDownloadMenuOpen(false)
@@ -410,6 +408,7 @@ export default function LibraryAudioCard({
         title="Mover a carpeta"
         subtitle={file.name}
         allowEmpty={false}
+        allowCreate
         onClose={() => setMoveMenuOpen(false)}
         onSelect={(playlist) => {
           setMoveMenuOpen(false)

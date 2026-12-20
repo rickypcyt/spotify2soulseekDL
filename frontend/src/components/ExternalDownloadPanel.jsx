@@ -10,8 +10,8 @@ import PlaylistTabBar from './PlaylistTabBar'
 const SOURCES = {
   youtube: {
     icon: Youtube,
-    title: 'YouTube · FLAC',
-    description: 'Descarga el audio de un video. Se guarda por defecto en la carpeta «YouTube».',
+    title: 'YouTube · AIFF',
+    description: 'Mejor audio del video en AIFF 16 bits · 44,1 kHz, listo para mixers. Se guarda por defecto en la carpeta «YouTube».',
     placeholder: 'Pega un enlace de YouTube',
     endpoint: '/api/youtube/download',
     folder: 'YouTube',
@@ -23,8 +23,8 @@ const SOURCES = {
   },
   soundcloud: {
     icon: Cloud,
-    title: 'SoundCloud · FLAC',
-    description: 'Descarga tracks y playlists públicas. Se guardan por defecto en la carpeta «SoundCloud».',
+    title: 'SoundCloud · AIFF',
+    description: 'Tracks y playlists públicas en AIFF 16 bits · 44,1 kHz, listo para mixers. Se guardan por defecto en la carpeta «SoundCloud».',
     placeholder: 'Pega un enlace de SoundCloud',
     endpoint: '/api/soundcloud/download',
     folder: 'SoundCloud',
@@ -252,7 +252,7 @@ export default function ExternalDownloadPanel({
             disabled={loading}
             className="whitespace-nowrap rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? 'Descargando…' : 'Descargar FLAC'}
+            {loading ? 'Descargando…' : 'Descargar AIFF'}
           </button>
         </form>
         {message && <p className="mt-3 text-sm text-muted">{message}</p>}
@@ -344,7 +344,7 @@ export default function ExternalDownloadPanel({
                         className="flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Download size={14} />
-                        {isDownloading ? 'Descargando…' : 'FLAC'}
+                        {isDownloading ? 'Descargando…' : 'AIFF'}
                       </button>
                     </div>
                     {playing && (

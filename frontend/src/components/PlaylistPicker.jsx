@@ -1,6 +1,7 @@
 import { ListMusic, LoaderCircle, Search, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import HScroll from './HScroll'
 
 const GROUPS = [
   ['all', 'Todas'],
@@ -152,8 +153,9 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
         {/* Fila 1: grupo y orden. Fila 2: búsqueda a todo el ancho. */}
         <div className="px-5 pb-4 md:px-6 lg:px-8 lg:pb-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div
-              className="seg flex min-w-0 shrink overflow-x-auto"
+            <HScroll
+              outerClassName="seg shrink"
+              className="flex"
               role="tablist"
               aria-label="Tipo de playlist"
             >
@@ -175,7 +177,7 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                   </span>
                 </button>
               ))}
-            </div>
+            </HScroll>
             <select
               value={sort}
               onChange={(event) => setSort(event.target.value)}

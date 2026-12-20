@@ -132,6 +132,76 @@ def convert_to_flac(source: str | Path) -> Path:
     return destination
 
 
+_THUMBNAIL_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def _sidecar_thumbnail(source: Path) -> Path | None:
+    """Miniatura que yt-dlp deja junto al audio (--write-thumbnail)."""
+    for suffix in _THUMBNAIL_SUFFIXES:
+        candidate = source.with_suffix(suffix)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def convert_to_dj_aiff(source: str | Path) -> Path:
+    """Convierte una descarga (Opus, AAC, MP3, WAV…) a AIFF 16 bits / 44,1 kHz para
+    mixers y CDJ: remuestreo soxr con dither, metadatos y portada en ID3.
+
+    Borra el original y su miniatura al terminar; devuelve la ruta del .aiff."""
+    source_path = Path(source)
+    if not source_path.is_file():
+        raise AudioConversionError("El archivo de origen no existe.")
+    if source_path.suffix.lower() in {".aiff", ".aif"}:
+        return source_path
+
+    destination = source_path.with_suffix(".aiff")
+    temporary = destination.with_name(f"{destination.stem}.part.aiff")
+    thumbnail = _sidecar_thumbnail(source_path)
+
+    def build(resampler: str) -> list[str]:
+        command = [_ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-i", str(source_path)]
+        if thumbnail:
+            command.extend(["-i", str(thumbnail)])
+        command.extend([
+            "-map", "0:a:0",
+            # Metadatos: globales (M4A/MP3) y del stream de audio (Opus/Ogg los guarda ahí).
+            "-map_metadata", "0",
+            "-map_metadata:g", "0:s:a:0",
+        ])
+        if thumbnail:
+            command.extend(["-map", "1:v:0", "-c:v", "mjpeg", "-disposition:v", "attached_pic"])
+        command.extend([
+            "-af", f"aresample={resampler}osf=s16:dither_method=triangular",
+            "-ar", "44100",
+            "-c:a", "pcm_s16be",
+            "-write_id3v2", "1",
+            "-id3v2_version", "3",
+            "-y", str(temporary),
+        ])
+        return command
+
+    result = None
+    # soxr da el mejor remuestreo; si este ffmpeg no lo trae, el resampler por defecto.
+    for resampler in ("resampler=soxr:precision=28:", ""):
+        try:
+            result = subprocess.run(build(resampler), capture_output=True, text=True, timeout=1800, check=False)
+        except subprocess.TimeoutExpired as exc:
+            temporary.unlink(missing_ok=True)
+            raise AudioConversionError("La conversión a AIFF tardó demasiado.") from exc
+        if result.returncode == 0:
+            break
+        temporary.unlink(missing_ok=True)
+    if result is None or result.returncode != 0:
+        raise AudioConversionError((result.stderr.strip() if result else "") or "ffmpeg no pudo convertir a AIFF.")
+
+    temporary.replace(destination)
+    source_path.unlink(missing_ok=True)
+    if thumbnail:
+        thumbnail.unlink(missing_ok=True)
+    return destination
+
+
 # Formatos que Chromium/WebView2 no sabe reproducir en <audio>. Para escucharlos
 # (preview o biblioteca) se sirve una copia FLAC; el archivo original no se toca.
 BROWSER_UNPLAYABLE = {".aiff", ".aif", ".aifc", ".wma", ".ape", ".wv"}

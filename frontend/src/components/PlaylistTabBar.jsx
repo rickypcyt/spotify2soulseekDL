@@ -1,4 +1,5 @@
 import { useConfirm } from './ConfirmDialog.jsx'
+import HScroll from './HScroll'
 import { LoaderCircle, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 
 const FONT_MONO = "'IBM Plex Mono', 'SFMono-Regular', Menlo, monospace"
@@ -7,8 +8,9 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
   const confirm = useConfirm()
   if (tabs.length === 0) return null
   return (
-    <div
-      className="seg mt-2 flex items-center overflow-x-auto"
+    <HScroll
+      outerClassName="seg mt-2"
+      className="flex items-center"
       role="tablist"
       aria-label="Playlists abiertas"
     >
@@ -93,6 +95,6 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
           Cerrar todas
         </button>
       )}
-    </div>
+    </HScroll>
   )
 }

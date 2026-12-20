@@ -848,6 +848,67 @@ body::-webkit-scrollbar {
   display: none;
 }
 
+/* Scroll horizontal propio (HScroll): la barra nativa oculta y una fina encima. */
+.hscroll-native-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.hscroll-native-hidden::-webkit-scrollbar {
+  display: none;
+}
+
+/* Dentro de una cápsula .seg, la fila hereda su separación entre pestañas. */
+.seg > .hscroll-native-hidden {
+  gap: 2px;
+}
+
+.hscroll-track {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 9px;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 2px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  touch-action: none;
+}
+
+.hscroll-track.is-off {
+  display: none;
+}
+
+.hscroll:hover > .hscroll-track,
+.hscroll:focus-within > .hscroll-track,
+.hscroll-track.is-visible {
+  opacity: 1;
+}
+
+.hscroll-thumb {
+  height: 3px;
+  border-radius: 999px;
+  background-color: rgb(var(--c-muted) / 0.45);
+  cursor: grab;
+  transition:
+    height 140ms ease,
+    background-color 140ms ease;
+  will-change: transform;
+}
+
+.hscroll-track:hover .hscroll-thumb,
+.hscroll-thumb.is-dragging {
+  height: 5px;
+  background-color: rgb(var(--c-accent) / 0.85);
+}
+
+.hscroll-thumb.is-dragging {
+  cursor: grabbing;
+}
+
 /* ==========================================================================
    Reproductor propio (AudioPlayer)
    ========================================================================== */

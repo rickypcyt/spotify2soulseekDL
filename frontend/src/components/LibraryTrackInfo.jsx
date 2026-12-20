@@ -11,6 +11,56 @@ function Chip({ children }) {
   return <span className="rounded-md border border-line px-2 py-0.5 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>{children}</span>
 }
 
+function formatSampleRate(hz) {
+  if (!hz) return ''
+  const khz = hz / 1000
+  return `${Number.isInteger(khz) ? khz : khz.toFixed(1)} kHz`
+}
+
+function formatChannels(channels) {
+  if (!channels) return ''
+  if (channels === 1) return 'Mono'
+  if (channels === 2) return 'Estéreo'
+  return `${channels} canales`
+}
+
+function formatAdded(seconds) {
+  if (!seconds) return ''
+  const date = new Date(seconds * 1000)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Ficha con lo que se sabe del archivo: tags y formato técnico. Solo filas con dato. */
+function TrackDetails({ file, artist }) {
+  const quality = [formatSampleRate(file.sample_rate), file.bits_per_sample ? `${file.bits_per_sample}-bit` : '', formatChannels(file.channels)]
+    .filter(Boolean)
+    .join(' · ')
+  const rows = [
+    ['Álbum', file.album],
+    ['Artista del álbum', file.album_artist && file.album_artist !== artist ? file.album_artist : ''],
+    ['Año', file.year],
+    ['Género', file.genre],
+    ['Pista', file.track_number ? (file.disc_number && file.disc_number !== '1' ? `${file.track_number} (disco ${file.disc_number})` : file.track_number) : ''],
+    ['Sello', file.label],
+    ['Calidad', quality],
+    ['Códec', file.codec],
+    ['ISRC', file.isrc],
+    ['Añadida', formatAdded(file.created)],
+  ].filter(([, value]) => value)
+  if (!rows.length) return null
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-lg border border-line bg-sunken px-3.5 py-3 text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-dim">{label}</dt>
+          <dd className="break-words text-fg [overflow-wrap:anywhere]" style={label === 'ISRC' ? { fontFamily: FONT_MONO } : undefined}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /**
  * Panel derecho: portada grande, datos y acciones de la canción elegida.
  * Con varias seleccionadas, acciones en bloque.
@@ -142,6 +192,8 @@ export default function LibraryTrackInfo({
           {file.bitrate ? <Chip>{Math.round(file.bitrate / 1000)} kbps</Chip> : null}
           {cardProps.bpm ? <Chip>{Math.round(Number(cardProps.bpm))} BPM</Chip> : null}
         </div>
+
+        <TrackDetails file={file} artist={artist} />
 
         <button
           type="button"

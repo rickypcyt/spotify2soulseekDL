@@ -645,6 +645,7 @@ export default function LibraryPanel({
         playlists={moveCandidates}
         title={moveRequest?.dir === 'previews' ? 'Guardar en playlist' : 'Mover a playlist'}
         subtitle={movePaths?.length === 1 ? movePaths[0].split('/').pop() : `${movePaths?.length || 0} canciones`}
+        allowCreate
         onClose={() => setMoveRequest(null)}
         onSelect={(playlist) => {
           const { dir, paths } = moveRequest || { dir: 'downloads', paths: [] }

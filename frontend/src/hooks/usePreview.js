@@ -1,7 +1,6 @@
-import { createElement, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
-import ToastAction from '../components/ToastAction'
 import { trackIdentity } from '../utils/spotify'
 import { formatElapsed, previewStatusLabel, splitPath, transferFailureReason, transferPhase } from '../utils/resultFormat'
 import { scrollToTrack } from '../utils/trackNavigation'
@@ -154,10 +153,11 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
       if (preview.trackKey) onSavedToLibrary?.(preview.trackKey)
       fetchDiagnostics()
       const index = preview.trackKey ? trackIndexOf(preview.trackKey) : -1
-      const message = `Guardada en la biblioteca: ${previewName(preview)}`
-      toast.success(index >= 0
-        ? createElement(ToastAction, { message, actionLabel: 'Ver en Descargadas', onAction: () => scrollToTrack(index) })
-        : message)
+      // Sin toast: queda solo en el menú de actividad.
+      activity.notify(`Guardada en la biblioteca: ${previewName(preview)}`, {
+        type: 'success',
+        action: index >= 0 ? { label: 'Ir a la canción', onAction: () => scrollToTrack(index) } : undefined,
+      })
     } catch (err) {
       toast.error('No se pudo guardar el preview: ' + err.message)
     }

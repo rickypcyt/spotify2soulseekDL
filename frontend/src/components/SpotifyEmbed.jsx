@@ -101,6 +101,7 @@ export default function SpotifyEmbed({
                 open={saveMenuOpen}
                 playlists={localPlaylists}
                 subtitle={[artists, trackName].filter(Boolean).join(' · ')}
+                allowCreate
                 onClose={() => setSaveMenuOpen(false)}
                 onSelect={(playlist) => {
                   setSaveMenuOpen(false)

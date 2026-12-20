@@ -8,7 +8,7 @@ from pathlib import Path
 
 import requests
 
-from backend.audio_conversion import AudioConversionError, _ffmpeg_executable
+from backend.audio_conversion import AudioConversionError, _ffmpeg_executable, convert_to_dj_aiff
 from backend.paths import app_root, exe_dir
 
 
@@ -221,7 +221,19 @@ def search_youtube(query: str, limit: int = 12) -> list[dict]:
     return results
 
 
-def download_youtube_audio(url: str, output_dir: Path, audio_format: str = "flac") -> Path:
+_IGNORED_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".part", ".ytdl"}
+
+
+def _finalize_aiff(path: Path) -> Path:
+    try:
+        return convert_to_dj_aiff(path)
+    except AudioConversionError as exc:
+        raise YouTubeServiceError(f"No se pudo convertir a AIFF: {exc}") from exc
+
+
+def download_youtube_audio(url: str, output_dir: Path) -> Path:
+    """Descarga el mejor audio del video y lo deja en AIFF 16 bits / 44,1 kHz
+    (compatible con cualquier mixer o CDJ), con metadatos y portada."""
     if not _is_youtube_url(url):
         raise YouTubeServiceError("La URL no parece ser de YouTube.")
 
@@ -229,7 +241,7 @@ def download_youtube_audio(url: str, output_dir: Path, audio_format: str = "flac
     output_dir.mkdir(parents=True, exist_ok=True)
     start_time = time.time()
     ytdlp = ensure_ytdlp()
-    template = str(output_dir / f"%(title)s.{audio_format}")
+    template = str(output_dir / "%(title)s.%(ext)s")
     ffmpeg = _ffmpeg_location()
 
     def build_command(binary: str) -> list[str]:
@@ -240,15 +252,19 @@ def download_youtube_audio(url: str, output_dir: Path, audio_format: str = "flac
         if ffmpeg:
             command.extend(["--ffmpeg-location", ffmpeg])
         command.extend([
+            # Mejor audio disponible (normalmente Opus 251 ~160 kbps), sin recodificar:
+            # la única conversión es la final a AIFF.
+            "-f",
+            "bestaudio/best",
             "--no-playlist",
             "--no-progress",
+            "-x",
+            "--embed-metadata",
+            "--write-thumbnail",
+            "--convert-thumbnails",
+            "jpg",
             "--print",
             "after_move:filepath",
-            "-x",
-            "--audio-format",
-            audio_format,
-            "--audio-quality",
-            "0",
             "-o",
             template,
             url,
@@ -257,7 +273,9 @@ def download_youtube_audio(url: str, output_dir: Path, audio_format: str = "flac
 
     def run(command: list[str]) -> subprocess.CompletedProcess[str]:
         try:
-            return subprocess.run(command, capture_output=True, text=True, timeout=600, check=False)
+            return subprocess.run(
+                command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600, check=False
+            )
         except subprocess.TimeoutExpired as exc:
             raise YouTubeServiceError("La descarga de YouTube tardó demasiado.") from exc
 
@@ -273,9 +291,12 @@ def download_youtube_audio(url: str, output_dir: Path, audio_format: str = "flac
     printed_paths = [Path(line.strip()) for line in result.stdout.splitlines() if line.strip()]
     for target_path in reversed(printed_paths):
         if target_path.is_file():
-            return target_path
+            return _finalize_aiff(target_path)
 
-    files = [p for p in output_dir.iterdir() if p.is_file() and p.stat().st_mtime > start_time]
+    files = [
+        p for p in output_dir.iterdir()
+        if p.is_file() and p.stat().st_mtime > start_time and p.suffix.lower() not in _IGNORED_SUFFIXES
+    ]
     if not files:
         raise YouTubeServiceError("No se encontró el archivo descargado")
-    return max(files, key=lambda p: p.stat().st_mtime)
+    return _finalize_aiff(max(files, key=lambda p: p.stat().st_mtime))

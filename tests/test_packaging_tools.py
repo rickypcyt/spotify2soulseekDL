@@ -24,7 +24,7 @@ def test_soundcloud_set_downloads_into_playlist_folder(tmp_path):
 def test_soundcloud_set_returns_folder(tmp_path, monkeypatch):
     folder = tmp_path / "Mi set"
     folder.mkdir()
-    song = folder / "01 - tema.flac"
+    song = folder / "01 - tema.opus"
     song.write_bytes(b"x")
 
     class Result:
@@ -32,10 +32,25 @@ def test_soundcloud_set_returns_folder(tmp_path, monkeypatch):
         stdout = f"{song}\n"
         stderr = ""
 
+    converted = []
+
+    def fake_convert(path):
+        converted.append(path)
+        return path.with_suffix(".aiff")
+
     monkeypatch.setattr(soundcloud_service, "ensure_ytdlp", lambda: "yt-dlp")
     monkeypatch.setattr(soundcloud_service, "_ffmpeg_location", lambda: None)
     monkeypatch.setattr(soundcloud_service.subprocess, "run", lambda *a, **k: Result())
+    monkeypatch.setattr(soundcloud_service, "convert_to_dj_aiff", fake_convert)
     assert soundcloud_service.download_soundcloud("https://soundcloud.com/a/sets/b", tmp_path) == str(folder)
+    assert converted == [song]
+
+
+def test_soundcloud_keeps_original_audio_for_aiff_conversion(tmp_path):
+    command = build_command("yt-dlp", "https://soundcloud.com/artist/song", tmp_path, None)
+    assert command[command.index("-f") + 1] == "bestaudio/best"
+    assert "--audio-format" not in command
+    assert "--embed-metadata" in command
 
 
 def test_ffmpeg_prefers_downloaded_copy(tmp_path, monkeypatch):

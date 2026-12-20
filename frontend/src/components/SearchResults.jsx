@@ -497,7 +497,7 @@ export default function SearchResults({
                     )}
                     <button
                       onClick={() => {
-                        if (localPlaylists.length > 0 && !activePreview.savedPath) {
+                        if (!activePreview.savedPath) {
                           setOpenSavePlaylistMenu(activePreview.filename)
                         } else {
                           audioRef.current?.pause()
@@ -515,6 +515,7 @@ export default function SearchResults({
                       open={openSavePlaylistMenu === activePreview.filename}
                       playlists={localPlaylists}
                       subtitle={activePreview.filename}
+                      allowCreate
                       onClose={() => setOpenSavePlaylistMenu(null)}
                       onSelect={(playlist) => {
                         audioRef.current?.pause()

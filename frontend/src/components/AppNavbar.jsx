@@ -1,6 +1,7 @@
 import AppControls from './AppControls'
 import StatusMenu from './StatusMenu'
 import ActivityMenu from './ActivityMenu'
+import HScroll from './HScroll'
 import { AudioLines, Bookmark, Cloud, Library, ListMusic, ScrollText, Search, Settings, Youtube } from 'lucide-react'
 
 import { TAB_PATHS } from '../utils/tabs'
@@ -50,7 +51,7 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, queuedDow
         </button>
 
         {/* Centro: secciones */}
-        <nav className="seg order-3 mx-auto flex max-w-full items-center overflow-x-auto 2xl:order-none" aria-label="Secciones">
+        <HScroll as="nav" outerClassName="seg order-3 mx-auto max-w-full 2xl:order-none" className="flex items-center" aria-label="Secciones">
           {tabButton('spotify', 'Spotify')}
           {tabButton('soulseek', 'Soulseek')}
           {tabButton('youtube', 'YouTube')}
@@ -59,7 +60,7 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, queuedDow
           {tabButton('library', 'Biblioteca')}
           {tabButton('folders', 'Carpetas')}
           {tabButton('logs', 'Logs')}
-        </nav>
+        </HScroll>
 
         {/* Derecha: estado, contadores y configuración */}
         <div className="ml-auto flex min-w-0 items-center justify-end gap-3">
