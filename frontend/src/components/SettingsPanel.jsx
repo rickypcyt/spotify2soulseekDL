@@ -18,7 +18,7 @@ function Section({ icon: Icon, title, description, children }) {
           {description && <p className="text-sm text-muted">{description}</p>}
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+      <div className="grid gap-4 lg:grid-cols-2">{children}</div>
     </section>
   )
 }

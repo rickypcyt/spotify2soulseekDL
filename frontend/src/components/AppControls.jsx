@@ -1,5 +1,5 @@
-import { ArrowUpCircle, Cpu, LoaderCircle, LogOut, Power, RefreshCw, RotateCw } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowUpCircle, Cpu, LoaderCircle, LogOut, RefreshCw, RotateCw } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
 import { requestJson } from '../api/client'
 import { useConfirm } from './ConfirmDialog.jsx'
@@ -30,19 +30,17 @@ async function waitForNewInstance(previousInstance, expectedVersion) {
 }
 
 /**
- * Navbar: aviso de actualización y menú del programa (reiniciar, actualizar,
- * reiniciar el motor de Soulseek). Así no hay que volver a descargar nada a mano.
+ * Actualizaciones y acciones del programa (reiniciar, actualizar, reiniciar el
+ * motor de Soulseek). `onClose` cierra el menú que las muestra.
  */
-export default function AppControls() {
+export function useAppControls(onClose = () => {}) {
   const confirm = useConfirm()
   const [info, setInfo] = useState(null) // respuesta de /api/update/check
   const [pending, setPending] = useState(null) // respuesta de /api/update/pending
-  const [menuOpen, setMenuOpen] = useState(false)
   const [busy, setBusy] = useState(null) // { title, detail } mientras reinicia/actualiza
   const [failed, setFailed] = useState('')
   const [slskdRestarting, setSlskdRestarting] = useState(false)
   const [checking, setChecking] = useState(false)
-  const menuRef = useRef(null)
 
   const fetchInfo = useCallback(async (force = false) => {
     try {
@@ -81,17 +79,8 @@ export default function AppControls() {
     setChecking(false)
   }
 
-  useEffect(() => {
-    if (!menuOpen) return undefined
-    const onPointerDown = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [menuOpen])
-
   const runAndWait = async ({ endpoint, title, detail, expectedVersion, body }) => {
-    setMenuOpen(false)
+    onClose()
     setFailed('')
     const before = await currentInstance()
     setBusy({ title, detail })
@@ -159,7 +148,7 @@ export default function AppControls() {
       confirmLabel: 'Cerrar',
     })
     if (!ok) return
-    setMenuOpen(false)
+    onClose()
     try {
       if (isPendingReady) {
         await requestJson('/api/update/install', { method: 'POST', body: JSON.stringify({ relaunch: false }) })
@@ -177,12 +166,11 @@ export default function AppControls() {
     setSlskdRestarting(true)
     try {
       await requestJson('/api/slskd/restart', { method: 'POST' })
-      toast.success('Motor de Soulseek reiniciado')
     } catch (err) {
       toast.error(`No se pudo reiniciar el motor de Soulseek: ${err.message}`)
     } finally {
       setSlskdRestarting(false)
-      setMenuOpen(false)
+      onClose()
     }
   }
 
@@ -190,106 +178,78 @@ export default function AppControls() {
   const isPendingReady = pending?.state === 'ready'
   const isPendingDownloading = pending?.state === 'downloading'
   const pendingVersion = pending?.version || info?.latest
+
+  const overlay = busy && (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-sunken/85 p-4 backdrop-blur-sm" role="alertdialog" aria-live="assertive">
+      <div className="w-full max-w-sm rounded border border-line bg-surface p-6 text-center shadow-2xl">
+        {failed ? (
+          <>
+            <p className="text-base font-semibold text-fg">Algo tardó demasiado</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">{failed}</p>
+            <div className="mt-5 flex justify-center gap-2">
+              <a href="spotify2soulseek://open" className="btn-primary">Abrir spotify2soulseek</a>
+              <button type="button" onClick={() => window.location.reload()} className="btn-secondary">Recargar</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <LoaderCircle size={28} className="mx-auto animate-spin text-accent" />
+            <p className="mt-4 text-base font-semibold text-fg">{busy.title}</p>
+            <p className="mt-1.5 text-sm text-muted">{busy.detail}</p>
+          </>
+        )}
+      </div>
+    </div>
+  )
+
+  return {
+    info, pending, checking, slskdRestarting, hasUpdate, isPendingReady, isPendingDownloading, pendingVersion,
+    check, update, restartForUpdate, restartApp, quitApp, restartSlskd, overlay,
+  }
+}
+
+export function ProgramPanel({ controls }) {
+  const {
+    info, pending, checking, slskdRestarting, hasUpdate, isPendingReady, isPendingDownloading, pendingVersion,
+    check, update, restartForUpdate, restartApp, quitApp, restartSlskd,
+  } = controls
   const menuItem = 'btn-icon flex w-full items-center gap-2.5 rounded !px-2.5 !py-2 text-left text-sm text-fg disabled:opacity-50'
 
   return (
-    <>
-      {hasUpdate && !isPendingReady && (
-        <button
-          type="button"
-          onClick={update}
-          title={`Actualizar de v${info.current} a v${info.latest}`}
-          className="btn-icon flex shrink-0 items-center gap-2 rounded !bg-accent-2/15 !px-3 !py-1.5 text-sm font-medium text-accent-2 hover:!bg-accent-2/25"
-        >
-          <ArrowUpCircle size={16} />
-          <span className="hidden sm:inline">Actualizar a v{info.latest}</span>
-        </button>
-      )}
-      {isPendingReady && (
-        <button
-          type="button"
-          onClick={restartForUpdate}
-          title={`Reiniciar para instalar v${pendingVersion}`}
-          className="btn-icon flex shrink-0 items-center gap-2 rounded !bg-accent-2/15 !px-3 !py-1.5 text-sm font-medium text-accent-2 hover:!bg-accent-2/25"
-        >
-          <ArrowUpCircle size={16} />
-          <span className="hidden sm:inline">v{pendingVersion} lista</span>
-        </button>
-      )}
-
-      <div ref={menuRef} className="relative shrink-0">
-        <button
-          type="button"
-          onClick={() => setMenuOpen((open) => !open)}
-          aria-expanded={menuOpen}
-          title="Programa"
-          aria-label="Menú del programa"
-          className="btn-icon relative flex h-9 w-9 items-center justify-center rounded text-muted hover:text-fg"
-        >
-          <Power size={16} />
-          {hasUpdate && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent" aria-hidden="true" />}
-        </button>
-        {menuOpen && (
-          <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-72 rounded border border-line bg-surface p-1.5 shadow-[0_14px_32px_rgba(0,0,0,0.45)]">
-            <p className="px-2.5 pb-2 pt-1.5 text-xs text-muted">
-              spotify2soulseek {info?.current ? `v${info.current}` : ''}
-              {info && !hasUpdate && info.latest ? ' · al día' : ''}
-            </p>
-            {isPendingDownloading && (
-              <div className="px-2.5 py-2 text-sm text-accent">
-                <LoaderCircle size={14} className="inline animate-spin mr-2" />
-                Descargando v{pendingVersion}... {pending.progress}%
-              </div>
-            )}
-            {isPendingReady && (
-              <button type="button" role="menuitem" onClick={restartForUpdate} className={`${menuItem} text-accent`}>
-                <ArrowUpCircle size={16} /> v{pendingVersion} descargada · Pulsa para reiniciar
-              </button>
-            )}
-            {hasUpdate && !isPendingDownloading && !isPendingReady && (
-              <button type="button" role="menuitem" onClick={update} className={`${menuItem} text-accent`}>
-                <ArrowUpCircle size={16} /> Actualizar a v{info.latest}
-              </button>
-            )}
-            <button type="button" role="menuitem" onClick={check} disabled={checking} className={menuItem}>
-              {checking ? <LoaderCircle size={16} className="animate-spin" /> : <RefreshCw size={16} />} Buscar actualizaciones
-            </button>
-            <div className="my-1 border-t border-line" />
-            <button type="button" role="menuitem" onClick={restartSlskd} disabled={slskdRestarting} className={menuItem}>
-              {slskdRestarting ? <LoaderCircle size={16} className="animate-spin" /> : <Cpu size={16} />} Reiniciar motor de Soulseek
-            </button>
-            <button type="button" role="menuitem" onClick={restartApp} className={menuItem}>
-              <RotateCw size={16} /> Reiniciar programa
-            </button>
-            <button type="button" role="menuitem" onClick={quitApp} className={menuItem}>
-              <LogOut size={16} /> Cerrar programa
-            </button>
-          </div>
-        )}
-      </div>
-
-      {busy && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-sunken/85 p-4 backdrop-blur-sm" role="alertdialog" aria-live="assertive">
-          <div className="w-full max-w-sm rounded border border-line bg-surface p-6 text-center shadow-2xl">
-            {failed ? (
-              <>
-                <p className="text-base font-semibold text-fg">Algo tardó demasiado</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{failed}</p>
-                <div className="mt-5 flex justify-center gap-2">
-                  <a href="spotify2soulseek://open" className="btn-primary">Abrir spotify2soulseek</a>
-                  <button type="button" onClick={() => window.location.reload()} className="btn-secondary">Recargar</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <LoaderCircle size={28} className="mx-auto animate-spin text-accent" />
-                <p className="mt-4 text-base font-semibold text-fg">{busy.title}</p>
-                <p className="mt-1.5 text-sm text-muted">{busy.detail}</p>
-              </>
-            )}
-          </div>
+    <div className="p-2">
+      <p className="px-2.5 pb-2 pt-1.5 text-xs text-muted">
+        spotify2soulseek {info?.current ? `v${info.current}` : ''}
+        {info && !hasUpdate && info.latest ? ' · al día' : ''}
+      </p>
+      {isPendingDownloading && (
+        <div className="px-2.5 py-2 text-sm text-accent">
+          <LoaderCircle size={14} className="mr-2 inline animate-spin" />
+          Descargando v{pendingVersion}... {pending.progress}%
         </div>
       )}
-    </>
+      {isPendingReady && (
+        <button type="button" onClick={restartForUpdate} className={`${menuItem} text-accent`}>
+          <ArrowUpCircle size={16} /> v{pendingVersion} descargada · Pulsa para reiniciar
+        </button>
+      )}
+      {hasUpdate && !isPendingDownloading && !isPendingReady && (
+        <button type="button" onClick={update} className={`${menuItem} text-accent`}>
+          <ArrowUpCircle size={16} /> Actualizar a v{info.latest}
+        </button>
+      )}
+      <button type="button" onClick={check} disabled={checking} className={menuItem}>
+        {checking ? <LoaderCircle size={16} className="animate-spin" /> : <RefreshCw size={16} />} Buscar actualizaciones
+      </button>
+      <div className="my-1 border-t border-line" />
+      <button type="button" onClick={restartSlskd} disabled={slskdRestarting} className={menuItem}>
+        {slskdRestarting ? <LoaderCircle size={16} className="animate-spin" /> : <Cpu size={16} />} Reiniciar motor de Soulseek
+      </button>
+      <button type="button" onClick={restartApp} className={menuItem}>
+        <RotateCw size={16} /> Reiniciar programa
+      </button>
+      <button type="button" onClick={quitApp} className={menuItem}>
+        <LogOut size={16} /> Cerrar programa
+      </button>
+    </div>
   )
 }

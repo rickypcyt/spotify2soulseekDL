@@ -2,8 +2,8 @@
 
 Cada descarga es un trabajo con su propio hilo: la interfaz la lanza, consulta
 el progreso cuando quiera (aunque cambie de pestaña o recargue la página) y
-puede cancelarla. Si se eligió una carpeta de destino, al terminar el archivo
-pasa de la carpeta temporal a esa carpeta de la biblioteca.
+puede cancelarla. Al terminar, el archivo pasa de la carpeta temporal a la
+carpeta elegida (o a la del origen: «YouTube», «SoundCloud»).
 """
 
 from __future__ import annotations
@@ -27,6 +27,9 @@ if TYPE_CHECKING:
     from backend.runtime import RuntimeState
 
 SOURCES = ("youtube", "soundcloud")
+# Sin carpeta elegida, una canción suelta se queda en temporales y la card ofrece
+# dónde guardarla. Una playlist (varios archivos) sí va directa a la carpeta del origen.
+DEFAULT_FOLDERS = {"youtube": "YouTube", "soundcloud": "SoundCloud"}
 MAX_PARALLEL = 3
 MAX_FINISHED = 40
 # La descarga ocupa el 0–90 % de la barra; la conversión a AIFF y el guardado, el resto.
@@ -136,6 +139,9 @@ class ExternalJobManager:
                 )
                 if cancel.is_set():
                     raise DownloadCancelled("Descarga cancelada")
+                if not folder and not os.path.isfile(output):
+                    folder = DEFAULT_FOLDERS[source]
+                    self._update(job_id, folder=folder)
                 if folder:
                     self._update(job_id, stage="save", percent=99.0)
                     saved = [self._save(path, folder) for path in files]

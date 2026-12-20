@@ -4,7 +4,8 @@
 # - Push a `main`: publica SIEMPRE una versión nueva, sin tocar nada a mano. Toma el
 #   último tag vX.Y.Z y sube el último número (v1.9.0 → v1.9.1). APP_VERSION de
 #   backend/version.py es el mínimo: si lo subes por encima del último tag (p. ej.
-#   a 2.0.0), se publica ese. Los cambios solo de docs (*.md) no publican nada.
+#   a 1.10.0), se publica ese. Los cambios solo de docs (*.md) no publican nada.
+#   Versionado estilo Minecraft: 1.X.Y, el 1 nunca cambia (ver backend/version.py).
 # - Push de un tag `v*`, o ejecución manual con un tag: publica ese tag.
 #
 # El exe lleva APP_VERSION igual al tag (se estampa al compilar), así que el

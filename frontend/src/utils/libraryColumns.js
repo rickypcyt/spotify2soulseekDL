@@ -105,9 +105,9 @@ export const LIBRARY_COLUMNS = [
   { id: 'playlist', label: 'Playlist', width: 140, visible: true },
   { id: 'format', label: 'Formato', width: 70, visible: true, sort: extensionOf },
   { id: 'bitrate', label: 'kbps', width: 56, visible: true, align: 'right', mono: true, sort: (f) => Number(f.bitrate) || null, text: (f) => (f.bitrate ? String(Math.round(f.bitrate / 1000)) : '') },
+  { id: 'size', label: 'Tamaño', width: 80, visible: true, align: 'right', mono: true, sort: (f) => Number(f.size) || null, text: (f) => formatSizeShort(f.size) },
   { id: 'sample_rate', label: 'kHz', width: 56, visible: false, align: 'right', mono: true, sort: (f) => Number(f.sample_rate) || null, text: (f) => formatKhz(f.sample_rate) },
   { id: 'bits', label: 'Bits', width: 48, visible: false, align: 'right', mono: true, sort: (f) => Number(f.bits_per_sample) || null, text: (f) => (f.bits_per_sample ? String(f.bits_per_sample) : '') },
-  { id: 'size', label: 'Tamaño', width: 80, visible: false, align: 'right', mono: true, sort: (f) => Number(f.size) || null, text: (f) => formatSizeShort(f.size) },
   { id: 'isrc', label: 'ISRC', width: 120, visible: false, mono: true, text: (f) => f.isrc || '' },
   { id: 'added', label: 'Añadida', width: 92, visible: true, mono: true, sort: (f) => Number(f.created) || null, text: (f) => formatAdded(f.created) },
 ]
@@ -115,7 +115,16 @@ export const LIBRARY_COLUMNS = [
 export const COLUMN_BY_ID = Object.fromEntries(LIBRARY_COLUMNS.map((column) => [column.id, column]))
 export const MIN_COLUMN_WIDTH = 36
 
-/** { widths: {id: px}, hidden: [id], shown: [id] } — solo lo que difiere del defecto. */
+/** Tamaños de fila de la tabla: alto (px), tamaño de letra y de portada. */
+export const ROW_DENSITIES = {
+  compact: { label: 'Compacto', row: 28, font: 12, cover: 20 },
+  normal: { label: 'Normal', row: 36, font: 13, cover: 26 },
+  large: { label: 'Grande', row: 48, font: 14, cover: 38 },
+  xlarge: { label: 'Enorme', row: 64, font: 15, cover: 54 },
+}
+export const DEFAULT_DENSITY = 'normal'
+
+/** { widths: {id: px}, hidden: [id], shown: [id], order: [id], density } — solo lo que difiere del defecto. */
 export function readColumnPrefs() {
   try {
     const raw = JSON.parse(window.localStorage.getItem(COLUMNS_KEY) || 'null')
@@ -124,12 +133,39 @@ export function readColumnPrefs() {
         widths: raw.widths && typeof raw.widths === 'object' ? raw.widths : {},
         hidden: Array.isArray(raw.hidden) ? raw.hidden : [],
         shown: Array.isArray(raw.shown) ? raw.shown : [],
+        order: Array.isArray(raw.order) ? raw.order.filter((id) => COLUMN_BY_ID[id]) : [],
+        density: ROW_DENSITIES[raw.density] ? raw.density : DEFAULT_DENSITY,
       }
     }
   } catch {
     // preferencias corruptas: se ignoran
   }
-  return { widths: {}, hidden: [], shown: [] }
+  return { widths: {}, hidden: [], shown: [], order: [], density: DEFAULT_DENSITY }
+}
+
+/**
+ * Aplica el orden guardado: primero las columnas en `order`, luego las que no
+ * estén (nuevas) en su posición por defecto.
+ */
+export function orderColumns(columns, prefs) {
+  const order = prefs.order || []
+  if (!order.length) return columns
+  const rank = new Map(order.map((id, index) => [id, index]))
+  const defaultIndex = new Map(LIBRARY_COLUMNS.map((column, index) => [column.id, index]))
+  return [...columns].sort((a, b) => {
+    const ra = rank.has(a.id) ? rank.get(a.id) : order.length + defaultIndex.get(a.id)
+    const rb = rank.has(b.id) ? rank.get(b.id) : order.length + defaultIndex.get(b.id)
+    return ra - rb
+  })
+}
+
+/** Nuevo `order` tras soltar `fromId` antes o después de `toId`. */
+export function moveColumn(prefs, fromId, toId, after = false) {
+  const ids = orderColumns(LIBRARY_COLUMNS, prefs).map((column) => column.id).filter((id) => id !== fromId)
+  const target = ids.indexOf(toId)
+  if (target === -1) return prefs.order || []
+  ids.splice(after ? target + 1 : target, 0, fromId)
+  return ids
 }
 
 export function saveColumnPrefs(prefs) {
@@ -147,6 +183,10 @@ export function isColumnVisible(column, prefs) {
 }
 
 export function columnWidth(column, prefs) {
+  if (column.id === 'art') {
+    const density = ROW_DENSITIES[prefs.density] || ROW_DENSITIES[DEFAULT_DENSITY]
+    return Math.max(column.width, density.cover + 14)
+  }
   const saved = Number(prefs.widths[column.id])
   return Number.isFinite(saved) && saved > 0 ? Math.max(column.min || MIN_COLUMN_WIDTH, saved) : column.width
 }

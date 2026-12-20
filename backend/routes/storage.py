@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 
 from backend.database import (
     clear_url_history,
@@ -15,10 +15,12 @@ from backend.database import (
     load_search_cache,
     load_search_prefs,
     load_url_history,
+    load_waveform,
     save_playlist_snapshot,
     save_search_cache,
     save_search_prefs,
     save_url_history,
+    save_waveform,
     set_metadata_value,
     set_output_folder_pref,
 )
@@ -29,6 +31,27 @@ if TYPE_CHECKING:
 
 def create_blueprint(state: RuntimeState) -> Blueprint:
     bp = Blueprint("storage", __name__)
+
+    # ---- ondas del reproductor (binario opaco que arma el frontend) ----
+    @bp.route("/api/storage/waveform", methods=["GET", "PUT"])
+    def api_waveform():
+        key = request.args.get("key", "").strip()
+        try:
+            version = int(request.args.get("v", "0"))
+        except ValueError:
+            version = 0
+        if not key or len(key) > 4096 or version <= 0:
+            return jsonify({"error": "key y v son obligatorios"}), 400
+        if request.method == "GET":
+            data = load_waveform(key, version)
+            if data is None:
+                return jsonify({"error": "sin onda"}), 404
+            return Response(data, mimetype="application/octet-stream")
+        data = request.get_data(cache=False)
+        if not data or len(data) > 4 * 1024 * 1024:
+            return jsonify({"error": "onda vacía o demasiado grande"}), 400
+        save_waveform(key, version, data)
+        return jsonify({"ok": True})
 
     # ---- playlist tabs (pestañas abiertas) ----
     @bp.route("/api/storage/playlist-tabs", methods=["GET", "PUT"])
@@ -42,7 +65,13 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         tabs = data.get("tabs", [])
         if not isinstance(tabs, list):
             tabs = []
-        set_metadata_value("playlist_tabs", {"tabs": tabs[:30], "active": data.get("active")})
+        actives = data.get("actives")
+        if not isinstance(actives, dict):
+            actives = {}
+        set_metadata_value(
+            "playlist_tabs",
+            {"tabs": tabs[:30], "active": data.get("active"), "actives": actives},
+        )
         return jsonify({"ok": True})
 
     # ---- per-playlist snapshots (tracks de cada pestaña) ----
@@ -74,17 +103,31 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         for item in data.get("folders", []) if isinstance(data.get("folders"), list) else []:
             if not isinstance(item, dict):
                 continue
-            username = str(item.get("username", "")).strip()
-            directory = str(item.get("directory", "")).strip()
-            if not username or not directory or (username, directory) in seen:
-                continue
-            seen.add((username, directory))
-            folders.append({
-                "username": username,
-                "directory": directory,
+            source = str(item.get("source") or "soulseek").strip()
+            entry = {
+                "source": source,
                 "name": str(item.get("name", "")).strip()[:200],
                 "savedAt": str(item.get("savedAt", ""))[:40],
-            })
+            }
+            if source == "soulseek":
+                username = str(item.get("username", "")).strip()
+                directory = str(item.get("directory", "")).strip()
+                identity = (source, username, directory)
+                if not username or not directory:
+                    continue
+                entry.update(username=username, directory=directory)
+            elif source in {"youtube", "soundcloud"}:
+                query = str(item.get("query", "")).strip()[:500]
+                identity = (source, query)
+                if not query:
+                    continue
+                entry["query"] = query
+            else:
+                continue
+            if identity in seen:
+                continue
+            seen.add(identity)
+            folders.append(entry)
         set_metadata_value("saved_folders", folders[:500])
         return jsonify({"ok": True})
 

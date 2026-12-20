@@ -130,7 +130,7 @@ export default function SoulseekAccountForm({ config, onChange, onValidate, onSa
       </div>
 
       <form onSubmit={handleSubmit} noValidate>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
           <Field id="soulseek-user" label="Usuario" state={fieldState}>
             <input
               id="soulseek-user"

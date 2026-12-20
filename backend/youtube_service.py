@@ -300,7 +300,98 @@ def ytdlp_flat_search(search_key: str, query: str, limit: int = 12) -> list[dict
 
 
 def search_youtube(query: str, limit: int = 12) -> list[dict]:
-    """Busca videos en YouTube."""
+    """Busca videos en YouTube: primero leyendo la página de resultados (~1-2 s) y,
+    si YouTube cambia su formato o falla, con yt-dlp (~8-10 s: arranca un proceso)."""
+    query = query.strip()
+    if not query:
+        return []
+    key = (query.lower(), limit)
+    cached = _search_cache.get(key)
+    if cached and time.monotonic() - cached[0] < _SEARCH_CACHE_TTL:
+        return cached[1]
+    try:
+        results = _search_youtube_page(query, limit)
+    except Exception:
+        results = []
+    if not results:
+        results = _search_youtube_ytdlp(query, limit)
+    with _search_cache_lock:
+        _search_cache[key] = (time.monotonic(), results)
+        while len(_search_cache) > 200:
+            _search_cache.pop(next(iter(_search_cache)))
+    return results
+
+
+_SEARCH_CACHE_TTL = 6 * 3600
+_search_cache: dict[tuple[str, int], tuple[float, list[dict]]] = {}
+_search_cache_lock = threading.Lock()
+_INITIAL_DATA_RE = re.compile(r"(?:var ytInitialData|window\[\"ytInitialData\"\])\s*=\s*(\{.*?\});\s*</script>", re.S)
+
+
+def _duration_seconds(text: str | None) -> int | None:
+    if not text or not re.fullmatch(r"\d+(?::\d{1,2}){0,2}", text.strip()):
+        return None
+    seconds = 0
+    for part in text.strip().split(":"):
+        seconds = seconds * 60 + int(part)
+    return seconds
+
+
+def _search_youtube_page(query: str, limit: int) -> list[dict]:
+    """Resultados desde el HTML de youtube.com/results (el JSON ``ytInitialData``)."""
+    response = requests.get(
+        "https://www.youtube.com/results",
+        params={"search_query": query, "hl": "es"},
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+            "Accept-Language": "es,en;q=0.8",
+        },
+        cookies={"CONSENT": "YES+1"},
+        timeout=10,
+    )
+    response.raise_for_status()
+    match = _INITIAL_DATA_RE.search(response.text)
+    if not match:
+        return []
+    data = json.loads(match.group(1))
+    renderers: list[dict] = []
+
+    def walk(node) -> None:
+        if len(renderers) >= limit:
+            return
+        if isinstance(node, dict):
+            video = node.get("videoRenderer")
+            if isinstance(video, dict) and video.get("videoId"):
+                renderers.append(video)
+                return
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(data)
+    results = []
+    for video in renderers:
+        video_id = video["videoId"]
+        title_runs = (video.get("title") or {}).get("runs") or [{}]
+        owner_runs = ((video.get("ownerText") or video.get("longBylineText") or {}).get("runs")) or [{}]
+        views_text = str((video.get("viewCountText") or {}).get("simpleText") or "")
+        views_digits = re.sub(r"\D", "", views_text)
+        results.append({
+            "id": video_id,
+            "title": "".join(run.get("text", "") for run in title_runs) or video_id,
+            "channel": owner_runs[0].get("text", ""),
+            "duration": _duration_seconds((video.get("lengthText") or {}).get("simpleText")),
+            "views": int(views_digits) if views_digits else None,
+            "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+            "url": f"https://www.youtube.com/watch?v={video_id}",
+        })
+    return results
+
+
+def _search_youtube_ytdlp(query: str, limit: int) -> list[dict]:
     entries = ytdlp_flat_search("ytsearch", query, limit)
     results = []
     for entry in entries:

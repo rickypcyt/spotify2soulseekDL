@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { claimPlayback, releasePlayback } from '../utils/playback'
-import { computePeaks, createDeckChain, mixerContext, smoothSet } from './engine'
+import { applyFilter, computePeaks, createDeckChain, mixerContext, readLevel, smoothSet } from './engine'
 
 const MIXER_GROUP = 'mixer'
 
@@ -32,9 +32,12 @@ export function useDeck() {
   const [volume, setVolumeState] = useState(1)
   const [eq, setEqState] = useState({ low: 0, mid: 0, high: 0 }) // dB
   const [cue, setCue] = useState(0)
+  const [filter, setFilterState] = useState(0) // -1..1
 
   const chainRef = useRef(null)
-  const params = useRef({ volume: 1, xfade: 1, eq: { low: 0, mid: 0, high: 0 } })
+  const params = useRef({ volume: 1, xfade: 1, filter: 0, eq: { low: 0, mid: 0, high: 0 } })
+  const levelBufRef = useRef(null)
+  const rateRef = useRef(1)
   const loadRef = useRef(null)
   const objectUrlRef = useRef('')
 
@@ -47,6 +50,7 @@ export function useDeck() {
       chain.low.gain.value = params.current.eq.low
       chain.mid.gain.value = params.current.eq.mid
       chain.high.gain.value = params.current.eq.high
+      applyFilter(chain, params.current.filter)
       chainRef.current = chain
     }
     return chainRef.current
@@ -103,7 +107,7 @@ export function useDeck() {
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
       objectUrlRef.current = URL.createObjectURL(blob)
       audio.src = objectUrlRef.current
-      audio.playbackRate = audio.defaultPlaybackRate
+      audio.playbackRate = rateRef.current
       setPeaks(nextPeaks)
       setDuration(nextPeaks.duration)
       setStatus('ready')
@@ -150,6 +154,7 @@ export function useDeck() {
   const setPitch = useCallback((value) => {
     setPitchState(value)
     const rate = 1 + value / 100
+    rateRef.current = rate
     const audio = getAudio()
     audio.defaultPlaybackRate = rate
     audio.playbackRate = rate
@@ -169,6 +174,26 @@ export function useDeck() {
     if (chain) smoothSet(chain[band].gain, db, chain.ctx)
   }, [])
 
+  const setFilter = useCallback((value) => {
+    setFilterState(value)
+    params.current.filter = value
+    const chain = chainRef.current
+    if (chain) applyFilter(chain, value)
+  }, [])
+
+  // Nudge: acelera o frena un momento (como empujar el plato) sin tocar el pitch.
+  const bend = useCallback((amount) => {
+    getAudio().playbackRate = rateRef.current * (1 + amount)
+  }, [getAudio])
+
+  // Nivel post-fader (0..1) para el vúmetro; 0 si no suena.
+  const getLevel = useCallback(() => {
+    const chain = chainRef.current
+    if (!chain || getAudio().paused) return 0
+    if (!levelBufRef.current) levelBufRef.current = new Float32Array(chain.analyser.fftSize)
+    return readLevel(chain.analyser, levelBufRef.current)
+  }, [getAudio])
+
   const setXfade = useCallback((gain) => {
     params.current.xfade = gain
     const chain = chainRef.current
@@ -176,8 +201,8 @@ export function useDeck() {
   }, [])
 
   return useMemo(() => ({
-    track, status, error, peaks, playing, duration, pitch, volume, eq, cue,
-    load, play, pause, toggle, seek, pressCue, getTime, setPitch, setVolume, setEq, setXfade,
-  }), [track, status, error, peaks, playing, duration, pitch, volume, eq, cue,
-    load, play, pause, toggle, seek, pressCue, getTime, setPitch, setVolume, setEq, setXfade])
+    track, status, error, peaks, playing, duration, pitch, volume, eq, cue, filter,
+    load, play, pause, toggle, seek, pressCue, getTime, getLevel, setPitch, setVolume, setEq, setFilter, setXfade, bend,
+  }), [track, status, error, peaks, playing, duration, pitch, volume, eq, cue, filter,
+    load, play, pause, toggle, seek, pressCue, getTime, getLevel, setPitch, setVolume, setEq, setFilter, setXfade, bend])
 }

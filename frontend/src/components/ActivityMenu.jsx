@@ -1,5 +1,5 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, Clock3, Cloud, Download, Info, Library, LoaderCircle, Music, Search, X, Youtube } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, CheckCircle2, Clock3, Cloud, Download, Info, Library, LoaderCircle, Music, Search, X, Youtube } from 'lucide-react'
+import { useState } from 'react'
 import { FONT_MONO } from '../constants'
 import { activity, useActivity } from '../utils/activity'
 import { externalJobs, isExternalJobActive, useExternalJobs } from '../utils/externalJobs'
@@ -50,39 +50,13 @@ function ProgressBar({ percent, queued }) {
 }
 
 /**
- * Estado de la actividad en el navbar: siempre visible (descargando, en cola,
- * buscando o inactivo) y, al pulsarlo, el detalle de todo lo que está en marcha.
- * Sustituye a los toasts de progreso.
+ * Resumen de la actividad (descargas, cola, búsquedas): qué mostrar en la
+ * cápsula del navbar y los datos del panel de detalle.
  */
-export default function ActivityMenu({
-  transfers = [],
-  queuedCount = 0,
-  searchCount = 0,
-  libraryCount = 0,
-  onCancelTransfer,
-  onOpenLibrary,
-}) {
-  const [open, setOpen] = useState(false)
+export function useActivitySummary({ transfers = [], queuedCount = 0, searchCount = 0, libraryCount = 0 }) {
   const [seenAt, setSeenAt] = useState(() => Date.now())
-  const rootRef = useRef(null)
   const items = useActivity()
   const externalActive = useExternalJobs().filter(isExternalJobActive)
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onPointerDown = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false)
-    }
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
 
   const downloading = transfers.filter(isDownloading)
   const waiting = transfers.filter((transfer) => !isDownloading(transfer))
@@ -119,47 +93,26 @@ export default function ActivityMenu({
     idle: { '--pill-fg': 'rgb(var(--c-muted))', '--pill-bg': 'rgb(var(--c-sunken))', '--pill-border': 'rgb(var(--c-line))' },
   }[summary.tone]
 
-  const toggle = () => {
-    setOpen((value) => !value)
-    setSeenAt(Date.now())
+  return {
+    transfers, queuedCount, searchCount, libraryCount, externalActive, downloading, waiting, running, recent,
+    downloadingCount, waitingTotal, summary, toneStyle, unseenProblems, unseenDone,
+    markSeen: () => setSeenAt(Date.now()),
   }
+}
+
+export function ActivityPanel({ activity: data, onCancelTransfer, onOpenLibrary, onClose }) {
+  const {
+    queuedCount, searchCount, libraryCount, externalActive, downloading, waiting, running, recent,
+    downloadingCount, waitingTotal,
+  } = data
+  const setOpen = () => onClose?.()
 
   return (
-    <div ref={rootRef} className="relative shrink-0">
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title="Actividad: descargas, cola y búsquedas"
-        className="activity-pill relative flex h-9 items-center gap-2 rounded-full text-sm"
-        style={toneStyle}
-      >
-        <summary.Icon size={15} className={`${summary.spin ? 'animate-spin' : ''} ${summary.pulse ? 'animate-pulse' : ''}`} />
-        <span className="hidden font-medium sm:inline">{summary.label}</span>
-        <span className="tabular-nums opacity-80" style={{ fontFamily: FONT_MONO }}>{summary.meta}</span>
-        <ChevronDown size={13} className={`opacity-60 transition-transform ${open ? 'rotate-180' : ''}`} />
-        {(unseenProblems > 0 || unseenDone > 0) && (
-          <span
-            className={`absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${unseenProblems ? 'bg-red-400' : 'bg-accent'}`}
-            aria-label={unseenProblems ? `${unseenProblems} aviso(s) nuevos` : `${unseenDone} terminada(s)`}
-          />
-        )}
-      </button>
-
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Actividad"
-          className="absolute right-0 top-full z-50 mt-2 flex max-h-[min(78vh,640px)] w-[min(94vw,420px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_18px_48px_rgba(0,0,0,0.55)]"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-            <div>
-              <h3 className="text-sm font-semibold text-fg">Actividad</h3>
-              <p className="text-xs text-muted">
-                {downloadingCount} descargando · {waitingTotal} en espera · {searchCount} búsqueda(s)
-              </p>
-            </div>
+        <>
+          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+            <p className="text-xs text-muted">
+              {downloadingCount} descargando · {waitingTotal} en espera · {searchCount} búsqueda(s)
+            </p>
             <span className="flex items-center gap-1.5 text-xs text-muted" title="Canciones en la biblioteca" style={{ fontFamily: FONT_MONO }}>
               <Library size={14} className="text-accent" /> {libraryCount}
             </span>
@@ -342,8 +295,6 @@ export default function ActivityMenu({
               <Library size={13} /> Abrir biblioteca
             </button>
           </div>
-        </div>
-      )}
-    </div>
+        </>
   )
 }

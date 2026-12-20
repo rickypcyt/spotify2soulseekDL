@@ -15,6 +15,16 @@ if (!isAppPath(window.location.pathname) && window.location.hash.includes('pair=
   window.history.replaceState(null, '', `${APP_BASE}/${window.location.hash}`)
 }
 
+// F11 en la ventana propia (WebView2 no lo trae): pantalla completa de la ventana.
+// En el navegador no hay window.pywebview y F11 funciona como siempre.
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'F11') return
+  const api = window.pywebview?.api
+  if (!api?.toggle_fullscreen) return
+  event.preventDefault()
+  api.toggle_fullscreen()
+})
+
 const app = (
   <AgentGate>
     <ConfirmProvider>

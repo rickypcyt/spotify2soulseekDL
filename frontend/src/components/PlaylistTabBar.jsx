@@ -70,6 +70,16 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
               isDragging ? 'opacity-50' : ''
             } ${isDragOver ? 'border-accent' : ''}`}
             onClick={() => onSelect(tab.key)}
+            // Click con la rueda (botón central) cierra la pestaña, como en el navegador.
+            onMouseDown={(event) => {
+              if (event.button === 1) event.preventDefault() // evita el autoscroll
+            }}
+            onAuxClick={(event) => {
+              if (event.button !== 1) return
+              event.preventDefault()
+              event.stopPropagation()
+              onClose(tab.key)
+            }}
             title={tab.url}
           >
             {busy

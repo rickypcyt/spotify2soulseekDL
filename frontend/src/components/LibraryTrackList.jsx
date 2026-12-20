@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Columns3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Tag, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Columns3, FilePenLine, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Tag, Trash2, Wand2, X } from 'lucide-react'
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
@@ -19,9 +19,13 @@ import {
 import {
   LIBRARY_COLUMNS,
   MIN_COLUMN_WIDTH,
+  ROW_DENSITIES,
+  DEFAULT_DENSITY,
   columnWidth,
   isColumnVisible,
+  moveColumn,
   nextSort,
+  orderColumns,
   readColumnPrefs,
   saveColumnPrefs,
   trackArtist,
@@ -109,7 +113,7 @@ function setDragLabel(event, count) {
  * Menú de columnas visibles (clic derecho en la cabecera o botón «Columnas»),
  * como el de rekordbox. Se cierra al hacer clic fuera o con Escape.
  */
-function ColumnMenu({ position, prefs, available, onToggle, onReset, onClose }) {
+function ColumnMenu({ position, prefs, available, onToggle, onDensity, onReset, onClose }) {
   const menuRef = useRef(null)
   const [place, setPlace] = useState(position)
   useLayoutEffect(() => {
@@ -146,6 +150,26 @@ function ColumnMenu({ position, prefs, available, onToggle, onReset, onClose }) 
       style={{ left: place.x, top: place.y }}
       className="fixed z-[80] max-h-[70vh] w-56 overflow-y-auto rounded-lg border border-line bg-surface p-1 text-sm shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
     >
+      <p className="px-2 pb-1 pt-1.5 text-[11px] uppercase tracking-wide text-dim">Tamaño de filas</p>
+      <div className="mx-1 mb-1 grid grid-cols-4 gap-0.5 rounded-md bg-sunken p-0.5" role="radiogroup" aria-label="Tamaño de filas">
+        {Object.entries(ROW_DENSITIES).map(([id, density]) => {
+          const active = (prefs.density || DEFAULT_DENSITY) === id
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onDensity(id)}
+              title={density.label}
+              className={`btn-icon rounded !px-1 !py-1 text-[11px] ${active ? 'bg-surface-2 text-accent' : 'text-muted hover:text-fg'}`}
+            >
+              {density.label}
+            </button>
+          )
+        })}
+      </div>
+      <div className="my-1 border-t border-line" />
       <p className="px-2 pb-1 pt-1.5 text-[11px] uppercase tracking-wide text-dim">Columnas</p>
       {available.map((column) => {
         const checked = isColumnVisible(column, prefs)
@@ -175,6 +199,8 @@ export default function LibraryTrackList({
   selection,
   onRowClick,
   onShowDetails,
+  onEditMetadata,
+  onSearchMetadata,
   sourceId,
   readOnly = false,
   search,
@@ -237,14 +263,31 @@ export default function LibraryTrackList({
   const [contextMenu, setContextMenu] = useState(null) // { file, x, y }
   const resizeRef = useRef(null)
 
-  // Cerrar menú contextual al hacer click fuera
+  const contextMenuRef = useRef(null)
+  // Cerrar el menú contextual al pulsar fuera (clic izquierdo o derecho), con Escape,
+  // al hacer scroll o al cambiar el tamaño de la ventana.
   useEffect(() => {
-    if (!contextMenu) return
-    const handleClickOutside = (event) => {
-      setContextMenu(null)
+    if (!contextMenu) return undefined
+    const close = () => setContextMenu(null)
+    const onPointerDown = (event) => {
+      if (contextMenuRef.current?.contains(event.target)) return
+      close()
     }
-    document.addEventListener('click', handleClickOutside)
-    return () => document.removeEventListener('click', handleClickOutside)
+    const onKey = (event) => {
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    window.addEventListener('blur', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('blur', close)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [contextMenu])
   const updatePrefs = (update, persist = true) => {
     setColumnPrefs((current) => {
@@ -254,9 +297,18 @@ export default function LibraryTrackList({
     })
   }
   // «Playlist» solo tiene sentido viendo toda la biblioteca (o buscando en toda).
-  const availableColumns = LIBRARY_COLUMNS.filter((column) => column.id !== 'playlist' || showPlaylistColumn)
+  const availableColumns = orderColumns(LIBRARY_COLUMNS.filter((column) => column.id !== 'playlist' || showPlaylistColumn), columnPrefs)
   const columns = availableColumns.filter((column) => isColumnVisible(column, columnPrefs))
-  const ACTIONS_WIDTH = readOnly ? 64 : 112
+  // Reordenar columnas arrastrando su cabecera.
+  const [columnDrag, setColumnDrag] = useState(null) // { from, over, after }
+  const dropColumn = () => {
+    if (columnDrag?.over && columnDrag.over !== columnDrag.from) {
+      const { from, over, after } = columnDrag
+      updatePrefs((current) => ({ ...current, order: moveColumn(current, from, over, after) }))
+    }
+    setColumnDrag(null)
+  }
+  const ACTIONS_WIDTH = !readOnly && onSearchMetadata ? 88 : 64
   const gridTemplate = `${ACTIONS_WIDTH}px ${columns.map((column) => `${columnWidth(column, columnPrefs)}px`).join(' ')} minmax(0,1fr)`
   const tableWidth = ACTIONS_WIDTH + columns.reduce((sum, column) => sum + columnWidth(column, columnPrefs), 0) + 32
   const toggleColumn = (column) => updatePrefs((current) => {
@@ -267,8 +319,10 @@ export default function LibraryTrackList({
     else shown.push(column.id)
     return { ...current, hidden, shown }
   })
+  const density = ROW_DENSITIES[columnPrefs.density] || ROW_DENSITIES[DEFAULT_DENSITY]
+  const setDensity = (id) => updatePrefs((current) => ({ ...current, density: id }))
   const resetColumns = () => {
-    updatePrefs(() => ({ widths: {}, hidden: [], shown: [] }))
+    updatePrefs((current) => ({ widths: {}, hidden: [], shown: [], order: [], density: current.density }))
     setColumnMenu(null)
   }
   const startResize = (event, column) => {
@@ -304,7 +358,7 @@ export default function LibraryTrackList({
     const align = column.align === 'right' ? 'text-right' : ''
     switch (column.id) {
       case 'art':
-        return <span key={column.id} className="flex items-center justify-center px-1"><Cover src={coverFor(file.path)} size={26} className="!rounded" /></span>
+        return <span key={column.id} className="flex items-center justify-center px-1"><Cover src={coverFor(file.path)} size={density.cover} className="!rounded" /></span>
       case 'title':
         return (
           <span key={column.id} className={`${base} flex items-center gap-1 !overflow-visible`}>
@@ -454,15 +508,15 @@ export default function LibraryTrackList({
             {search ? 'Nada coincide con la búsqueda.' : isTemp ? 'No hay archivos temporales. Aquí aparecen las previews y descargas que aún no has guardado en una playlist.' : readOnly ? 'No hay audio aquí.' : 'Esta lista está vacía. Arrastra canciones a su nombre en el panel izquierdo.'}
           </div>
         ) : (
-          <div role="grid" aria-label={`Canciones de ${labelForKey(viewKey)}`} aria-multiselectable="true" style={{ minWidth: tableWidth }} className="text-[13px]">
+          <div role="grid" aria-label={`Canciones de ${labelForKey(viewKey)}`} aria-multiselectable="true" style={{ minWidth: tableWidth, fontSize: density.font }}>
             <div
               role="row"
               onContextMenu={openColumnMenu}
               style={{ gridTemplateColumns: gridTemplate }}
-              className="sticky top-0 z-10 grid h-8 items-stretch border-b border-line bg-surface-2 pl-2 text-[11px] font-medium text-muted"
+              className="sticky top-0 z-10 grid h-8 items-stretch border-b border-line bg-surface-2 text-[11px] font-medium text-muted"
             >
-              <span role="columnheader" className="flex items-center gap-1 pl-1">
-                <span className="w-7 text-right">#</span>
+              <span role="columnheader" className="flex items-center gap-0.5 pl-1.5">
+                <span className="w-7 shrink-0 text-left">#</span>
                 <button
                   type="button"
                   onClick={(event) => {
@@ -479,12 +533,38 @@ export default function LibraryTrackList({
               {columns.map((column) => {
                 const sorted = sort?.id === column.id ? sort.dir : null
                 const sortable = column.sortable !== false && onSortChange
+                const dropHere = columnDrag && columnDrag.over === column.id && columnDrag.from !== column.id
                 return (
                   <span
                     key={column.id}
                     role="columnheader"
                     aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
-                    className="relative flex min-w-0 items-center border-l border-line/70"
+                    draggable
+                    onDragStart={(event) => {
+                      // Si se está cambiando el ancho, no arrastrar la columna.
+                      if (resizeRef.current) {
+                        event.preventDefault()
+                        return
+                      }
+                      event.dataTransfer.effectAllowed = 'move'
+                      event.dataTransfer.setData('application/x-soulseek-column', column.id)
+                      setColumnDrag({ from: column.id, over: null, after: false })
+                    }}
+                    onDragOver={(event) => {
+                      if (!columnDrag) return
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = 'move'
+                      const rect = event.currentTarget.getBoundingClientRect()
+                      const after = event.clientX > rect.left + rect.width / 2
+                      if (columnDrag.over !== column.id || columnDrag.after !== after) setColumnDrag({ ...columnDrag, over: column.id, after })
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault()
+                      dropColumn()
+                    }}
+                    onDragEnd={() => setColumnDrag(null)}
+                    title="Arrastra para mover la columna"
+                    className={`relative flex min-w-0 items-center border-l border-line/70 ${columnDrag?.from === column.id ? 'opacity-40' : ''} ${dropHere ? (columnDrag.after ? 'shadow-[inset_-2px_0_0_rgb(var(--c-accent))]' : 'shadow-[inset_2px_0_0_rgb(var(--c-accent))]') : ''}`}
                   >
                     <button
                       type="button"
@@ -503,6 +583,11 @@ export default function LibraryTrackList({
                         aria-orientation="vertical"
                         aria-label={`Ancho de ${column.label}`}
                         title="Arrastra para cambiar el ancho · doble clic para restablecerlo"
+                        draggable={false}
+                        onDragStart={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                        }}
                         onPointerDown={(event) => startResize(event, column)}
                         onPointerMove={moveResize}
                         onPointerUp={endResize}
@@ -538,7 +623,10 @@ export default function LibraryTrackList({
                     setDragLabel(event, paths.length)
                   }}
                   onClick={(event) => onRowClick(file, index, event)}
-                  onDoubleClick={() => canPlay && playFile(file)}
+                  onDoubleClick={() => {
+                    // Doble clic siempre reproduce (nunca pausa): reinicia si ya es la actual.
+                    if (canPlay) player.actions.play(sourceId, playlistFor(file.path), file.path)
+                  }}
                   onContextMenu={(event) => {
                     event.preventDefault()
                     if (!readOnly) {
@@ -549,13 +637,13 @@ export default function LibraryTrackList({
                     if (event.key === 'Enter' && canPlay) playFile(file)
                   }}
                   tabIndex={0}
-                  style={{ gridTemplateColumns: gridTemplate }}
-                  className={`group/row grid h-9 cursor-default items-center pl-2 outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60 ${
+                  style={{ gridTemplateColumns: gridTemplate, height: density.row }}
+                  className={`group/row grid cursor-default items-center outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60 ${
                     selected ? 'bg-line' : index % 2 ? 'bg-sunken/40 hover:bg-surface-2' : 'hover:bg-surface-2'
                   } ${readOnly ? '' : 'active:cursor-grabbing'}`}
                 >
-                  <span className="flex h-full items-center gap-0.5 pl-1">
-                    <span className={`w-7 shrink-0 text-right text-xs tabular-nums ${current ? 'text-accent' : 'text-dim'}`} style={{ fontFamily: FONT_MONO }}>
+                  <span className="flex h-full items-center gap-0.5 pl-1.5">
+                    <span className={`w-7 shrink-0 text-left text-xs tabular-nums ${current ? 'text-accent' : 'text-dim'}`} style={{ fontFamily: FONT_MONO }}>
                       {playingNow ? '♪' : index + 1}
                     </span>
                     {canPlay && (
@@ -572,33 +660,19 @@ export default function LibraryTrackList({
                         {playingNow ? <Pause size={14} fill="currentColor" strokeWidth={0} /> : <Play size={14} fill="currentColor" strokeWidth={0} />}
                       </button>
                     )}
-                    {!readOnly && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onMoveRequest(selected ? [...selection] : [file.path])
-                          }}
-                          title={isTemp ? 'Guardar en una playlist' : 'Mover a otra playlist'}
-                          aria-label={`Mover ${title}`}
-                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted transition-opacity hover:text-fg focus-visible:opacity-100"
-                        >
-                          <FolderInput size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onDeleteRequest(selected ? [...selection] : [file.path])
-                          }}
-                          title="Borrar"
-                          aria-label={`Borrar ${title}`}
-                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted transition-opacity hover:text-red-300 focus-visible:opacity-100"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </>
+                    {!readOnly && onSearchMetadata && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onSearchMetadata(file.path)
+                        }}
+                        title="Buscar metadatos en Spotify"
+                        aria-label={`Buscar metadatos de ${title}`}
+                        className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted transition-opacity hover:text-accent focus-visible:opacity-100"
+                      >
+                        <Wand2 size={13} />
+                      </button>
                     )}
                   </span>
                   {columns.map((column) => renderCell(column, file, { title, artist, current, canPlay }))}
@@ -616,38 +690,43 @@ export default function LibraryTrackList({
           prefs={columnPrefs}
           available={availableColumns}
           onToggle={toggleColumn}
+          onDensity={setDensity}
           onReset={resetColumns}
           onClose={() => setColumnMenu(null)}
         />
       )}
       {contextMenu && createPortal(
         <div
-          className="fixed z-[300] rounded-lg border border-line bg-surface p-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          onClick={() => setContextMenu(null)}
+          ref={contextMenuRef}
+          role="menu"
+          className="fixed z-[300] min-w-[13rem] rounded-lg border border-line bg-surface p-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+          style={{
+            left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 224)),
+            top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 220)),
+          }}
+          onContextMenu={(event) => event.preventDefault()}
         >
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation()
-              onShowDetails(contextMenu.file, rowIndexOf(contextMenu.file))
-              setContextMenu(null)
-            }}
-            className="btn-icon flex w-full items-center gap-2 rounded !px-3 !py-2 text-sm text-fg hover:bg-surface-2"
-          >
-            <Info size={14} /> Ver detalles
-          </button>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation()
-              onDeleteRequest([contextMenu.file.path])
-              setContextMenu(null)
-            }}
-            className="btn-icon flex w-full items-center gap-2 rounded !px-3 !py-2 text-sm text-red-300 hover:bg-surface-2"
-          >
-            <Trash2 size={14} /> Borrar
-          </button>
+          {[
+            onShowDetails && { icon: Info, label: 'Ver detalles', run: () => onShowDetails(contextMenu.file, rowIndexOf(contextMenu.file)) },
+            onEditMetadata && { icon: FilePenLine, label: 'Editar metadatos', run: () => onEditMetadata(contextMenu.file, rowIndexOf(contextMenu.file)) },
+            onSearchMetadata && { icon: Wand2, label: 'Buscar metadatos en Spotify', run: () => onSearchMetadata(contextMenu.file.path) },
+            onMoveRequest && { icon: FolderInput, label: isTemp ? 'Guardar en una playlist' : 'Mover a otra playlist', run: () => onMoveRequest([contextMenu.file.path]) },
+            onDeleteRequest && { icon: Trash2, label: 'Borrar', danger: true, run: () => onDeleteRequest([contextMenu.file.path]) },
+          ].filter(Boolean).map(({ icon: Icon, label, danger, run }) => (
+            <button
+              key={label}
+              type="button"
+              role="menuitem"
+              onClick={(event) => {
+                event.stopPropagation()
+                setContextMenu(null)
+                run()
+              }}
+              className={`btn-icon flex w-full items-center gap-2 rounded !px-3 !py-2 text-left text-sm hover:bg-surface-2 ${danger ? 'text-red-300' : 'text-fg'}`}
+            >
+              <Icon size={14} /> {label}
+            </button>
+          ))}
         </div>,
         document.body,
       )}

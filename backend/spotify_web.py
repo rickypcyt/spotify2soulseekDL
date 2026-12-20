@@ -156,6 +156,8 @@ def _check_updates_background() -> None:
 # Chequeo periódico cada 5 minutos para notificar actualizaciones disponibles
 def _periodic_update_check() -> None:
     """Revisa cada 5 minutos si hay actualizaciones y notifica al usuario."""
+    if not is_frozen():
+        return  # en desarrollo no se descargan ni instalan actualizaciones
 
     def _run() -> None:
         while True:

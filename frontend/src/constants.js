@@ -8,6 +8,7 @@ export const PREVIEW_PAGE_SIZE = 12
 
 // ---- drag & drop ---------------------------------------------------------
 export const FILE_DRAG_TYPE = 'application/x-soulseek-file'
+export const MIXER_DRAG_TYPE = 'application/x-mixer-track'
 
 export function isLibraryFileDrag(event) {
   return Array.from(event.dataTransfer?.types || []).includes(FILE_DRAG_TYPE)
@@ -65,7 +66,8 @@ export function isLibraryFile(file) {
 }
 
 export function isPlayableFile(file) {
-  return /\.(flac|mp3|m4a|aac|ogg|opus|wav|webm)$/i.test(file.name || file.path)
+  // AIFF, WMA, APE y WavPack los convierte el backend a FLAC al reproducir (playable_path).
+  return /\.(flac|mp3|m4a|mp4|aac|ogg|oga|opus|wav|webm|aiff|aif|aifc|wma|ape|wv)$/i.test(file.name || file.path)
 }
 
 export function buildFolderTree(files, folderPaths = []) {

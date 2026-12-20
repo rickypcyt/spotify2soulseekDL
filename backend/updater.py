@@ -459,8 +459,9 @@ class PendingUpdate:
             return self.state == "ready" and self._source is not None
 
     def start(self, info: dict) -> bool:
-        """Empieza a descargar ``info['latest']`` (si no se está ya). False si no hay zip."""
-        if not info.get("download_url"):
+        """Empieza a descargar ``info['latest']`` (si no se está ya). False si no hay zip.
+        En desarrollo (sin empaquetar) no hace nada: no hay exe que actualizar."""
+        if not is_frozen() or not info.get("download_url"):
             return False
         with self._lock:
             if self.state in ("downloading", "ready") and self.version == info["latest"]:
@@ -487,6 +488,8 @@ class PendingUpdate:
     def install(self, relaunch_app: bool) -> bool:
         """Lanza el script de instalación (el caller debe salir justo después).
         False si no hay nada listo o falló."""
+        if not is_frozen():
+            return False
         with self._lock:
             source = self._source if self.state == "ready" else None
         if source is None or not source.is_dir():

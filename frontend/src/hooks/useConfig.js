@@ -29,7 +29,6 @@ export function useConfig() {
         body: JSON.stringify(data),
       })
       setConfig(saved)
-      toast.success('Configuración guardada')
     } catch (err) {
       toast.error('Error al guardar configuración: ' + err.message)
     } finally {

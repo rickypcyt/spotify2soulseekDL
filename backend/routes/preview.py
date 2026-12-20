@@ -196,6 +196,8 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 playlist_key=playlist_key,
                 source=source,
             )
+            if saved_path:
+                state.moved.record_file("previews", rel, saved_path)
             return jsonify({"ok": True, "path": saved_path, "folder": safe_dirname(folder_name)})
         except Exception as exc:
             state.logs.add(f"[library] error al guardar preview: {exc}")

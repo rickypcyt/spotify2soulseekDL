@@ -19,6 +19,7 @@ DB_PATH = SERVICE_DIR / "soulseek.db"
 SEARCH_CACHE_TTL_DAYS = 7
 URL_HISTORY_LIMIT = 20
 APP_LOGS_LIMIT = 500
+WAVEFORMS_LIMIT = 5000  # ~20 KB cada una: unos 100 MB como mucho
 
 
 # ---- connection & schema ---------------------------------------------------
@@ -232,12 +233,30 @@ def _extension_of(remote_path: str) -> str:
     return name.rsplit(".", 1)[-1].lower() if "." in name else ""
 
 
+def _migration_5_waveforms(connection: sqlite3.Connection) -> None:
+    """Ondas del reproductor ya analizadas, para no volver a calcularlas.
+
+    ``data`` es opaco para el backend: lo genera y lo lee el frontend. ``version``
+    cambia cuando cambia el análisis, y las ondas viejas se ignoran.
+    """
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS waveforms (
+            key TEXT PRIMARY KEY,
+            version INTEGER NOT NULL,
+            data BLOB NOT NULL,
+            used_at TEXT NOT NULL
+        )"""
+    )
+    connection.execute("CREATE INDEX IF NOT EXISTS idx_waveforms_used_at ON waveforms(used_at)")
+
+
 # Para cambiar el esquema, añade una función al final; nunca edites ni reordenes las existentes.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migration_1_baseline,
     _migration_2_indexes,
     _migration_3_drop_last_playlist,
     _migration_4_track_sources,
+    _migration_5_waveforms,
 ]
 SCHEMA_VERSION = len(_MIGRATIONS)
 
@@ -774,6 +793,32 @@ def set_metadata_value(key: str, value: Any, db_path: Path = DB_PATH) -> None:
             "INSERT INTO metadata(key, value) VALUES (?, ?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (str(key), json.dumps(value)),
+        )
+
+
+# ---- ondas del reproductor -------------------------------------------------
+def load_waveform(key: str, version: int, db_path: Path = DB_PATH) -> bytes | None:
+    with _connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT data FROM waveforms WHERE key = ? AND version = ?", (str(key), int(version))
+        ).fetchone()
+        if not row:
+            return None
+        connection.execute("UPDATE waveforms SET used_at = ? WHERE key = ?", (_now(), str(key)))
+    return bytes(row["data"])
+
+
+def save_waveform(key: str, version: int, data: bytes, keep: int = WAVEFORMS_LIMIT, db_path: Path = DB_PATH) -> None:
+    with _connect(db_path) as connection:
+        connection.execute(
+            "INSERT INTO waveforms(key, version, data, used_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET version=excluded.version, data=excluded.data, used_at=excluded.used_at",
+            (str(key), int(version), sqlite3.Binary(data), _now()),
+        )
+        # Se quedan las más usadas recientemente.
+        connection.execute(
+            "DELETE FROM waveforms WHERE key NOT IN (SELECT key FROM waveforms ORDER BY used_at DESC LIMIT ?)",
+            (int(keep),),
         )
 
 

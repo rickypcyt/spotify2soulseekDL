@@ -3,10 +3,20 @@ import { Bookmark, Check, Cloud, FolderOpen, Pencil, Trash2, X, Youtube } from '
 import FolderView from './FolderView'
 import { FONT_MONO } from '../constants'
 import { removeFolder, renameFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
+import { usePreview } from '../hooks/usePreview'
+
+const NO_TRACKS = []
 
 // Sección «Carpetas»: carpetas guardadas de Soulseek, YouTube y SoundCloud.
-export default function SavedFoldersPanel({ localPlaylists = [], onSearchSoulseek, onSearchExternal }) {
+// El panel queda montado aunque cambies de sección: las descargas siguen.
+export default function SavedFoldersPanel({ localPlaylists = [], onSearchSoulseek, onSearchExternal, fetchDiagnostics, storedFileStreamUrl }) {
   const { folders, loaded } = useSavedFolders()
+  const downloads = usePreview({
+    tracks: NO_TRACKS,
+    outputFolderName: '',
+    playlistKey: '',
+    fetchDiagnostics: fetchDiagnostics || (() => {}),
+  })
   const [filter, setFilter] = useState('')
   const [viewFolder, setViewFolder] = useState(null) // { source, username, directory, query, name }
   const [editing, setEditing] = useState(null)
@@ -29,6 +39,10 @@ export default function SavedFoldersPanel({ localPlaylists = [], onSearchSoulsee
         username={viewFolder.username}
         directory={viewFolder.directory}
         query={viewFolder.query}
+        folderName={viewFolder.name}
+        localPlaylists={localPlaylists}
+        downloads={downloads}
+        storedFileStreamUrl={storedFileStreamUrl}
         onBack={() => setViewFolder(null)}
         onSearchSoulseek={onSearchSoulseek || (() => {})}
         onSearchExternal={onSearchExternal || (() => {})}

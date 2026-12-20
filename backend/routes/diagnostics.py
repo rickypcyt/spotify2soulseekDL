@@ -27,7 +27,17 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                     for n in names:
                         full = os.path.join(root, n)
                         rel = os.path.relpath(full, previews_dir).replace("\\", "/")
-                        files.append({"path": rel, "size": os.path.getsize(full), "dir": "previews"})
+                        try:
+                            stat = os.stat(full)
+                        except OSError:
+                            continue
+                        files.append({
+                            "path": rel,
+                            "size": stat.st_size,
+                            "dir": "previews",
+                            "created": stat.st_ctime,
+                            **audio_info(full),
+                        })
             downloads_files = []
             download_directories = []
             if os.path.isdir(downloads_dir):

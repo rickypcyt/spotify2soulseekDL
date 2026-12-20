@@ -179,7 +179,6 @@ export function usePreview({ tracks, outputFolderName, playlistKey, fetchDiagnos
         delete next[key]
         return next
       })
-      toast.success('Preview descartado y eliminado')
     } catch (err) {
       toast.error('No se pudo descartar el preview: ' + err.message)
     }

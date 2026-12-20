@@ -16,12 +16,13 @@ export default function SourceInput({
 }) {
   const isSpotify = provider === 'spotify'
   const spotifyReady = spotifyAuthStatus === 'authenticated'
+  const isLink = /(^spotify:)|(spotify\.com\/)|(spotify\.link\/)/i.test((url || '').trim())
 
-  const inputClass = 'w-full rounded-lg border border-line bg-sunken px-3.5 py-3 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70'
+  const inputClass = 'w-full rounded-lg border border-line bg-bg px-3.5 py-3 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70'
   const submitClass = 'whitespace-nowrap rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50'
 
   return (
-    <section className="mb-3 rounded-xl border border-line bg-surface p-4">
+    <section className="float-card mb-4 rounded-xl p-4">
       <div className="mb-4 flex items-center gap-3">
         <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-line text-accent">
           {isSpotify ? <ListMusic size={18} /> : <Search size={18} />}
@@ -30,7 +31,7 @@ export default function SourceInput({
           <h2 className="text-lg font-semibold text-fg">{isSpotify ? 'Playlists de Spotify' : 'Buscar en Soulseek'}</h2>
           <p className="text-sm text-muted">
             {isSpotify
-              ? 'Carga una playlist de Spotify y busca todas sus canciones en Soulseek.'
+              ? 'Pega el enlace de una playlist para buscar todas sus canciones, o escribe una canción para buscarla en Soulseek.'
               : 'Escribe lo que quieras y búscalo directamente en Soulseek.'}
           </p>
         </div>
@@ -53,14 +54,14 @@ export default function SourceInput({
           type="text"
           value={url}
           onChange={(e) => onUrlChange(e.target.value)}
-          placeholder={isSpotify ? 'Pega el enlace de una playlist de Spotify' : 'artista - canción'}
+          placeholder={isSpotify ? 'Enlace de una playlist de Spotify, o artista - canción' : 'artista - canción'}
           className={inputClass}
           style={{ fontFamily: FONT_MONO }}
           id="source-input"
           autoFocus
         />
         <button type="submit" disabled={loading} className={submitClass}>
-          {loading ? 'Buscando…' : isSpotify ? 'Cargar playlist' : 'Buscar'}
+          {loading ? 'Buscando…' : isSpotify && isLink ? 'Cargar playlist' : 'Buscar'}
         </button>
       </form>
 

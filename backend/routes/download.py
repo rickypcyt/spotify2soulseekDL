@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from flask import Blueprint, abort, jsonify, request, send_file
 
+from backend.bandcamp_service import BandcampServiceError, search_bandcamp
 from backend.database import register_download
 from backend.external_jobs import ExternalJobManager
 from backend.soundcloud_service import SoundCloudServiceError, search_soundcloud
@@ -52,6 +53,8 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 "size": size,
                 "bitrate": data.get("bitrate"),
             }
+            # Se mueve a su carpeta al terminar aunque la interfaz deje de consultar.
+            state.slskd.watch_download(username, filename)
         return jsonify(body), status
 
     @bp.route("/api/download/status")
@@ -118,6 +121,17 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         try:
             return jsonify({"ok": True, "results": search_soundcloud(query)})
         except SoundCloudServiceError as e:
+            return jsonify({"ok": False, "error": str(e)}), 500
+
+    # Bandcamp: solo búsqueda (su CDN bloquea la descarga automática).
+    @bp.route("/api/bandcamp/search")
+    def api_bandcamp_search():
+        query = request.args.get("q", "").strip()
+        if not query:
+            return jsonify({"ok": True, "results": []})
+        try:
+            return jsonify({"ok": True, "results": search_bandcamp(query)})
+        except BandcampServiceError as e:
             return jsonify({"ok": False, "error": str(e)}), 500
 
     # Descargas de YouTube/SoundCloud: se lanzan en segundo plano y la interfaz

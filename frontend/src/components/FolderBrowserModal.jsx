@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Bookmark, BookmarkCheck, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
-import { toast } from 'react-toastify'
 import AudioPlayer from './AudioPlayer'
 import PreviewButton from './PreviewButton'
 import { SpotifyLookupButton, SpotifyLookupPanel, useSpotifyLookups } from './SpotifyLookup'
@@ -10,7 +9,7 @@ import { apiUrl, requestJson } from '../api/client'
 import { FONT_MONO, formatResultDuration, formatSize } from '../constants'
 import { extOf } from '../utils/resultPicker'
 import FormatBadge from './FormatBadge'
-import { removeFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
+import { cachedNotice, removeFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
 import { previewHint, previewStatusLabel, qualityTier } from '../utils/resultFormat'
 
 const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'aiff', 'aif', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'ape', 'wv', 'wma'])
@@ -19,7 +18,6 @@ const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'aiff', 'aif', 'm4a', 'aac', '
 function fileNameOf(path) {
   return String(path).split(/[\\/]/).pop() || String(path)
 }
-
 // «Ir a carpeta»: lista la carpeta del usuario de Soulseek donde está un resultado,
 // para ver el álbum entero y descargar/escuchar otros archivos de ahí.
 // target: { username, directory, filename (el resultado de origen) }.
@@ -52,7 +50,15 @@ export default function FolderBrowserModal({
       body: JSON.stringify({ username: target.username, directory: target.directory }),
     })
       .then((data) => {
-        if (!cancelled) setState({ loading: false, error: '', files: data.files || [], locked: Boolean(data.locked) })
+        if (!cancelled) {
+          setState({
+            loading: false,
+            error: '',
+            files: data.files || [],
+            locked: Boolean(data.locked),
+            cached: data.cached ? { at: data.cachedAt, reason: data.offlineError } : null,
+          })
+        }
       })
       .catch((err) => {
         if (!cancelled) setState({ loading: false, error: err.message, files: [], locked: false })
@@ -80,10 +86,8 @@ export default function FolderBrowserModal({
   const toggleSaved = () => {
     if (saved) {
       removeFolder(target)
-      toast.info('Carpeta quitada de Carpetas guardadas')
     } else {
       saveFolder({ username: target.username, directory: target.directory, name: folderLabel })
-      toast.success('Carpeta guardada en Carpetas')
     }
   }
 
@@ -166,6 +170,11 @@ export default function FolderBrowserModal({
           {state.error && (
             <div className="px-6 py-6">
               <Chip tone="coral">{state.error}</Chip>
+            </div>
+          )}
+          {state.cached && (
+            <div className="px-6 pt-4">
+              <Chip tone="amber">{cachedNotice(state.cached)}</Chip>
             </div>
           )}
           {!state.loading && !state.error && audioFiles.length === 0 && (

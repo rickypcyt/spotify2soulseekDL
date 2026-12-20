@@ -6,17 +6,17 @@ import { REMOTE_MODE } from '../api/client'
 // VITE_BASE (BASE_URL) se suma si se publica bajo una subruta.
 export const APP_BASE = `${import.meta.env.BASE_URL.replace(/\/$/, '')}${REMOTE_MODE ? '/app' : ''}`
 
-// Una sección por origen (Spotify, Soulseek, YouTube, SoundCloud) + biblioteca, mixer, logs y ajustes.
+// Una sección por origen (Spotify, Soulseek, YouTube, SoundCloud, Bandcamp) + biblioteca, mixer, logs y ajustes.
 // Si se añade una ruta aquí, añadirla también en backend/routes/pages.py.
 export const TAB_PATHS = {
   spotify: `${APP_BASE}/`,
   soulseek: `${APP_BASE}/soulseek`,
   youtube: `${APP_BASE}/youtube`,
   soundcloud: `${APP_BASE}/soundcloud`,
+  bandcamp: `${APP_BASE}/bandcamp`,
   library: `${APP_BASE}/library`,
   folders: `${APP_BASE}/folders`,
   mixer: `${APP_BASE}/mixer`,
-  logs: `${APP_BASE}/logs`,
   settings: `${APP_BASE}/settings`,
 }
 

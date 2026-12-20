@@ -527,6 +527,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
         state.library.move_path(old_norm, new_norm)
+        state.moved.record_folder(old_norm, new_norm)
         state.logs.add(f"[library] playlist renombrada: {old_norm} -> {new_norm}")
         return jsonify({"ok": True, "folder": new_norm})
 
@@ -603,6 +604,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             except ValueError as exc:
                 state.logs.add(f"[library] metadata no escrita en rename: {exc}")
             state.library.move_path(rel, new_rel)
+            state.moved.record_file("downloads", rel, new_rel)
             state.library.register_track(
                 metadata["track_key"],
                 metadata["track_name"],
@@ -670,6 +672,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 if source_dir == "downloads":
                     state.library.remove_paths(source_path.replace("\\", "/"))
                 new_path = os.path.relpath(destination, state.current_downloads_dir).replace("\\", "/")
+                state.moved.record_file(source_dir, source_path, new_path)
                 state.logs.add(f"[library] duplicado evitado; se conservó {new_path}")
                 return jsonify({"ok": True, "path": new_path, "deduplicated": True})
             move_file_with_retry(source, destination)
@@ -677,6 +680,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             if source_dir == "downloads":
                 old_path = source_path.replace("\\", "/")
                 state.library.move_path(old_path, new_path)
+            state.moved.record_file(source_dir, source_path, new_path)
             state.logs.add(f"[library] archivo movido a {new_path}")
             return jsonify({"ok": True, "path": new_path})
         except Exception as exc:

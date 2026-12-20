@@ -254,7 +254,7 @@ export async function demoResponse(path, options = {}) {
   if (route === '/api/agent/ping') return json({ ok: true })
 
   if (route === '/api/storage/playlist-tabs') {
-    if (method === 'PUT') state.tabs = { tabs: body.tabs || [], active: body.active || null }
+    if (method === 'PUT') state.tabs = { tabs: body.tabs || [], active: body.active || null, actives: body.actives || {} }
     return json(state.tabs)
   }
   if (route === '/api/storage/playlist-snapshot') {

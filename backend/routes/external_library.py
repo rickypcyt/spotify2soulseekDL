@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from flask import Blueprint, Response, abort, jsonify, request
 
+from backend.audio_info import audio_info
 from backend.fs_utils import safe_join, serve_file_range
 from backend.library_service import extract_embedded_cover
 
@@ -61,7 +62,8 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 except OSError:
                     continue
                 rel = name if rel_dir == "." else f"{rel_dir}/{name}"
-                files.append({"path": rel, "name": name, "size": size})
+                # Duración, bitrate y tags (solo lectura de cabeceras, con caché).
+                files.append({"path": rel, "name": name, "size": size, **audio_info(full)})
                 if len(files) >= MAX_FILES:
                     truncated = True
                     break

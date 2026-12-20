@@ -12,7 +12,8 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 
 - **Spotify**: playlists, álbumes, artistas y canciones por enlace, o tus propias playlists iniciando sesión. Cada fuente se abre en su propia pestaña y conserva su progreso.
 - **Soulseek directo**: búsqueda por texto sin pasar por Spotify; las pestañas se titulan con lo buscado.
-- **YouTube y SoundCloud**: para lo que no está en Soulseek: el mejor audio disponible, convertido a AIFF 16 bits · 44,1 kHz con tags y portada, listo para mixers y CDJ.
+- **YouTube y SoundCloud**: para lo que no está en Soulseek: el mejor audio disponible, convertido a AIFF 16 bits · 44,1 kHz con tags y portada, listo para mixers y CDJ. La búsqueda en YouTube tarda 1-2 s (lee la página de resultados y solo recurre a `yt-dlp` si falla).
+- **Bandcamp**: busca temas y álbumes, escúchalos con el reproductor oficial de Bandcamp y ábrelos allí para comprarlos en calidad completa. Solo búsqueda y escucha: Bandcamp no permite la descarga automática.
 - **Carpetas de usuarios**: abrir la carpeta de la que viene un archivo, guardarla y volver a ella para escuchar o descargar más.
 
 ### Elegir el archivo correcto
@@ -31,7 +32,10 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 ### Biblioteca para DJs
 
 - **Playlists como carpetas**: crear, renombrar, reordenar, borrar y mover pistas; los archivos siguen siendo archivos normales.
-- **Reproductor integrado**: barra estilo Spotify con shuffle y scrubber; play directo desde la portada de cada playlist.
+- **Reproductor integrado**: barra estilo Spotify con shuffle; play directo desde la portada de cada playlist. Si mueves o renombras la canción que suena, sigue sonando sin cortes.
+- **Onda con colores por frecuencia**: encima del reproductor, a todo el ancho, al estilo RGB de los programas de DJ (rojo graves, verde medios, azul agudos). Clic o arrastre para saltar. Se analiza en segundo plano (FFT en un Web Worker) sin cortar la música, y se guarda en la base de datos: cada canción se analiza una sola vez.
+- **Mixer de dos decks**: carga pistas desde la biblioteca en dos decks con EQ de 3 bandas, volumen, crossfader, cue, sincronía de BPM y ondas completa y con zoom.
+- **Exportar a rekordbox**: genera un `rekordbox.xml` con tus tags y tus carpetas como playlists, para importarlo en rekordbox.
 - **Buscador global** en toda la biblioteca, con formato, BPM y origen en Soulseek de cada pista.
 - **BPM**: desde Deezer o analizando el audio; corregir mitad/doble, escribirlo a mano o tap tempo.
 - **Corrector de metadata**: completa título, artista, álbum y portada desde Spotify, con vista previa de los cambios.
@@ -42,7 +46,8 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 - Todo corre en tu PC; las contraseñas se guardan en el almacén de credenciales de Windows.
 - Auto-actualización con un clic.
 - Comprobación de conexión con la red de Soulseek y visor de logs.
-- Ventana propia (WebView2) o navegador, con icono en la bandeja del sistema e inicio con Windows opcional.
+- Ventana propia (WebView2) o navegador, con icono en la bandeja del sistema e inicio con Windows opcional. F11 pone la ventana en pantalla completa.
+- Diseño responsive: en pantallas medianas las listas van en una sola columna.
 
 ## Uso (Windows)
 
@@ -195,7 +200,7 @@ dist\spotify2soulseek.exe --update         # descarga e instala la última versi
 
 Al arrancar, la app comprueba en segundo plano si hay una versión más nueva en GitHub. En el exe empaquetado muestra una **ventana de Windows** preguntando si quieres instalarla; si aceptas, se descarga, se instala y la app se reinicia sola. Si respondes que no, esa versión no se vuelve a preguntar. El check se desactiva con `--no-update-check` o `SOULSEEK_NO_UPDATE_CHECK=1`. En modo desarrollo (`python -m backend.spotify_web --update`) la descarga reemplaza la carpeta `dist/spotify2soulseek/`. Los releases se publican como `spotify2soulseek-windows.zip` (la carpeta completa de la app).
 
-Los releases son automáticos: **cada push a `main` publica una versión nueva** (el workflow `.github/workflows/release.yml` toma el último tag y sube el último número, p. ej. v1.9.0 → v1.9.1), así que la app instalada siempre ofrece la última. Los pushes que solo cambian `*.md` no publican nada. Para saltar a una versión mayor (p. ej. 2.0.0), sube `APP_VERSION` en `backend/version.py`: se usa como mínimo. El exe lleva `APP_VERSION` igual al tag. También se puede publicar un tag concreto pusheándolo (`git tag v2.1.0 && git push origin v2.1.0`) o desde *Actions → Release*.
+Los releases son automáticos: **cada push a `main` publica una versión nueva** (el workflow `.github/workflows/release.yml` toma el último tag y sube el último número, p. ej. v1.9.0 → v1.9.1), así que la app instalada siempre ofrece la última. Los pushes que solo cambian `*.md` no publican nada. Las versiones siguen el esquema `1.X.Y`: el `1` no cambia, `X` es una actualización grande y se sube a mano en `APP_VERSION` de `backend/version.py` (1.9.0 → 1.10.0; se usa como mínimo), e `Y` la sube el workflow en cada push. El exe lleva `APP_VERSION` igual al tag. También se puede publicar un tag concreto pusheándolo (`git tag v2.1.0 && git push origin v2.1.0`) o desde *Actions → Release*.
 
 La misma consulta está disponible vía API local: `GET /api/update/check` y `POST /api/update` (esta última solo en el exe empaquetado).
 
@@ -221,6 +226,8 @@ La aplicación separa la función de Spotify —metadatos, playlists y portadas 
 - Spotipy: acceso a la Web API de Spotify y flujo OAuth.
 - `keyring`: almacenamiento de secretos fuera de archivos de texto siempre que el sistema lo permita.
 - Mutagen: lectura y escritura de artwork embebido en MP3, FLAC, M4A/MP4 y OGG/Opus.
+- `yt-dlp`: descargas de YouTube y SoundCloud.
+- `curl_cffi`: búsqueda en Bandcamp (su CDN bloquea los clientes HTTP normales).
 - SQLite: persistencia local de preferencias, estados, biblioteca, historial y caché.
 
 ### Frontend
@@ -426,6 +433,7 @@ Contiene datos no secretos como:
 - Índice de biblioteca.
 - Registro de descargas.
 - Logs locales.
+- Ondas del reproductor ya analizadas (tabla `waveforms`; unos 20 KB por canción, como mucho 5.000, se borran primero las menos escuchadas).
 
 Las credenciales y secretos se manejan mediante la configuración local y `keyring`. No deben incluirse en commits ni compartirse públicamente.
 

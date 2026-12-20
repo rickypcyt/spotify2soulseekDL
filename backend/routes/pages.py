@@ -29,6 +29,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
     @bp.route("/soulseek")
     @bp.route("/youtube")
     @bp.route("/soundcloud")
+    @bp.route("/bandcamp")
     def index():
         # Anti DNS rebinding: la interfaz solo se sirve a hosts locales.
         if not host_allowed(request.host):

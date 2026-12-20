@@ -70,7 +70,16 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         except ValueError:
             abort(403)
         if not os.path.isfile(full):
-            abort(404)
+            # Movido mientras sonaba: el reproductor sigue pidiendo la ruta vieja.
+            moved_to = state.moved.resolve(dir_key, rel)
+            if not moved_to:
+                abort(404)
+            try:
+                full = _resolve("downloads", moved_to)
+            except ValueError:
+                abort(403)
+            if not os.path.isfile(full):
+                abort(404)
         try:
             playable = str(playable_path(full))
         except AudioConversionError as exc:

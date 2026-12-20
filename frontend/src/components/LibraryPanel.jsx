@@ -244,6 +244,13 @@ export default function LibraryPanel({
     setActivePath(file.path)
     setDetailsOpen(true)
   }
+  // Clic derecho → «Editar metadatos»: abre el panel y su editor de título/artista.
+  const [editMetadataRequest, setEditMetadataRequest] = useState(null)
+  const clearEditMetadataRequest = useCallback(() => setEditMetadataRequest(null), [])
+  const editMetadata = (file, index) => {
+    showDetails(file, index)
+    setEditMetadataRequest(file.path)
+  }
 
   const onRowClick = (file, index, event) => {
     if (event.shiftKey && anchorIndex !== null) {
@@ -260,11 +267,7 @@ export default function LibraryPanel({
     } else {
       setSelection(new Set([file.path]))
       setAnchorIndex(index)
-      // Doble click para reproducir
-      if (event.detail === 2 && !isExternal) {
-        const playlistKey = isTempView ? TEMP_PLAYLIST : effectiveKey
-        playerActions.play(viewSourceId, playlistKey, file.path)
-      }
+      // El doble clic para reproducir lo gestiona la fila (onDoubleClick).
     }
     setActivePath(file.path)
   }
@@ -381,6 +384,29 @@ export default function LibraryPanel({
     if (paths.includes(activePath)) setActivePath(null)
   }
 
+  // Tecla Supr/Delete: borra las canciones seleccionadas (con confirmación).
+  const rootRef = useRef(null)
+  const deleteKeyRef = useRef(null)
+  deleteKeyRef.current = () => {
+    if (isExternal || selection.size === 0) return
+    requestDelete([...selection])
+  }
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== 'Delete' || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return
+      // Solo con la biblioteca visible y sin escribir en un campo ni con otro diálogo abierto.
+      if (!rootRef.current || rootRef.current.offsetParent === null) return
+      const target = event.target
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select'))) return
+      const dialogs = document.querySelectorAll('[aria-modal="true"]')
+      if (dialogs.length > 1 || (dialogs.length === 1 && dialogs[0].id !== DETAILS_DIALOG_ID)) return
+      event.preventDefault()
+      deleteKeyRef.current?.()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
   // Panel de detalles: la canción pulsada y, si no hay ninguna, la que suena.
   const allFiles = useMemo(() => collectFiles(tree), [tree])
   const lookupFiles = isTempView ? tempFiles : allFiles
@@ -409,6 +435,8 @@ export default function LibraryPanel({
     onUpdateBpm,
     onUpdateMetadata,
     onSearchMetadata,
+    editMetadataRequest,
+    onEditMetadataHandled: clearEditMetadataRequest,
   } : {}
   const infoPanel = (
     <LibraryTrackInfo
@@ -437,7 +465,7 @@ export default function LibraryPanel({
       : folderPaths.filter((path) => movePaths.some((file) => !file.startsWith(`${path}/`) || file.slice(path.length + 1).includes('/')))
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
+    <div ref={rootRef} className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
       {/* Cabecera compacta */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2">
         <div className="min-w-0">
@@ -460,7 +488,6 @@ export default function LibraryPanel({
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ source: effectiveKey, name: newName }),
                   })
-                  toast.success('Carpeta renombrada')
                   fetchLibrary()
                 } catch (err) {
                   toast.error('No se pudo renombrar: ' + (err.message || 'Error'))
@@ -646,6 +673,8 @@ export default function LibraryPanel({
                 selection={selection}
                 onRowClick={onRowClick}
                 onShowDetails={showDetails}
+                onEditMetadata={!isExternal && !isTempView && onUpdateMetadata ? editMetadata : undefined}
+                onSearchMetadata={!isExternal && !isTempView ? onSearchMetadata : undefined}
                 sourceId={viewSourceId}
                 dir={viewDir}
                 playlistFor={isTempView ? () => TEMP_PLAYLIST : undefined}

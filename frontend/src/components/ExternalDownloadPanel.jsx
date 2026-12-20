@@ -1,40 +1,59 @@
-import { ChevronDown, Cloud, Download, Folder, LoaderCircle, Play, RefreshCw, Search, X, Youtube } from 'lucide-react'
+import { Check, Cloud, Disc, Download, ExternalLink, Folder, FolderInput, FolderOpen, Link2, LoaderCircle, Play, RefreshCw, Search, Trash2, X, Youtube } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { toast } from 'react-toastify'
 import { useConfirm } from './ConfirmDialog.jsx'
-import { apiUrl, request, requestJson } from '../api/client'
-import { FONT_MONO, formatSize } from '../constants'
+import { request, requestJson } from '../api/client'
+import { FONT_MONO } from '../constants'
 import { externalJobs, isExternalJobActive, useExternalJobs } from '../utils/externalJobs'
-import LibraryAudioCard from './LibraryAudioCard'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import PlaylistTabBar from './PlaylistTabBar'
+
+const youtubeIdOf = (url) => String(url || '').match(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/)?.[1] || ''
 
 // Cada origen: textos, búsqueda y carpeta de la biblioteca donde se guarda por defecto.
 const SOURCES = {
   youtube: {
     icon: Youtube,
     title: 'YouTube · AIFF',
-    description: 'Mejor audio del video en AIFF 16 bits · 44,1 kHz, listo para mixers. Se guarda por defecto en la carpeta «YouTube».',
-    placeholder: 'Pega un enlace de YouTube',
+    description: 'Pega un enlace para descargarlo o escribe para buscar. Mejor audio del video en AIFF 16 bits · 44,1 kHz.',
+    placeholder: 'Enlace de YouTube, o artista - canción',
     folder: 'YouTube',
     searchEndpoint: '/api/youtube/search',
     viewsLabel: 'vistas',
-    thumbClass: 'h-[63px] w-28',
-    playerClass: 'aspect-video',
-    embedUrl: (item) => `https://www.youtube-nocookie.com/embed/${item.id}?autoplay=1&rel=0`,
+    isLink: (text) => /^https?:\/\//i.test(text) || /(youtube\.com|youtu\.be)\//i.test(text),
+    itemFromLink: (url) => {
+      const id = youtubeIdOf(url)
+      return { id: id || url, url, thumbnail: id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '' }
+    },
+    embedUrl: (item) => `https://www.youtube-nocookie.com/embed/${youtubeIdOf(item.url) || item.id}?autoplay=1&rel=0`,
   },
   soundcloud: {
     icon: Cloud,
     title: 'SoundCloud · AIFF',
-    description: 'Tracks y playlists públicas en AIFF 16 bits · 44,1 kHz, listo para mixers. Se guardan por defecto en la carpeta «SoundCloud».',
-    placeholder: 'Pega un enlace de SoundCloud',
+    description: 'Pega un enlace (track o playlist pública) para descargarlo o escribe para buscar. AIFF 16 bits · 44,1 kHz.',
+    placeholder: 'Enlace de SoundCloud, o artista - canción',
     folder: 'SoundCloud',
     searchEndpoint: '/api/soundcloud/search',
     viewsLabel: 'reproducciones',
-    thumbClass: 'h-[63px] w-[63px]',
-    playerClass: 'h-[166px]',
+    isLink: (text) => /^https?:\/\//i.test(text) || /soundcloud\.com\//i.test(text),
+    itemFromLink: (url) => ({ id: url, url, thumbnail: '' }),
     embedUrl: (item) =>
-      `https://w.soundcloud.com/player/?url=${encodeURIComponent(item.url)}&auto_play=true&visual=false&show_comments=false&color=%23ff5500`,
+      `https://w.soundcloud.com/player/?url=${encodeURIComponent(item.url)}&auto_play=true&visual=true&show_comments=false&color=%23ff5500`,
+  },
+  // Solo búsqueda: Bandcamp bloquea la descarga automática. Se escucha con su
+  // reproductor oficial y se abre la página para comprarlo en calidad completa.
+  bandcamp: {
+    icon: Disc,
+    title: 'Bandcamp',
+    description: 'Busca temas y álbumes, escúchalos con el reproductor de Bandcamp y ábrelos allí para comprarlos en calidad completa (FLAC, WAV, AIFF).',
+    placeholder: 'artista - canción o álbum',
+    folder: 'Bandcamp',
+    searchOnly: true,
+    searchEndpoint: '/api/bandcamp/search',
+    isLink: () => false,
+    embedUrl: (item) =>
+      `https://bandcamp.com/EmbeddedPlayer/${item.kind === 'album' ? 'album' : 'track'}=${item.bandcamp_id}/size=large/bgcol=333333/linkcol=ffffff/minimal=true/transparent=true/`,
   },
 }
 
@@ -48,7 +67,7 @@ function formatDuration(seconds) {
 }
 
 function formatViews(views, label) {
-  if (!views) return ''
+  if (!views || !label) return ''
   if (views >= 1e9) return `${(views / 1e9).toFixed(1)}B ${label}`
   if (views >= 1e6) return `${(views / 1e6).toFixed(1)}M ${label}`
   if (views >= 1e3) return `${Math.round(views / 1e3)}K ${label}`
@@ -66,57 +85,177 @@ function externalJobStage(job) {
   return STAGE_LABELS[job.status === 'queued' ? 'queued' : job.stage] || job.stage
 }
 
-function loadDestination(source) {
+function loadStored(key, fallback) {
   try {
-    return localStorage.getItem(`external_destination_${source}`) || ''
+    return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback
   } catch {
-    return ''
+    return fallback
   }
 }
 
-function JobProgress({ job }) {
+function saveStored(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {}
+}
+
+function loadSearchTabs(source) {
+  const saved = loadStored(`external_search_tabs_${source}`, null)
+  if (saved && Array.isArray(saved.tabs)) return saved
+  return { tabs: [], activeKey: null }
+}
+
+function ProgressBar({ job }) {
   const percent = Math.round(Number(job.percent) || 0)
   const queued = job.status === 'queued'
   return (
-    <li className="group rounded-lg border border-line bg-sunken px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        <LoaderCircle size={14} className={`shrink-0 text-accent ${queued ? '' : 'animate-spin'}`} />
-        <span className="min-w-0 flex-1 truncate text-sm text-fg" title={job.title}>{job.title}</span>
-        <span className="shrink-0 text-xs tabular-nums text-accent" style={{ fontFamily: FONT_MONO }}>
-          {queued ? 'en cola' : `${percent}%`}
-        </span>
-        <button
-          type="button"
-          onClick={() => externalJobs.cancel(job.id)}
-          title="Cancelar"
-          aria-label={`Cancelar ${job.title}`}
-          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim transition-colors hover:text-red-300"
-        >
-          <X size={13} />
-        </button>
-      </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+    <div className="flex items-center gap-2">
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line" title={externalJobStage(job)}>
         <div
           className={`h-full rounded-full transition-[width] duration-500 ${queued ? 'w-1/4 animate-pulse bg-amber-400/60' : 'bg-accent'}`}
           style={queued ? undefined : { width: `${Math.max(2, Math.min(100, percent))}%` }}
         />
       </div>
-      <p className="mt-1 truncate text-[11px] text-dim" style={{ fontFamily: FONT_MONO }}>
-        {externalJobStage(job)}{job.folder ? ` · → ${job.folder}` : ' · → temporales'}
-      </p>
+      <span className="shrink-0 text-xs tabular-nums text-accent" style={{ fontFamily: FONT_MONO }}>
+        {queued ? 'en cola' : `${externalJobStage(job)} ${percent}%`}
+      </span>
+      <button
+        type="button"
+        onClick={() => externalJobs.cancel(job.id)}
+        title="Cancelar"
+        aria-label={`Cancelar ${job.title || 'descarga'}`}
+        className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim transition-colors hover:text-red-300"
+      >
+        <X size={13} />
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Una card por video/track: reproductor arriba (la miniatura hasta darle a play),
+ * título debajo y, debajo, los botones. Al terminar la descarga la misma card queda
+ * marcada como descargada y ofrece guardarla en una carpeta o borrarla.
+ */
+function MediaCard({ item, config, playing, onTogglePlay, job, done, onDownload, onSave, onSaveElsewhere, onReveal, onDelete, onDismiss }) {
+  const Icon = config.icon
+  const inTemp = Boolean(done && !done.folder && done.rel)
+  const meta = [item.kind === 'album' ? 'álbum' : null, item.channel, formatViews(item.views, config.viewsLabel)].filter(Boolean).join(' · ')
+  const secondary = 'flex items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs text-fg transition-colors hover:bg-line'
+  const primary = 'flex items-center justify-center gap-1.5 rounded-lg bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg'
+
+  return (
+    <li className={`flex flex-col overflow-hidden rounded-xl border bg-sunken transition-colors ${done ? 'border-emerald-500/50' : 'border-line'}`}>
+      <div className="relative aspect-video w-full bg-black">
+        {playing ? (
+          <iframe
+            src={config.embedUrl(item)}
+            title={item.title || item.url}
+            className="absolute inset-0 h-full w-full"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            className="group absolute inset-0 flex items-center justify-center"
+            title="Reproducir aquí"
+            aria-label={`Reproducir ${item.title || item.url}`}
+          >
+            {item.thumbnail ? (
+              <img src={item.thumbnail} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+            ) : (
+              <Icon size={40} className="text-muted" />
+            )}
+            <span className="absolute inset-0 bg-black/20 transition-colors group-hover:bg-black/45" />
+            <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-black/70 text-white transition-transform group-hover:scale-110">
+              <Play size={24} fill="currentColor" strokeWidth={0} className="translate-x-0.5" />
+            </span>
+            {item.duration != null && (
+              <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-[11px] text-white" style={{ fontFamily: FONT_MONO }}>
+                {formatDuration(item.duration)}
+              </span>
+            )}
+          </button>
+        )}
+        {done && (
+          <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[11px] font-medium text-white">
+            <Check size={12} /> Descargado
+          </span>
+        )}
+        {onDismiss && (
+          <button
+            type="button"
+            onClick={onDismiss}
+            title="Quitar de la lista"
+            aria-label="Quitar de la lista"
+            className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-black"
+          >
+            <X size={14} />
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 p-3">
+        <div className="min-w-0">
+          <p className="line-clamp-2 text-sm font-medium text-fg" title={item.title || item.url}>{item.title || item.url}</p>
+          {meta && <p className="mt-0.5 truncate text-xs text-muted">{meta}</p>}
+          {done && (
+            <p className="mt-1 truncate text-xs text-emerald-400" style={{ fontFamily: FONT_MONO }}>
+              {done.folder ? `guardado en «${done.folder}»` : 'en temporales · elige dónde guardarlo'}
+            </p>
+          )}
+        </div>
+
+        <div className="mt-auto flex flex-col gap-2">
+          {config.searchOnly ? (
+            <a href={item.url} target="_blank" rel="noreferrer" title="Abrir en Bandcamp para escuchar o comprar" className={primary}>
+              <ExternalLink size={14} /> Abrir en {config.title}
+            </a>
+          ) : job ? (
+            <ProgressBar job={job} />
+          ) : inTemp ? (
+            <>
+              <button type="button" onClick={() => onSave(config.folder)} className={primary}>
+                <Folder size={14} /> Guardar en «{config.folder}»
+              </button>
+              <div className="grid grid-cols-[1fr_auto_auto] gap-2">
+                <button type="button" onClick={onSaveElsewhere} className={secondary}>
+                  <FolderInput size={14} /> Otra carpeta…
+                </button>
+                {onReveal ? (
+                  <button type="button" onClick={onReveal} title="Mostrar en el explorador" aria-label="Mostrar en el explorador" className={secondary}>
+                    <FolderOpen size={14} />
+                  </button>
+                ) : <span />}
+                <button type="button" onClick={onDelete} title="Borrar archivo" aria-label="Borrar archivo" className={`${secondary} hover:!border-red-400/60 hover:!text-red-300`}>
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </>
+          ) : done ? (
+            <button type="button" onClick={onDownload} className={secondary} title="Volver a descargar">
+              <RefreshCw size={13} /> Descargar otra vez
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onDownload}
+              title="Descargar AIFF · al terminar eliges la carpeta"
+              className={primary}
+            >
+              <Download size={14} /> Descargar AIFF
+            </button>
+          )}
+        </div>
+      </div>
     </li>
   )
 }
 
-function loadSearchTabs(source) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(`external_search_tabs_${source}`) || 'null')
-    if (saved && Array.isArray(saved.tabs)) return saved
-  } catch {}
-  return { tabs: [], activeKey: null }
-}
-
-// Sección de la barra superior para descargar de YouTube o SoundCloud (yt-dlp en el backend).
+// Sección de la barra superior para YouTube o SoundCloud (descarga con yt-dlp en el backend) y Bandcamp (solo búsqueda).
 export default function ExternalDownloadPanel({
   source,
   active = true,
@@ -124,22 +263,22 @@ export default function ExternalDownloadPanel({
   localPlaylists = [],
   onSaveTemp,
   onDeleteTemp,
-  storedFileStreamUrl,
-  storedFileUrl,
   onRevealFile,
   searchRequest,  // { query, tick }: abre (o reutiliza) una pestaña con esa búsqueda
+  tabSlot,        // elemento de la barra superior donde van las pestañas de búsqueda
 }) {
   const confirm = useConfirm()
   const config = SOURCES[source]
-  const [url, setUrl] = useState('')
+  const canDownload = !config.searchOnly
   const [message, setMessage] = useState('')
   const [showYtdlpUpdate, setShowYtdlpUpdate] = useState(false)
   const [updatingYtdlp, setUpdatingYtdlp] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
-  const [downloaded, setDownloaded] = useState([]) // [{ path, name }] en temporales
-  // Carpeta de la biblioteca donde se guarda al terminar ('' = temporales, decidir después).
-  const [destination, setDestination] = useState(() => loadDestination(source))
-  const [pickerOpen, setPickerOpen] = useState(false)
+  const [saveTarget, setSaveTarget] = useState(null) // url de la card que se guarda en otra carpeta
+  // Lo ya descargado, por url: { rel, folder }. Así la card queda marcada aunque recargues.
+  const [doneByUrl, setDoneByUrl] = useState(() => loadStored(`external_done_${source}`, {}))
+  // Cards de enlaces pegados (no vienen de una búsqueda).
+  const [linkItems, setLinkItems] = useState(() => loadStored(`external_links_${source}`, []))
   const allJobs = useExternalJobs()
   const jobs = useMemo(() => allJobs.filter((job) => job.source === source && isExternalJobActive(job)), [allJobs, source])
   const jobByUrl = useMemo(() => new Map(jobs.map((job) => [job.url, job])), [jobs])
@@ -153,7 +292,7 @@ export default function ExternalDownloadPanel({
   const [tabs, setTabs] = useState(initialTabs.tabs)
   const [activeKey, setActiveKey] = useState(initialTabs.activeKey)
   const [searchingKeys, setSearchingKeys] = useState(() => new Set())
-  const [playingId, setPlayingId] = useState(null)
+  const [playingUrl, setPlayingUrl] = useState(null)
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
   const searchInputRef = useRef(null)
@@ -162,13 +301,18 @@ export default function ExternalDownloadPanel({
   const results = activeTab?.results || []
   const searchError = activeTab?.error || ''
   const searching = Boolean(activeTab && searchingKeys.has(activeTab.key))
+  const inputIsLink = canDownload && config.isLink(query.trim())
+  const shownUrls = useMemo(
+    () => new Set([...linkItems.map((item) => item.url), ...results.map((item) => item.url)]),
+    [linkItems, results],
+  )
+  const orphanJobs = jobs.filter((job) => !shownUrls.has(job.url))
 
   const reorderTab = useCallback((draggedKey, targetKey) => {
     setTabs((prev) => {
       const draggedIndex = prev.findIndex((t) => t.key === draggedKey)
       const targetIndex = prev.findIndex((t) => t.key === targetKey)
       if (draggedIndex === -1 || targetIndex === -1) return prev
-
       const newTabs = [...prev]
       const [draggedTab] = newTabs.splice(draggedIndex, 1)
       newTabs.splice(targetIndex, 0, draggedTab)
@@ -178,45 +322,41 @@ export default function ExternalDownloadPanel({
 
   // Al salir de la pestaña el panel sigue montado: cerrar el reproductor para que no siga sonando.
   useEffect(() => {
-    if (!active) setPlayingId(null)
+    if (!active) setPlayingUrl(null)
   }, [active])
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(`external_search_tabs_${source}`, JSON.stringify({ tabs, activeKey }))
-    } catch {}
-  }, [source, tabs, activeKey])
+  useEffect(() => saveStored(`external_search_tabs_${source}`, { tabs, activeKey }), [source, tabs, activeKey])
+  useEffect(() => saveStored(`external_done_${source}`, doneByUrl), [source, doneByUrl])
+  useEffect(() => saveStored(`external_links_${source}`, linkItems), [source, linkItems])
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(`external_destination_${source}`, destination)
-    } catch {}
-  }, [source, destination])
+  const markDone = useCallback((url, info) => {
+    setDoneByUrl((current) => {
+      const next = { ...current }
+      if (info) next[url] = info
+      else delete next[url]
+      return next
+    })
+  }, [])
 
-  // Al terminar un trabajo de este origen: refrescar la biblioteca y, si quedó en
-  // temporales, mostrar su tarjeta para escucharlo y decidir dónde guardarlo.
+  // Al terminar un trabajo de este origen: refrescar la biblioteca y marcar su card.
   const onCompletedRef = useRef(onDownloadCompleted)
   onCompletedRef.current = onDownloadCompleted
   useEffect(() => externalJobs.onFinished((job) => {
     if (job.source !== source) return
     if (job.status === 'done') {
       onCompletedRef.current?.()
-      if (job.rel) {
-        setDownloaded((current) => [
-          { path: job.rel, name: job.rel.split('/').pop() },
-          ...current.filter((item) => item.path !== job.rel),
-        ])
+      markDone(job.url, { folder: job.folder || '', rel: job.folder ? null : job.rel || null })
+      // Las cards de enlace pegado no saben el título hasta que termina.
+      if (job.title) {
+        setLinkItems((current) => current.map((item) => (item.url === job.url && !item.title ? { ...item, title: job.title } : item)))
       }
-      setMessage(job.folder
-        ? `Guardado en «${job.folder}»: ${job.title}`
-        : job.rel ? `Descargado en temporales: ${job.rel}` : `Descargado en temporales: ${job.title}`)
     } else if (job.status === 'error') {
       const errorMsg = job.error || ''
       setMessage(`Error: ${errorMsg}`)
       // Si el error es 403 de YouTube, mostrar botón para actualizar yt-dlp
       setShowYtdlpUpdate(errorMsg.includes('403') || errorMsg.includes('yt-dlp'))
     }
-  }), [source])
+  }), [source, markDone])
 
   function updateTab(key, patch) {
     setTabs((current) => current.map((tab) => (tab.key === key ? { ...tab, ...patch } : tab)))
@@ -254,14 +394,14 @@ export default function ExternalDownloadPanel({
     if (!tab) return
     setActiveKey(key)
     setQuery(tab.query)
-    setPlayingId(null)
+    setPlayingUrl(null)
   }
 
   // Abre una pestaña para el texto; si ya hay una con la misma búsqueda, la reutiliza y la refresca.
   function openSearch(text) {
     const clean = String(text || '').trim()
     if (!clean) return
-    setPlayingId(null)
+    setPlayingUrl(null)
     setQuery(clean)
     const existing = tabsRef.current.find((tab) => tab.query.toLowerCase() === clean.toLowerCase())
     if (existing) {
@@ -283,14 +423,14 @@ export default function ExternalDownloadPanel({
       const next = remaining[Math.min(index, remaining.length - 1)] || null
       setActiveKey(next?.key || null)
       setQuery(next?.query || '')
-      setPlayingId(null)
+      setPlayingUrl(null)
     }
   }
 
   function newTab() {
     setActiveKey(null)
     setQuery('')
-    setPlayingId(null)
+    setPlayingUrl(null)
     searchInputRef.current?.focus()
   }
 
@@ -300,31 +440,54 @@ export default function ExternalDownloadPanel({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchRequest?.tick])
 
-  function handleSearch(event) {
-    event.preventDefault()
-    openSearch(query)
-  }
-
-  function handleSubmit(event) {
-    event.preventDefault()
-    if (!url.trim()) return
-    downloadUrl(url.trim())
-    setUrl('')
-  }
-
   // Lanza la descarga en segundo plano: sigue aunque cambies de pestaña.
   async function downloadUrl(targetUrl, title = '') {
-    if (jobByUrl.has(targetUrl)) return
+    if (!canDownload || jobByUrl.has(targetUrl)) return
     setMessage('')
+    setShowYtdlpUpdate(false)
     try {
-      await externalJobs.start(source, targetUrl, { folder: destination, title })
+      await externalJobs.start(source, targetUrl, { title })
+      markDone(targetUrl, null)
     } catch (err) {
       setMessage(`Error: ${err.message || 'no se pudo iniciar la descarga'}`)
     }
   }
 
-  function removeDownloaded(path) {
-    setDownloaded((current) => current.filter((item) => item.path !== path))
+  // Enlace pegado: su propia card arriba y empieza a descargarse.
+  function downloadLink(link) {
+    const url = link.trim()
+    if (!url || !canDownload) return
+    const fromResults = results.find((item) => item.url === url)
+    const item = fromResults || { ...config.itemFromLink(url), title: '' }
+    if (!fromResults) setLinkItems((current) => [item, ...current.filter((entry) => entry.url !== url)])
+    downloadUrl(url, item.title)
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault()
+    const text = query.trim()
+    if (!text) return
+    if (inputIsLink) {
+      downloadLink(text)
+      setQuery('')
+    } else {
+      openSearch(text)
+    }
+  }
+
+  async function saveTemp(url, folder) {
+    const info = doneByUrl[url]
+    if (!info?.rel) return
+    const ok = await onSaveTemp?.(info.rel, folder)
+    if (ok !== false) markDone(url, { folder: folder || 'Biblioteca', rel: null })
+  }
+
+  async function deleteTemp(url) {
+    const info = doneByUrl[url]
+    if (!info?.rel) return
+    if (!(await confirm(`¿Borrar ${info.rel}?`, { title: 'Borrar archivo', confirmLabel: 'Borrar' }))) return
+    onDeleteTemp?.(info.rel)
+    markDone(url, null)
   }
 
   function handleDrop(event) {
@@ -332,34 +495,19 @@ export default function ExternalDownloadPanel({
     event.stopPropagation()
     setIsDragging(false)
     const data = event.dataTransfer.getData('text/plain')
-    if (data && data.trim()) {
-      setUrl(data.trim())
-      setTimeout(() => downloadUrl(data.trim()), 100)
-    }
+    if (data && data.trim()) downloadLink(data)
   }
 
-  function handleDragOver(event) {
+  function handleDrag(event, dragging) {
     event.preventDefault()
     event.stopPropagation()
-  }
-
-  function handleDragEnter(event) {
-    event.preventDefault()
-    event.stopPropagation()
-    setIsDragging(true)
-  }
-
-  function handleDragLeave(event) {
-    event.preventDefault()
-    event.stopPropagation()
-    setIsDragging(false)
+    if (dragging !== undefined) setIsDragging(dragging)
   }
 
   async function updateYtdlp() {
     setUpdatingYtdlp(true)
     try {
-      const res = await requestJson('/api/ytdlp/update', { method: 'POST' })
-      const data = await res.json()
+      const data = await requestJson('/api/ytdlp/update', { method: 'POST' })
       if (data.ok) {
         toast.success(data.message || 'yt-dlp actualizado')
         setShowYtdlpUpdate(false)
@@ -374,14 +522,66 @@ export default function ExternalDownloadPanel({
     }
   }
 
+  const renderCard = (item, { dismissible = false } = {}) => {
+    const job = jobByUrl.get(item.url)
+    const done = job ? null : doneByUrl[item.url]
+    return (
+      <MediaCard
+        key={item.url}
+        item={item}
+        config={config}
+        playing={playingUrl === item.url}
+        onTogglePlay={() => setPlayingUrl(playingUrl === item.url ? null : item.url)}
+        job={job}
+        done={done}
+        onDownload={() => downloadUrl(item.url, item.title)}
+        onSave={(folder) => saveTemp(item.url, folder)}
+        onSaveElsewhere={() => setSaveTarget(item.url)}
+        onReveal={onRevealFile && done?.rel ? () => onRevealFile(done.rel) : undefined}
+        onDelete={() => deleteTemp(item.url)}
+        onDismiss={dismissible ? () => setLinkItems((current) => current.filter((entry) => entry.url !== item.url)) : undefined}
+      />
+    )
+  }
+
+  const gridClass = 'grid grid-cols-1 gap-4 lg:[grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))]'
+
+  const tabBar = tabs.length > 0 && (
+    <div className="mt-2">
+      <PlaylistTabBar
+        tabs={tabs.map((tab) => ({ key: tab.key, url: tab.query, name: tab.query }))}
+        activeKey={activeKey}
+        meta={Object.fromEntries(tabs.map((tab) => [
+          tab.key,
+          { loading: searchingKeys.has(tab.key), trackCount: tab.results?.length || 0 },
+        ]))}
+        onSelect={selectTab}
+        onClose={closeTab}
+        onCloseAll={() => {
+          setTabs([])
+          newTab()
+        }}
+        onRefresh={(key) => {
+          const tab = tabsRef.current.find((item) => item.key === key)
+          if (tab) runSearch(key, tab.query)
+        }}
+        onNew={newTab}
+        onReorder={reorderTab}
+      />
+    </div>
+  )
+
   return (
     <>
+      {/* Las pestañas de búsqueda van en la barra superior, como en Spotify y Soulseek. */}
+      {active && tabBar && (tabSlot ? createPortal(tabBar, tabSlot) : <div className="mb-3">{tabBar}</div>)}
+
       <section
         className={`mb-3 rounded-xl border border-line bg-surface p-4 transition-colors ${isDragging ? 'border-accent bg-accent/10' : ''}`}
-        onDrop={handleDrop}
-        onDragOver={handleDragOver}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
+        onDrop={canDownload ? handleDrop : undefined}
+        onDragOver={canDownload ? (event) => handleDrag(event) : undefined}
+        onDragEnter={canDownload ? (event) => handleDrag(event, true) : undefined}
+        onDragLeave={canDownload ? (event) => handleDrag(event, false) : undefined}
       >
         <div className="mb-4 flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-line text-accent"><Icon size={18} /></span>
@@ -390,43 +590,29 @@ export default function ExternalDownloadPanel({
             <p className="text-sm text-muted">{config.description}</p>
           </div>
         </div>
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted">Guardar en</span>
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            className="flex max-w-full items-center gap-2 rounded-lg border border-line bg-sunken px-3 py-1.5 text-fg transition-colors hover:border-accent/70"
-            title="Elegir carpeta o playlist de destino"
-          >
-            <Folder size={14} className="shrink-0 text-accent" />
-            <span className="truncate">{destination || 'Temporales (decidir después)'}</span>
-            <ChevronDown size={13} className="shrink-0 opacity-60" />
-          </button>
-          {destination && (
-            <button
-              type="button"
-              onClick={() => setDestination('')}
-              className="btn-icon !px-2 !py-1 text-xs text-dim hover:text-fg"
-            >
-              usar temporales
-            </button>
-          )}
-        </div>
+        {/* Un solo campo: un enlace se descarga, cualquier otro texto se busca. */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
-          <input
-            type="text"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder={config.placeholder}
-            className="w-full rounded-lg border border-line bg-sunken px-3.5 py-3 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70"
-            style={{ fontFamily: FONT_MONO }}
-          />
+          <div className="relative w-full">
+            <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-dim">
+              {inputIsLink ? <Link2 size={16} /> : <Search size={16} />}
+            </span>
+            <input
+              type="text"
+              ref={searchInputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={config.placeholder}
+              className="w-full rounded-lg border border-line bg-sunken py-3 pl-10 pr-3.5 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70"
+              style={inputIsLink ? { fontFamily: FONT_MONO } : undefined}
+            />
+          </div>
           <button
             type="submit"
-            disabled={!url.trim()}
-            className="whitespace-nowrap rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!query.trim() || (!inputIsLink && searching)}
+            className="flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Descargar AIFF
+            {inputIsLink ? <Download size={15} /> : <Search size={15} />}
+            {inputIsLink ? 'Descargar AIFF' : searching ? 'Buscando…' : 'Buscar'}
           </button>
         </form>
         {message && (
@@ -445,195 +631,53 @@ export default function ExternalDownloadPanel({
             )}
           </div>
         )}
-        {jobs.length > 0 && (
+        {orphanJobs.length > 0 && (
           <ul className="mt-3 flex flex-col gap-2">
-            {jobs.map((job) => <JobProgress key={job.id} job={job} />)}
+            {orphanJobs.map((job) => (
+              <li key={job.id} className="rounded-lg border border-line bg-sunken px-3 py-2.5">
+                <p className="mb-2 flex items-center gap-2 truncate text-sm text-fg" title={job.title}>
+                  <LoaderCircle size={14} className="shrink-0 animate-spin text-accent" /> {job.title}
+                </p>
+                <ProgressBar job={job} />
+              </li>
+            ))}
           </ul>
         )}
       </section>
 
-      <PlaylistSelectModal
-        open={pickerOpen}
-        playlists={destinationOptions}
-        title="¿Dónde guardar las descargas?"
-        subtitle={`${config.title} · se mueve a esta carpeta al terminar`}
-        allowCreate
-        emptyLabel="Temporales (decidir después)"
-        onClose={() => setPickerOpen(false)}
-        onSelect={(folder) => {
-          setDestination(folder || '')
-          setPickerOpen(false)
-        }}
-      />
-
-      {config.searchEndpoint && (
+      {linkItems.length > 0 && (
         <section className="mb-3 rounded-xl border border-line bg-surface p-4">
-          {tabs.length > 0 && (
-            <div className="mb-3">
-              <PlaylistTabBar
-                tabs={tabs.map((tab) => ({ key: tab.key, url: tab.query, name: tab.query }))}
-                activeKey={activeKey}
-                meta={Object.fromEntries(tabs.map((tab) => [
-                  tab.key,
-                  { loading: searchingKeys.has(tab.key), trackCount: tab.results?.length || 0 },
-                ]))}
-                onSelect={selectTab}
-                onClose={closeTab}
-                onCloseAll={() => {
-                  setTabs([])
-                  newTab()
-                }}
-                onRefresh={(key) => {
-                  const tab = tabsRef.current.find((item) => item.key === key)
-                  if (tab) runSearch(key, tab.query)
-                }}
-                onNew={newTab}
-                onReorder={reorderTab}
-              />
-            </div>
-          )}
-          <form onSubmit={handleSearch} className="flex flex-col gap-3 sm:flex-row">
-            <input
-              type="text"
-              ref={searchInputRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por canción y artista…"
-              className="w-full rounded-lg border border-line bg-sunken px-3.5 py-3 text-sm text-fg placeholder-dim outline-none transition-colors focus:border-accent/70"
-            />
-            <button
-              type="submit"
-              disabled={searching}
-              className="flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-sunken px-6 py-3 text-sm font-medium text-fg transition-colors hover:border-accent/70 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Search size={15} />
-              {searching ? 'Buscando…' : 'Buscar'}
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <p className="text-xs text-muted" style={{ fontFamily: FONT_MONO }}>desde enlace · {linkItems.length}</p>
+            <button type="button" onClick={() => setLinkItems([])} className="btn-icon !px-2 !py-1 text-xs text-dim hover:text-fg">
+              limpiar
             </button>
-          </form>
-          {searchError && <p className="mt-3 text-sm text-muted">{searchError}</p>}
-
-          {results.length > 0 && (
-            <ul className="mt-4 flex flex-col gap-2">
-              {results.map((video) => {
-                const playing = playingId === video.id
-                const job = jobByUrl.get(video.url)
-                return (
-                  <li key={video.id} className="rounded-lg border border-line bg-sunken p-2">
-                    <div className="flex gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setPlayingId(playing ? null : video.id)}
-                        className={`group relative shrink-0 overflow-hidden rounded-md bg-line ${playing ? 'w-48 h-32' : config.thumbClass}`}
-                        title={playing ? 'Cerrar' : 'Ver'}
-                      >
-                        {playing ? (
-                          <div className="w-full h-full overflow-hidden rounded-md bg-black">
-                            <iframe
-                              src={config.embedUrl(video)}
-                              title={video.title}
-                              className="h-full w-full"
-                              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                              referrerPolicy="strict-origin-when-cross-origin"
-                              allowFullScreen
-                            />
-                          </div>
-                        ) : video.thumbnail ? (
-                          <img src={video.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />
-                        ) : (
-                          <span className="flex h-full w-full items-center justify-center text-muted"><Icon size={20} /></span>
-                        )}
-                        {!playing && (
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity">
-                            <Play size={20} className="text-white" />
-                          </span>
-                        )}
-                        {video.duration != null && !playing && (
-                          <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 text-[10px] text-white" style={{ fontFamily: FONT_MONO }}>
-                            {formatDuration(video.duration)}
-                          </span>
-                        )}
-                      </button>
-                      <div className="min-w-0 flex-1 flex flex-col justify-between">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-fg" title={video.title}>{video.title}</p>
-                          <p className="truncate text-xs text-muted">
-                            {[video.channel, formatViews(video.views, config.viewsLabel)].filter(Boolean).join(' · ')}
-                          </p>
-                        </div>
-                        <div className="mt-2 flex items-center gap-2">
-                          {job && job.status === 'running' && (
-                            <div className="flex-1 h-1.5 overflow-hidden rounded-full bg-line" title={externalJobStage(job)}>
-                              <div
-                                className="h-full rounded-full bg-accent transition-[width] duration-500"
-                                style={{ width: `${Math.max(2, Math.min(100, job.percent || 0))}%` }}
-                              />
-                            </div>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => downloadUrl(video.url, video.title)}
-                            disabled={Boolean(job)}
-                            title={destination ? `Descargar AIFF en «${destination}»` : 'Descargar AIFF en temporales'}
-                            className="flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-60"
-                            style={job ? { fontFamily: FONT_MONO } : undefined}
-                          >
-                            {job ? (
-                              <>
-                                <LoaderCircle size={14} className="animate-spin" />
-                                {job.status === 'queued' ? 'cola' : `${Math.round(job.percent || 0)}%`}
-                              </>
-                            ) : (
-                              <>
-                                <Download size={14} />
-                                AIFF
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+          </div>
+          <ul className={gridClass}>{linkItems.map((item) => renderCard(item, { dismissible: true }))}</ul>
         </section>
       )}
 
-      {downloaded.length > 0 && (
-        <div className="mt-5 flex w-full flex-col gap-4">
-          <p className="text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
-            descargado · temporal · se guardará en «{config.folder}»
-          </p>
-          {downloaded.map((file) => (
-            <LibraryAudioCard
-              key={file.path}
-              file={file}
-              streamUrl={storedFileStreamUrl?.('previews', file.path)}
-              coverUrl={apiUrl(`/api/library/cover?dir=previews&path=${encodeURIComponent(file.path)}`)}
-              onDownload={async (path, playlist) => {
-                const ok = await onSaveTemp?.(path, playlist)
-                if (ok !== false) removeDownloaded(path)
-              }}
-              quickSaveLabel={config.folder}
-              onQuickSave={async (path) => {
-                const ok = await onSaveTemp?.(path, config.folder)
-                if (ok !== false) removeDownloaded(path)
-              }}
-              downloadPlaylists={localPlaylists}
-              downloadLabel="guardar en otra carpeta"
-              downloadUrl={storedFileUrl?.('previews', file.path)}
-              onRevealFile={onRevealFile ? (path) => onRevealFile(path, 'previews') : undefined}
-              formatSize={formatSize}
-              onDelete={async (path) => {
-                if (await confirm(`¿Borrar ${path}?`, { title: 'Borrar archivo', confirmLabel: 'Borrar' })) {
-                  onDeleteTemp?.(path)
-                  removeDownloaded(path)
-                }
-              }}
-            />
-          ))}
-        </div>
+      {(results.length > 0 || searchError) && (
+        <section className="mb-3 rounded-xl border border-line bg-surface p-4">
+          {searchError && <p className="text-sm text-muted">{searchError}</p>}
+          {results.length > 0 && <ul className={gridClass}>{results.map((item) => renderCard(item))}</ul>}
+        </section>
+      )}
+
+      {canDownload && (
+        <PlaylistSelectModal
+            open={Boolean(saveTarget)}
+            playlists={destinationOptions}
+            title="Guardar en…"
+            subtitle="Mueve el archivo de temporales a esta carpeta"
+            allowCreate
+            onClose={() => setSaveTarget(null)}
+            onSelect={(folder) => {
+              const url = saveTarget
+              setSaveTarget(null)
+              if (url) saveTemp(url, folder || '')
+            }}
+          />
       )}
     </>
   )

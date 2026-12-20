@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Cloud, Copy, Eye, EyeOff, FolderOpen, RotateCcw, Search, Youtube } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Cloud, Copy, Disc, Eye, EyeOff, FolderOpen, RotateCcw, Search, Youtube } from 'lucide-react'
 import { Chip } from './ui'
 import SearchResults from './SearchResults'
 import SpotifyEmbed from './SpotifyEmbed'
@@ -126,7 +126,7 @@ function TrackCard({
   embedOpen,
   onToggleEmbed,
   onSearchSoulseek,
-  onSearchExternal,  // ('youtube' | 'soundcloud', texto) => abre la búsqueda en esa sección
+  onSearchExternal,  // ('youtube' | 'soundcloud' | 'bandcamp', texto) => abre la búsqueda en esa sección
   layout = 'card',  // 'search': búsqueda directa en Soulseek, solo la búsqueda y la lista de resultados
 }) {
   const t = track
@@ -197,6 +197,19 @@ function TrackCard({
       >
         <Cloud size={compact ? 14 : 16} />
         {compact && <span className="hidden sm:inline">SoundCloud</span>}
+      </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          onSearchExternal('bandcamp', externalQuery)
+        }}
+        title="Buscar en Bandcamp"
+        aria-label="Buscar en Bandcamp"
+        className={`flex shrink-0 items-center gap-1.5 rounded-lg border border-line text-muted transition-colors hover:border-sky-400/60 hover:text-sky-300 ${compact ? 'px-2 py-1 text-xs' : 'px-3 py-2.5'}`}
+      >
+        <Disc size={compact ? 14 : 16} />
+        {compact && <span className="hidden sm:inline">Bandcamp</span>}
       </button>
     </>
   )

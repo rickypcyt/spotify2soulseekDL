@@ -5,7 +5,6 @@ import { apiUrl, request, requestJson } from './api/client'
 import { SESSION_TABS, TAB_PATHS } from './utils/tabs'
 import AppNavbar from './components/AppNavbar'
 import LibraryPanel from './components/LibraryPanel'
-import LogsPanel from './components/LogsPanel'
 import PlaylistPicker from './components/PlaylistPicker'
 import PlaylistSession from './components/PlaylistSession'
 import SavedFoldersPanel from './components/SavedFoldersPanel'
@@ -67,6 +66,8 @@ function dedupeTabs(tabs) {
 // Sección de la barra superior a la que pertenece una pestaña de búsqueda.
 const tabProvider = (tab) => (tab.provider === 'soulseek' ? 'soulseek' : 'spotify')
 
+const isSpotifyLink = (text) => /(^spotify:)|(spotify\.com\/)|(spotify\.link\/)/i.test(text)
+
 function App() {
   useToastPassThrough()
   const [bootstrapped, setBootstrapped] = useState(false)
@@ -125,7 +126,6 @@ function App() {
   const [sessionMeta, setSessionMeta] = useState({})
   const [seededSnapshots] = useState({})
   const sessionHandlers = useRef({})
-  const logRef = useRef(null)
 
   // Cargar estado inicial desde SQLite (vía API) al montar
   useEffect(() => {
@@ -147,10 +147,15 @@ function App() {
         const savedActive = tabsData.tabs.find((t) => t.key === tabsData.active)
         const savedKey = savedActive
           && tabs.find((t) => tabIdentity(t.provider, t.url) === tabIdentity(savedActive.provider, savedActive.url))?.key
-        // Cada sección abre en la pestaña guardada (si es suya) o en la primera que tenga.
+        // Cada sección abre en su pestaña guardada, o en la activa global (si es suya), o en la primera.
+        const resolveKey = (key) => {
+          const saved = key && tabsData.tabs.find((t) => t.key === key)
+          return saved && tabs.find((t) => tabIdentity(t.provider, t.url) === tabIdentity(saved.provider, saved.url))?.key
+        }
         SESSION_TABS.forEach((provider) => {
           const own = tabs.filter((t) => tabProvider(t) === provider)
-          const active = own.find((t) => t.key === savedKey) || own[0]
+          const ownKey = resolveKey(tabsData.actives?.[provider])
+          const active = own.find((t) => t.key === ownKey) || own.find((t) => t.key === savedKey) || own[0]
           setActiveKeyFor(provider, active ? active.key : null)
           setInputFor(provider, active ? active.url : '')
         })
@@ -179,7 +184,7 @@ function App() {
     setWelcomeOpen(!config.downloads_dir || !config.soulseek_username ||
       !config.spotify_client_id || !config.spotify_client_secret_configured)
   }
-  const { diagnostics, fetchDiagnostics } = useDiagnostics()
+  const { diagnostics, fetchDiagnostics, patchDiagnostics } = useDiagnostics()
   const libraryActive = Object.values(sessionMeta).some(
     (m) => (m?.queued || 0) + (m?.active || 0) + (m?.searches || 0) > 0
   ) || (diagnostics?.transfers || []).some((t) => !isCompletedTransfer(t))
@@ -190,7 +195,7 @@ function App() {
   const {
     newLibraryFolderName, setNewLibraryFolderName,
     deleteItem, cleanupAll, cancelTransfer, saveTemporaryPreviewToLibrary, moveLibraryFile, moveLibraryFiles, deleteLibraryFiles, renameLibraryFile, createLibraryFolder, renameLibraryFolder, deleteLibraryFolder,
-  } = useLibraryOps({ fetchDiagnostics })
+  } = useLibraryOps({ fetchDiagnostics, patchDiagnostics })
 
   // ---- playlist tabs ----
   const openPlaylist = useCallback((rawUrl, provider, { autoSearch = false, name = '' } = {}) => {
@@ -229,6 +234,8 @@ function App() {
 
   // Búsqueda en YouTube/SoundCloud pedida desde una trackcard: abre esa sección con una pestaña nueva.
   const [externalSearch, setExternalSearch] = useState({})
+  // Hueco en la barra superior donde YouTube/SoundCloud ponen sus pestañas de búsqueda.
+  const [topTabSlot, setTopTabSlot] = useState(null)
   const searchInExternal = useCallback((source, query) => {
     const text = String(query || '').trim()
     if (!text || !TAB_PATHS[source]) return
@@ -316,21 +323,6 @@ function App() {
     })
   }, [])
 
-  // Guardar el orden de las pestañas en SQLite cuando cambia
-  useEffect(() => {
-    const saveTabs = async () => {
-      try {
-        const active = activeKeys[sessionProvider] || null
-        await requestJson('/api/storage/playlist-tabs', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tabs: playlistTabs, active }),
-        })
-      } catch {}
-    }
-    saveTabs()
-  }, [playlistTabs, activeKeys, sessionProvider])
-
   const handleSessionMeta = useCallback((key, meta) => {
     setSessionMeta((prev) => {
       const current = prev[key]
@@ -371,15 +363,11 @@ function App() {
   // Persistir tabs abiertas + activa.
   useEffect(() => {
     if (!bootstrapped) return
-    // Se guarda la activa de la sección actual (o la de cualquiera, si no hay).
-    savePlaylistTabs(playlistTabs, activePlaylistKey || activeKeys.spotify || activeKeys.soulseek)
+    // Se guarda la activa de cada sección (y la de la actual como 'active', por compatibilidad).
+    savePlaylistTabs(playlistTabs, activePlaylistKey || activeKeys.spotify || activeKeys.soulseek, activeKeys)
   }, [bootstrapped, playlistTabs, activePlaylistKey, activeKeys])
 
   // ---- effects ----
-  useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
-  }, [logs])
-
   useEffect(() => {
     if (!bootstrapped) return
     saveSearchPreferences(pickMode, formatPref, formatFilters)
@@ -389,7 +377,14 @@ function App() {
   const preview = (event) => {
     event.preventDefault()
     if (!sessionProvider) return
-    openPlaylist(inputUrls[sessionProvider], sessionProvider)
+    const text = (inputUrls[sessionProvider] || '').trim()
+    // Spotify: un enlace carga la playlist; cualquier otro texto se busca en Soulseek.
+    if (sessionProvider === 'spotify' && text && !isSpotifyLink(text)) {
+      setInputFor('spotify', '')
+      searchInSoulseek(text)
+      return
+    }
+    openPlaylist(text, sessionProvider)
   }
 
   // El modal se abre al instante (con lo que haya en memoria) y la lista se
@@ -428,7 +423,6 @@ function App() {
       const data = await response.json()
       if (!response.ok || data.error) throw new Error(data.error || 'No se pudo insertar la portada')
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
-      toast.success('Portada insertada en el archivo')
     } catch (error) {
       toast.error(`No se pudo insertar la portada: ${error.message}`)
     }
@@ -456,20 +450,18 @@ function App() {
     setCoverPicker(null)
     if (applied) {
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
-      toast.success('Portada insertada en el archivo')
     }
     picker?.resolve?.()
   }, [coverPicker, fetchDiagnostics, fetchLibraryIndex])
 
   const syncLibraryBpm = useCallback(async (path) => {
     try {
-      const data = await requestJson('/api/library/bpm/sync', {
+      await requestJson('/api/library/bpm/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path }),
       })
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
-      toast.success(`BPM ${data.bpm} guardado en el archivo`)
     } catch (error) {
       toast.error(`No se pudo guardar el BPM: ${error.message}`)
     }
@@ -483,7 +475,6 @@ function App() {
         body: JSON.stringify({ path }),
       })
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
-      toast.success('Archivo convertido a FLAC')
     } catch (error) {
       toast.error(`No se pudo convertir a FLAC: ${error.message}`)
     }
@@ -491,13 +482,12 @@ function App() {
 
   const updateLibraryBpm = useCallback(async (path, bpm) => {
     try {
-      const data = await requestJson('/api/library/bpm', {
+      await requestJson('/api/library/bpm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path, bpm }),
       })
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
-      toast.success(`BPM ${data.bpm} guardado en el archivo`)
     } catch (error) {
       toast.error(`No se pudo guardar el BPM: ${error.message}`)
     }
@@ -520,14 +510,13 @@ function App() {
 
   const applyMetadataReview = useCallback(async ({ path, trackKey, replaceCover }) => {
     try {
-      const data = await requestJson('/api/library/metadata/search', {
+      await requestJson('/api/library/metadata/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path, track_key: trackKey, replace_cover: replaceCover }),
       })
       setMetadataReview(null)
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
-      toast.success(`Metadata guardada: ${data.track_name}`)
     } catch (error) {
       toast.error(`No se pudo guardar la metadata: ${error.message}`)
     }
@@ -537,13 +526,12 @@ function App() {
 
   const updateLibraryMetadata = useCallback(async (path, trackName, artists) => {
     try {
-      const data = await requestJson('/api/library/metadata', {
+      await requestJson('/api/library/metadata', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path, track_name: trackName, artists }),
       })
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
-      toast.success(`Metadata actualizada: ${data.track_name}`)
     } catch (error) {
       toast.error(`No se pudo actualizar la metadata: ${error.message}`)
     }
@@ -661,7 +649,7 @@ function App() {
       style={{ fontFamily: FONT_BODY, ...(fixedView ? { paddingBottom: 'var(--player-h, 0px)' } : {}) }}
     >
         {/* Barra superior fija, de borde a borde: navegación + tabs de playlists */}
-        <div ref={topBarRef} data-top-bar className="sticky top-0 z-30 shrink-0 bg-bg">
+        <div ref={topBarRef} data-top-bar className="sticky top-0 z-30 shrink-0 bg-bg shadow-[0_10px_30px_-12px_rgba(0,0,0,0.75),0_2px_6px_-2px_rgba(0,0,0,0.5)]">
           <AppNavbar
             activeTab={activeTab}
             navigate={navigate}
@@ -671,6 +659,7 @@ function App() {
             activeTransfers={activeTransfers}
             onCancelTransfer={cancelTransfer}
             statusProps={{ config, diagnostics, backendOnline, spotifyAuth, onStartSpotifyAuth: startSpotifyAuth }}
+            logs={logs}
             sectionTabs={sectionTabs}
             activePlaylistKey={activePlaylistKey}
             sessionMeta={sessionMeta}
@@ -680,6 +669,7 @@ function App() {
             refreshPlaylistTab={refreshPlaylistTab}
             newPlaylistTab={newPlaylistTab}
             reorderPlaylistTab={reorderPlaylistTab}
+            tabSlotRef={setTopTabSlot}
           />
         </div>
 
@@ -718,12 +708,13 @@ function App() {
         />
 
         {/* YouTube y SoundCloud quedan montados: una descarga en curso sigue aunque cambies de sección. */}
-        {['youtube', 'soundcloud'].map((source) => (
+        {['youtube', 'soundcloud', 'bandcamp'].map((source) => (
           <div key={source} className={activeTab === source ? '' : 'hidden'}>
             <ExternalDownloadPanel
               source={source}
               active={activeTab === source}
               searchRequest={externalSearch[source]}
+              tabSlot={topTabSlot}
               onDownloadCompleted={fetchDiagnostics}
               localPlaylists={localPlaylists}
               onSaveTemp={saveTemporaryPreviewToLibrary}
@@ -739,6 +730,8 @@ function App() {
         <div className={activeTab === 'folders' ? '' : 'hidden'}>
           <SavedFoldersPanel
             localPlaylists={localPlaylists}
+            fetchDiagnostics={fetchDiagnostics}
+            storedFileStreamUrl={storedFileStreamUrl}
             onSearchSoulseek={(query) => {
               setActiveKeyFor('soulseek', null)
               setInputFor('soulseek', query)
@@ -820,7 +813,7 @@ function App() {
           </div>
 
           {/* monitor column */}
-          <div className={!['library', 'logs'].includes(activeTab) ? 'hidden' : fixedView ? 'flex min-h-0 flex-1 flex-col' : 'min-w-0 grid grid-cols-1 gap-4'}>
+          <div className={activeTab !== 'library' ? 'hidden' : fixedView ? 'flex min-h-0 flex-1 flex-col' : 'min-w-0 grid grid-cols-1 gap-4'}>
             <div className={activeTab === 'library' ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
               <LibraryPanel
                 newLibraryFolderName={newLibraryFolderName}
@@ -871,10 +864,6 @@ function App() {
                   onDeleteFile: deleteItem,
                 }}
               />
-            </div>
-
-            <div className={`${activeTab === 'logs' ? 'flex min-w-0' : 'hidden'}`}>
-              <LogsPanel ref={logRef} logs={logs} backendOnline={backendOnline} />
             </div>
 
           </div>

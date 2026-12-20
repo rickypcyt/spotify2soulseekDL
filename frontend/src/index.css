@@ -11,7 +11,7 @@
 
   /* Paleta (canales RGB, para poder usar opacidad: bg-accent/10).
      Gris oscuro neutro + celeste (acento principal) + azul (acento secundario). */
-  --c-bg: 17 18 20;          /* #111214 fondo de la página */
+  --c-bg: 26 28 31;          /* #1A1C1F fondo de la página (el mismo que el navbar) */
   --c-sunken: 12 13 15;      /* #0C0D0F campos y zonas hundidas */
   --c-surface: 26 28 31;     /* #1A1C1F tarjetas y paneles */
   --c-surface-2: 33 36 40;   /* #212428 hover / paneles elevados */
@@ -135,6 +135,16 @@ button {
 
 button:not(.btn-icon) {
   border-radius: var(--btn-radius) !important;
+}
+
+/* Card flotante: fondo negro (hundido), sin borde; la separa el contraste y la sombra (como el navbar). */
+.float-card {
+  border: 0;
+  background-color: rgb(var(--c-sunken));
+  background-image: none;
+  box-shadow:
+    0 10px 30px -12px rgba(0, 0, 0, 0.75),
+    0 2px 6px -2px rgba(0, 0, 0, 0.5);
 }
 
 button.rounded-full {
@@ -488,6 +498,11 @@ button.seg-tab[aria-current='page']:hover:not(:disabled) {
   transform: translateX(-50%);
   box-shadow: 0 0 8px rgb(var(--c-accent) / 0.8);
 }
+/* Selectores con check propio: el check ya marca el estado, sin la rayita de abajo. */
+.seg-tab.seg-check::after {
+  content: none;
+}
+
 button.seg-tab:active:not(:disabled) {
   transform: none;
 }
@@ -846,6 +861,56 @@ body {
 html::-webkit-scrollbar,
 body::-webkit-scrollbar {
   display: none;
+}
+
+/* Barras propias para todo lo que hace scroll: finas, redondeadas, sin flechas.
+   El pulgar es gris discreto y se ilumina con el acento al pasar o arrastrar. */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: rgb(var(--c-muted) / 0.28);
+  min-height: 32px;
+  min-width: 32px;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--c-muted) / 0.45);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+  background-color: rgb(var(--c-accent) / 0.7);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  border-width: 2px;
+  background-color: rgb(var(--c-accent) / 0.9);
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Navegadores sin ::-webkit-scrollbar (Firefox): versión estándar. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--c-muted) / 0.35) transparent;
+  }
 }
 
 /* Scroll horizontal propio (HScroll): la barra nativa oculta y una fina encima. */

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { claimPlayback, releasePlayback } from '../utils/playback'
 import { PlayerStateContext, PlayerTimeContext } from './playerContext'
 import { ROOT_PLAYLIST } from './buildPlaylists'
+import { FILE_MOVED_EVENT, FOLDER_MOVED_EVENT } from './fileMoves'
+import { TEMP_SOURCE } from '../utils/libraryView'
 
 // Dónde está ahora mismo la canción: la playlist se busca por ruta, no por el nombre guardado,
 // así sigue funcionando después de moverla a otra carpeta.
@@ -68,7 +70,9 @@ export default function PlayerProvider({ children }) {
   const startItem = useCallback((sourceId, playlist, item) => {
     const audio = audioRef.current
     if (!audio || !item) return
-    setNow({ sourceId, playlist, path: item.path, item })
+    // `src`: la URL que de verdad tiene cargada el <audio>. No cambia aunque el archivo se
+    // mueva (el servidor sigue sirviéndolo por la ruta vieja), así no se corta nada.
+    setNow({ sourceId, playlist, path: item.path, item, src: item.streamUrl })
     setCurrentTime(0)
     setDuration(0)
     audio.src = item.streamUrl
@@ -169,14 +173,39 @@ export default function PlayerProvider({ children }) {
   const registerMover = useCallback((sourceId, fn) => {
     movers.current[sourceId] = fn
   }, [])
+  // La ruta nueva de la canción que suena llega por el aviso de movimiento (ver abajo).
   const moveFile = useCallback((sourceId, path, folder) => {
     const fn = movers.current[sourceId]
     if (fn) fn({ dir: 'downloads', path }, folder)
-    const current = nowRef.current
-    if (current && current.sourceId === sourceId && current.path === path) {
-      const base = path.split('/').pop()
-      const newPath = folder ? `${folder}/${base}` : base
-      setNow((prev) => (prev ? { ...prev, path: newPath, playlist: folder || ROOT_PLAYLIST } : prev))
+  }, [])
+
+  // Si la canción que suena se mueve o renombra (desde cualquier sitio), se sigue su nueva
+  // ruta sin tocar el <audio>: la reproducción, el seek y la onda continúan igual.
+  useEffect(() => {
+    const relocate = (prev, path) => {
+      const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+      return { ...prev, sourceId: 'library', path, playlist: folder || ROOT_PLAYLIST, item: { ...prev.item, path } }
+    }
+    const onFile = (event) => {
+      const { dir, from, to } = event.detail || {}
+      setNow((prev) => {
+        if (!prev || prev.path !== from) return prev
+        const sourceDir = prev.sourceId === 'library' ? 'downloads' : prev.sourceId === TEMP_SOURCE ? 'previews' : null
+        return sourceDir === dir ? relocate(prev, to) : prev
+      })
+    }
+    const onFolder = (event) => {
+      const { from, to } = event.detail || {}
+      setNow((prev) => {
+        if (!prev || prev.sourceId !== 'library' || !prev.path.startsWith(`${from}/`)) return prev
+        return relocate(prev, to + prev.path.slice(from.length))
+      })
+    }
+    window.addEventListener(FILE_MOVED_EVENT, onFile)
+    window.addEventListener(FOLDER_MOVED_EVENT, onFolder)
+    return () => {
+      window.removeEventListener(FILE_MOVED_EVENT, onFile)
+      window.removeEventListener(FOLDER_MOVED_EVENT, onFolder)
     }
   }, [])
 

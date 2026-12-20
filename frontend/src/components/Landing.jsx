@@ -1,6 +1,6 @@
 import {
-  Activity, AudioLines, Check, Download, FileDown, FolderSearch, FolderTree, Globe, Headphones, Image, Keyboard,
-  Layers, ListMusic, Lock, Play, Radio, RefreshCw, Search, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Tags,
+  Activity, AudioLines, AudioWaveform, Check, Disc3, Download, FileDown, FolderSearch, FolderTree, Globe, Headphones, Image, Keyboard,
+  Layers, ListMusic, Lock, Play, Radio, RefreshCw, Search, ShieldAlert, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Tags,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DEMO_FRAME_NAME } from '../api/client'
@@ -56,6 +56,7 @@ const FEATURE_GROUPS = [
       { icon: ListMusic, title: 'Spotify playlists, albums & artists', text: 'Paste a link or log in to browse your own playlists. Each one opens in its own tab and keeps its progress.' },
       { icon: Search, title: 'Direct Soulseek search', text: 'Skip Spotify and search Soulseek by text. Tabs are named after what you searched.' },
       { icon: Radio, title: 'YouTube & SoundCloud', text: 'Grab tracks that aren\'t on Soulseek. The best available audio, converted to 16-bit / 44.1 kHz AIFF with tags and artwork, ready for mixers and CDJs.' },
+      { icon: ShoppingBag, title: 'Bandcamp', text: 'Search tracks and albums, listen with Bandcamp’s own player and open them there to buy in full quality.' },
       { icon: FolderSearch, title: 'Browse user folders', text: 'Open the folder a file came from, save it for later and come back to listen or download more.' },
     ],
   },
@@ -83,11 +84,14 @@ const FEATURE_GROUPS = [
     blurb: 'A library built for DJs.',
     items: [
       { icon: FolderTree, title: 'Playlists as folders', text: 'Create, rename, reorder and delete playlists. Move tracks around. Your files stay plain files.' },
-      { icon: Play, title: 'Built-in player', text: 'Spotify-style player bar with shuffle and seeking. Play a whole playlist straight from its cover.' },
+      { icon: Play, title: 'Built-in player', text: 'Spotify-style player bar with shuffle. Play a whole playlist straight from its cover. Move or rename the song that’s playing and it keeps going.' },
+      { icon: AudioWaveform, title: 'Color waveform', text: 'A full-width waveform colored by frequency, DJ-software style: red bass, green mids, blue highs. Click or drag to jump. Each song is analyzed once and saved.' },
+      { icon: Disc3, title: 'Two-deck mixer', text: 'Load tracks from your library into two decks with 3-band EQ, crossfader, cue and BPM sync.' },
       { icon: Search, title: 'Global library search', text: 'Find any track across every playlist instantly, with format, BPM and source at a glance.' },
       { icon: AudioLines, title: 'BPM for every track', text: 'Detected from Deezer or by analyzing the audio. Fix half/double tempo, type it in or tap it.' },
       { icon: Tags, title: 'Metadata fixer', text: 'Fill missing title, artist, album and cover from Spotify, with a preview of every change first.' },
       { icon: Image, title: 'Cover art', text: 'Pick a cover and embed it in MP3, FLAC, M4A and OGG files. Click any cover to see it full size.' },
+      { icon: FileDown, title: 'Export to rekordbox', text: 'Generate a rekordbox.xml with your tags and your folders as playlists, ready to import.' },
     ],
   },
 ]

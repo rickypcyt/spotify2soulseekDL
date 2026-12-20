@@ -46,7 +46,7 @@ export default function PlaylistSession({
   storedFileUrl,
   storedFileStreamUrl,
   onSearchSoulseek,  // (texto) => abre esa búsqueda en la sección Soulseek
-  onSearchExternal,  // ('youtube' | 'soundcloud', texto) => abre esa búsqueda en esa sección
+  onSearchExternal,  // ('youtube' | 'soundcloud' | 'bandcamp', texto) => abre esa búsqueda en esa sección
   onRevealFile,      // (ruta) => abre la carpeta del archivo en el explorador
 }) {
   const [tracks, setTracks] = useState([])

@@ -21,13 +21,13 @@ export default {
         accent: 'rgb(var(--c-accent) / <alpha-value>)',
         'accent-2': 'rgb(var(--c-accent-2) / <alpha-value>)',
       },
-      // Diseño menos redondeado: misma escala de clases, radios más contenidos.
+      // Diseño redondeado, a juego con el selector de secciones (.seg = 14px, .seg-tab = 10px).
       borderRadius: {
-        DEFAULT: '2px',
-        md: '3px',
-        lg: '4px',
-        xl: '5px',
-        '2xl': '6px',
+        DEFAULT: '6px',
+        md: '8px',
+        lg: '10px',
+        xl: '14px',
+        '2xl': '18px',
       },
     },
   },

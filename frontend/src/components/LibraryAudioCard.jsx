@@ -9,7 +9,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import AudioPlayer from './AudioPlayer'
 import CoverLightbox from './CoverLightbox'
@@ -87,6 +87,8 @@ export default function LibraryAudioCard({
   metadata = {},
   onUpdateMetadata,
   onSearchMetadata,
+  editMetadataRequest,
+  onEditMetadataHandled,
   downloadPlaylists = [],
   quickSaveLabel = '',
   onQuickSave,
@@ -103,6 +105,13 @@ export default function LibraryAudioCard({
   const [moveMenuOpen, setMoveMenuOpen] = useState(false)
   const [renamePreview, setRenamePreview] = useState(null)
   const [coverZoom, setCoverZoom] = useState(false)
+  // Pedido desde fuera (clic derecho → «Editar metadatos»): abre el editor una vez.
+  useEffect(() => {
+    if (!editMetadataRequest || editMetadataRequest !== file.path || !onUpdateMetadata) return
+    setMetadataDraft({ trackName: metadata.trackName || file.name.replace(/\.[^.]+$/, ''), artists: metadata.artists || '' })
+    setEditingMetadata(true)
+    onEditMetadataHandled?.()
+  }, [editMetadataRequest, file.path, file.name, metadata.trackName, metadata.artists, onUpdateMetadata, onEditMetadataHandled])
   const extension = (file.name.split('.').pop() || 'archivo').toUpperCase()
   const bitrate = formatBitrate(file.size, duration)
   const title = metadata.trackName?.trim() || file.name.replace(/\.[^.]+$/, '')

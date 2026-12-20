@@ -14,10 +14,23 @@ export function useDiagnostics() {
     diagnosticsRef.current = diagnostics
   }, [diagnostics])
 
+  // Cada cambio optimista sube la versión: una respuesta de /api/diagnostics que
+  // salió antes de ese cambio llega con datos viejos y se descarta, para que el
+  // archivo movido no "reaparezca" un instante.
+  const versionRef = useRef(0)
+
   const fetchDiagnostics = useCallback(async () => {
+    const startedAt = versionRef.current
     try {
-      setDiagnostics(await requestJson('/api/diagnostics'))
+      const data = await requestJson('/api/diagnostics')
+      if (startedAt !== versionRef.current) return
+      setDiagnostics(data)
     } catch {}
+  }, [])
+
+  const patchDiagnostics = useCallback((updater) => {
+    versionRef.current += 1
+    setDiagnostics((prev) => (prev ? updater(prev) : prev))
   }, [])
 
   useEffect(() => {
@@ -44,5 +57,5 @@ export function useDiagnostics() {
     }
   }, [fetchDiagnostics])
 
-  return { diagnostics, fetchDiagnostics }
+  return { diagnostics, fetchDiagnostics, patchDiagnostics }
 }

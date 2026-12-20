@@ -358,7 +358,6 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
         ? { ...item, raw: data, pollCount: (item.pollCount || 0) + 1, resultsCount: data.resultsCount ?? results.length, status: data.status || data.state || item.status }
         : item
       ))
-      toast.info('Resultados actualizados')
     } catch (err) {
       toast.error('No se pudieron refrescar los resultados: ' + err.message)
     }
@@ -372,7 +371,6 @@ export function useSearches({ tracks, url, initialAutoSearchDone = false, initia
     if (searchId) {
       request(`/api/search_soulseek/${searchId}`, { method: 'DELETE' }).catch(() => {})
     }
-    toast.info('Búsqueda cancelada')
   }, [bulkStep])
 
   // Última búsqueda de cada pista, indexada: cada tarjeta la consulta en O(1)

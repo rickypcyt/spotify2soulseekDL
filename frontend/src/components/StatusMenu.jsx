@@ -1,6 +1,4 @@
-import { ChevronDown } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { FONT_MONO } from '../constants'
+import { useEffect, useState } from 'react'
 import SoulseekNetworkCheck from './SoulseekNetworkCheck'
 
 const LEVEL_STYLES = {
@@ -33,26 +31,11 @@ function StatusRow({ label, level, stateLabel, description, children }) {
   )
 }
 
-export default function StatusMenu({ config, diagnostics, backendOnline, spotifyAuth, onStartSpotifyAuth }) {
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onPointerDown = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false)
-    }
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
+/**
+ * Estado de la configuración (backend, slskd, Spotify, carpeta). Vive en el
+ * navbar siempre montado para que el margen de arranque de slskd no se reinicie.
+ */
+export function useSystemStatus({ config, diagnostics, backendOnline, spotifyAuth, onStartSpotifyAuth } = {}) {
   const status = diagnostics?.configuration
   const hasStatus = Boolean(status)
   const slskdReachable = hasStatus ? Boolean(status.slskd?.reachable) : false
@@ -114,38 +97,33 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
   )
   const overallText = { ok: 'Todo listo', pending: 'Conectando…', error: 'Revisar', off: 'Todo listo' }[overall]
 
+  return {
+    config, status, backendOnline, spotifyAuth, onStartSpotifyAuth, spotifyStatus, spotifyCredentials,
+    slskdReady, slskdConnecting, slskdDisconnected, slskdServerState, slskdWaiting, downloadsReady,
+    backend, soulseek, spotify, downloads, items, overall, overallText,
+  }
+}
+
+/** Puntos de color (uno por servicio) para resumir el estado. */
+export function StatusDots({ items, size = 'h-2 w-2' }) {
   return (
-    <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title="Estado de la configuración"
-        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
-          open ? 'border-line-strong bg-line text-fg' : 'border-line text-muted hover:bg-surface-2 hover:text-fg'
-        }`}
-      >
-        <span className="flex items-center gap-1" aria-hidden="true">
-          {items.map((item, index) => (
-            <span key={index} className={`h-2 w-2 rounded-full ${LEVEL_STYLES[item.level].dot}`} />
-          ))}
-        </span>
-        <span className="hidden sm:inline">{overallText}</span>
-        <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
+    <span className="flex items-center gap-1" aria-hidden="true">
+      {items.map((item, index) => (
+        <span key={index} className={`${size} rounded-full ${LEVEL_STYLES[item.level].dot}`} />
+      ))}
+    </span>
+  )
+}
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Estado de la configuración"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(28rem,calc(100vw-2.5rem))] space-y-3 rounded-xl border border-line bg-surface p-4 shadow-[0_14px_32px_rgba(0,0,0,0.45)]"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-fg">Estado de la configuración</h2>
-            <span className="text-[10px] uppercase tracking-[0.14em] text-dim" style={{ fontFamily: FONT_MONO }}>estado</span>
-          </div>
+export function StatusPanel({ system }) {
+  const {
+    config, status, backendOnline, spotifyAuth, onStartSpotifyAuth, spotifyStatus, spotifyCredentials,
+    slskdReady, slskdConnecting, slskdDisconnected, slskdServerState, slskdWaiting, downloadsReady,
+    backend, soulseek, spotify, downloads,
+  } = system
 
+  return (
+        <div className="space-y-3 p-4">
           <StatusRow
             label="Backend"
             level={backend.level}
@@ -222,7 +200,5 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
             description={downloadsReady ? (status?.downloads?.path || config?.downloads_dir) : 'La carpeta todavía no existe o no está configurada.'}
           />
         </div>
-      )}
-    </div>
   )
 }

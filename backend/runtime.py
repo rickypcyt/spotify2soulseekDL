@@ -13,6 +13,7 @@ from backend.library_service import LibraryService
 from backend.local_config import LocalConfigStore
 from backend.log_service import LogService
 from backend.metadata_service import MetadataService
+from backend.moved_files import MovedFiles
 from backend.slskd_client import SlskdClient
 from backend.spotify_auth import SpotifyAuthManager
 
@@ -29,6 +30,8 @@ class RuntimeState:
         self.previews_dir: str = os.path.join(self.current_downloads_dir, "temp")
         # Token de emparejamiento con la interfaz web (lo asigna agent_access.install).
         self.agent_token: str = ""
+        # Adónde fueron los archivos movidos: el stream sigue sirviéndolos por su ruta vieja.
+        self.moved = MovedFiles()
         # Services are constructed after the base dirs so they can read them.
         self.slskd = SlskdClient(self)
         self.spotify_auth = SpotifyAuthManager(self)
@@ -38,3 +41,4 @@ class RuntimeState:
     def set_downloads_dir(self, downloads_dir: str) -> None:
         self.current_downloads_dir = downloads_dir
         self.previews_dir = os.path.join(downloads_dir, "temp")
+        self.moved.clear()

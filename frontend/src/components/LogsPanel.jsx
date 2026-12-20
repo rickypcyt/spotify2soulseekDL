@@ -1,23 +1,28 @@
-import { forwardRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { StatusDot } from './ui'
 import { FONT_MONO } from '../constants'
 
-const LogsPanel = forwardRef(function LogsPanel({ logs, backendOnline }, ref) {
+/** Log del backend, pegado al final a medida que llegan líneas nuevas. */
+export default function LogsPanel({ logs, backendOnline }) {
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight
+  }, [logs])
+
   return (
-    <div className="flex min-h-[calc(100vh-15rem)] h-[calc(100vh-15rem)] flex-col rounded-lg border border-line">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
-        <h2 className="text-xs text-muted">logs</h2>
+        <span className="text-xs text-muted">Backend {backendOnline ? 'conectado' : 'sin conexión'}</span>
         <StatusDot ok={backendOnline} />
       </div>
       <pre
         ref={ref}
-        className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap bg-sunken p-3 text-[11px] leading-relaxed text-accent"
+        className="h-[min(60vh,520px)] min-h-0 overflow-y-auto whitespace-pre-wrap bg-sunken p-3 text-[11px] leading-relaxed text-accent"
         style={{ fontFamily: FONT_MONO }}
       >
-        {logs.join('\n')}
+        {logs.length ? logs.join('\n') : 'Sin logs todavía.'}
       </pre>
     </div>
   )
-})
-
-export default LogsPanel
+}

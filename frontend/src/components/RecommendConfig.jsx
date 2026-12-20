@@ -1,5 +1,3 @@
-import { Check } from 'lucide-react'
-
 const PICK_MODES = [
   ['quality', 'Calidad', 'El resultado con mejor calidad de audio.'],
   ['speed', 'Velocidad', 'El que se descargará más rápido.'],
@@ -20,12 +18,12 @@ function Row({ label, children }) {
   return (
     <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-6">
       <span className="w-40 shrink-0 text-sm text-muted">{label}</span>
-      <div className="flex min-w-0 flex-wrap gap-1.5">{children}</div>
+      <div className="seg flex min-w-0 max-w-full flex-wrap items-center self-start">{children}</div>
     </div>
   )
 }
 
-/** Un botón de un grupo: activo = relleno claro; inactivo = solo borde. */
+/** Un botón de un grupo, con el estilo de los selectores segmentados (pestañas del navbar). */
 function Option({ active, onClick, title, children }) {
   return (
     <button
@@ -33,10 +31,37 @@ function Option({ active, onClick, title, children }) {
       onClick={onClick}
       aria-pressed={active}
       title={title}
-      className="seg-option inline-flex items-center gap-1.5 rounded"
+      className="seg-tab inline-flex items-center gap-1.5"
     >
       {children}
     </button>
+  )
+}
+
+/** Check propio: círculo con trazo que se dibuja al activarse; apagado, solo un aro tenue. */
+function FormatCheck({ on }) {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <circle
+        cx="8"
+        cy="8"
+        r="7"
+        className={`transition-colors duration-200 ${on ? 'fill-accent stroke-accent' : 'fill-transparent stroke-line-strong'}`}
+        strokeWidth="1.25"
+      />
+      <path
+        d="M4.6 8.3 7 10.6l4.4-5"
+        fill="none"
+        className="stroke-sunken"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength="1"
+        strokeDasharray="1"
+        strokeDashoffset={on ? 0 : 1}
+        style={{ transition: 'stroke-dashoffset 260ms ease-out' }}
+      />
+    </svg>
   )
 }
 
@@ -59,13 +84,13 @@ export default function RecommendConfig({
   }
 
   return (
-    <div className="mt-6 border-t border-line pt-5">
+    <div className="mt-6 border-t border-white/[0.07] pt-5">
       <div className="flex items-baseline justify-between gap-4">
         <h3 className="text-sm font-semibold text-fg">Resultado recomendado</h3>
         <span className="text-xs text-dim">Se guarda automáticamente</span>
       </div>
 
-      <div className="mt-1 divide-y divide-line">
+      <div className="mt-1 divide-y divide-white/[0.06]">
         <Row label="Priorizar">
           {PICK_MODES.map(([value, label, desc]) => (
             <Option key={value} active={pickMode === value} onClick={() => onPickModeChange(value)} title={desc}>
@@ -93,15 +118,9 @@ export default function RecommendConfig({
                 onClick={() => toggleFormat(value)}
                 aria-pressed={on}
                 title={last ? 'Debe quedar al menos un formato' : `${on ? 'Ocultar' : 'Mostrar'} ${label}. ${desc}`}
-                className={`seg-option seg-toggle inline-flex items-center gap-1.5 rounded ${last ? 'cursor-not-allowed' : ''}`}
+                className={`seg-tab seg-check inline-flex items-center gap-2 ${last ? 'cursor-not-allowed' : ''}`}
               >
-                <span
-                  className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
-                    on ? 'border-accent bg-accent text-bg' : 'border-line-strong'
-                  }`}
-                >
-                  {on && <Check size={10} strokeWidth={3} />}
-                </span>
+                <FormatCheck on={on} />
                 {label}
               </button>
             )

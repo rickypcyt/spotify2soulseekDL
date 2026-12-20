@@ -111,7 +111,7 @@ export default function WelcomeWizard({
                 Se usa para buscar y descargar en la red. Si no tienes cuenta, elige un usuario y contraseña nuevos:
                 Soulseek la crea automáticamente en el primer inicio de sesión.
               </p>
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-200">
                   Usuario Soulseek
                   <input
@@ -161,7 +161,7 @@ export default function WelcomeWizard({
               >
                 <ExternalLink size={15} /> Abrir panel de desarrolladores de Spotify
               </a>
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-200">
                   Spotify Client ID
                   <input

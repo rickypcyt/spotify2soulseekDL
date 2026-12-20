@@ -59,6 +59,14 @@ _TERMINAL_SEARCH_STATES = {"completed", "complete", "finished", "failed", "error
 _COMPLETED_TRANSFER_STATES = {"completed", "complete", "succeeded", "finished"}
 # Estados de slskd en los que el archivo todavía no está en disco.
 _ACTIVE_TRANSFER_WORDS = ("queued", "requested", "initializing", "inprogress")
+_FAILED_TRANSFER_WORDS = ("errored", "rejected", "timedout", "failed", "aborted", "cancelled", "canceled")
+# Las descargas terminadas se mueven a su carpeta desde el backend, aunque la
+# interfaz esté cerrada: un hilo revisa las pendientes cada tantos segundos.
+DOWNLOAD_WATCH_INTERVAL_SECONDS = 3
+# Una descarga pendiente que slskd ya no conoce (cancelada y borrada) se olvida tras esto.
+DOWNLOAD_MISSING_GRACE_SECONDS = 120
+# Carpeta de último recurso: una descarga nunca se queda en temporales.
+DEFAULT_DOWNLOAD_FOLDER = "Soulseek"
 # Campos de una transferencia de slskd que la interfaz usa para informar del estado.
 _TRANSFER_DETAIL_KEYS = (
     "id", "state", "percentComplete", "bytesRemaining", "bytesTransferred",
@@ -68,6 +76,19 @@ _TRANSFER_DETAIL_KEYS = (
 QUEUE_POSITION_REFRESH_SECONDS = 20
 # Transferencias terminadas (bien o mal) que se devuelven al panel de descargas.
 MAX_FINISHED_TRANSFERS = 30
+
+
+def _transfer_succeeded(state: Any) -> bool:
+    """slskd da estados compuestos: «Completed, Succeeded», «Completed, Errored»…"""
+    parts = {part.strip().lower() for part in str(state or "").split(",") if part.strip()}
+    if "succeeded" in parts:
+        return True
+    return bool(parts) and parts <= _COMPLETED_TRANSFER_STATES
+
+
+def _transfer_failed(state: Any) -> bool:
+    text = str(state or "").lower()
+    return any(word in text for word in _FAILED_TRANSFER_WORDS)
 
 
 def _trim_dict(data: dict, limit: int) -> None:
@@ -105,6 +126,11 @@ class SlskdClient:
         # y datos de las descargas ya guardadas (canción, ruta final). Acotados.
         self.transfer_kinds: dict[tuple[str, str], str] = {}
         self.finished_downloads: dict[tuple[str, str], dict[str, str]] = {}
+        # Mover el archivo terminado: lo hacen tanto el hilo vigilante como la interfaz.
+        self._finalize_lock = threading.Lock()
+        self._pending_since: dict[tuple[str, str], float] = {}
+        self._watcher: threading.Thread | None = None
+        self._watcher_lock = threading.Lock()
         # Credenciales con las que se lanzó el proceso slskd actual (o None).
         self._running_credentials: tuple[str, str] | None = None
         # Handle del log de salida de slskd (data/slskd.log) para diagnósticos.
@@ -947,9 +973,24 @@ class SlskdClient:
         playlist_name: str,
     ) -> dict[str, Any]:
         transfer = self.transfer_details(username, filename)
-        target_state = transfer.get("state", "Unknown")
-        if str(target_state).lower() not in _COMPLETED_TRANSFER_STATES:
+        if not _transfer_succeeded(transfer.get("state")):
             return transfer
+        with self._finalize_lock:
+            return self._finalize_download(username, filename, requested_folder, playlist_name, transfer)
+
+    def _finalize_download(
+        self,
+        username: str,
+        filename: str,
+        requested_folder: str,
+        playlist_name: str,
+        transfer: dict[str, Any],
+    ) -> dict[str, Any]:
+        download_key = (username, filename)
+        done = self.finished_downloads.get(download_key)
+        if done and download_key not in self.pending_folders:
+            # Ya la movió el vigilante (o una consulta anterior).
+            return {"state": "Completed", "path": done["path"], "saved": True, "percentComplete": 100}
 
         base = os.path.basename(filename.replace("\\", "/").replace("/", os.sep))
         # Buscar en temporales y mover el archivo terminado a la carpeta final.
@@ -963,12 +1004,8 @@ class SlskdClient:
         latest = max(matches, key=os.path.getmtime)
         latest_abs = os.path.abspath(latest)
         previews_abs = os.path.abspath(self.state.previews_dir)
-        download_key = (username, filename)
         pending_folder = self.pending_folders.get(download_key)
-        if pending_folder is not None:
-            folder_name = requested_folder or pending_folder
-        else:
-            folder_name = requested_folder or playlist_name
+        folder_name = requested_folder or pending_folder or playlist_name or DEFAULT_DOWNLOAD_FOLDER
         try:
             is_in_previews = os.path.commonpath([latest_abs, previews_abs]) == previews_abs
         except ValueError:
@@ -1056,7 +1093,54 @@ class SlskdClient:
             },
         )
         self.pending_folders.pop(download_key, None)
+        self._pending_since.pop(download_key, None)
         return {"state": "Completed", "path": rel, "saved": True, "percentComplete": 100}
+
+    # ------------------------------------------------------------------
+    # Vigilante: mueve las descargas terminadas sin depender de la interfaz
+    # ------------------------------------------------------------------
+    def watch_download(self, username: str, filename: str) -> None:
+        """Registra una descarga para moverla a su carpeta en cuanto termine."""
+        self._pending_since[(username, filename)] = time.monotonic()
+        with self._watcher_lock:
+            if self._watcher and self._watcher.is_alive():
+                return
+            self._watcher = threading.Thread(target=self._watch_loop, name="slskd-downloads", daemon=True)
+            self._watcher.start()
+
+    def _watch_loop(self) -> None:
+        while True:
+            time.sleep(DOWNLOAD_WATCH_INTERVAL_SECONDS)
+            keys = list(self.pending_folders.keys())
+            if not keys:
+                with self._watcher_lock:
+                    if not self.pending_folders:
+                        self._watcher = None
+                        return
+                continue
+            for username, filename in keys:
+                try:
+                    self._watch_one(username, filename)
+                except Exception as exc:  # noqa: BLE001 — el hilo no debe morir
+                    self.state.logs.add(f"[slskd] vigilante de descargas: {exc}")
+
+    def _watch_one(self, username: str, filename: str) -> None:
+        key = (username, filename)
+        transfer = self._find_transfer(username, filename)
+        state = transfer.get("state")
+        if _transfer_succeeded(state):
+            playlist_name = self.state.library.playlist_name()
+            with self._finalize_lock:
+                if key in self.pending_folders:
+                    self._finalize_download(username, filename, "", playlist_name, transfer)
+            return
+        since = self._pending_since.setdefault(key, time.monotonic())
+        missing = str(state or "").lower() == "unknown"
+        if _transfer_failed(state) or (missing and time.monotonic() - since > DOWNLOAD_MISSING_GRACE_SECONDS):
+            # Fallida o cancelada (la interfaz prueba otra fuente): nada que mover.
+            self.pending_folders.pop(key, None)
+            self.pending_metadata.pop(key, None)
+            self._pending_since.pop(key, None)
 
     def cancel_transfer(self, username: str, filename: str) -> tuple[dict[str, Any], int]:
         try:

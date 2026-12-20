@@ -16,10 +16,11 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { FILE_DRAG_TYPE, FONT_MONO } from '../constants'
+import { FILE_DRAG_TYPE, FONT_MONO, MIXER_DRAG_TYPE } from '../constants'
+import { TEMP_SOURCE } from '../utils/libraryView'
 import { request } from '../api/client'
 import { toast } from 'react-toastify'
-import useSeekDrag from '../hooks/useSeekDrag'
+import PlayerWaveform from './PlayerWaveform'
 import { ROOT_PLAYLIST } from '../player/buildPlaylists'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import { useConfirm } from './ConfirmDialog.jsx'
@@ -35,12 +36,6 @@ function readCollapsed() {
   }
 }
 
-function formatTime(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
-  const total = Math.floor(seconds)
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
-}
-
 function Cover({ item, size }) {
   const [failedUrl, setFailedUrl] = useState('')
   const failed = !item.coverUrl || failedUrl === item.coverUrl
@@ -54,6 +49,7 @@ function Cover({ item, size }) {
       src={item.coverUrl}
       alt=""
       onError={() => setFailedUrl(item.coverUrl)}
+      draggable={false}
       className="shrink-0 rounded-lg object-cover"
       style={box}
     />
@@ -92,33 +88,6 @@ function PlayButton({ playing, onClick, size = 40 }) {
         ? <Pause size={Math.round(size * 0.45)} fill="currentColor" strokeWidth={0} />
         : <Play size={Math.round(size * 0.45)} fill="currentColor" strokeWidth={0} className="translate-x-px" />}
     </button>
-  )
-}
-
-function SeekBar({ currentTime, duration, onSeek, className = '' }) {
-  const { shownTime, rangeProps } = useSeekDrag(currentTime, onSeek)
-  const progress = duration ? Math.min(100, (shownTime / duration) * 100) : 0
-  return (
-    <div className={`flex w-full items-center gap-2 ${className}`}>
-      <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted" style={{ fontFamily: FONT_MONO }}>
-        {formatTime(shownTime)}
-      </span>
-      <input
-        type="range"
-        min={0}
-        max={duration || 0}
-        step={0.1}
-        value={Math.min(shownTime, duration || 0)}
-        disabled={!duration}
-        {...rangeProps}
-        aria-label="Posición de reproducción"
-        className="player-range min-w-0 flex-1"
-        style={{ '--fill': `${progress}%` }}
-      />
-      <span className="w-10 shrink-0 text-[11px] tabular-nums text-muted" style={{ fontFamily: FONT_MONO }}>
-        {formatTime(duration)}
-      </span>
-    </div>
   )
 }
 
@@ -332,9 +301,24 @@ export default function PlayerBar() {
 
   // Botones laterales del transporte: misma diagonal que el play, con sombreado circular.
   const sideBtn = 'player-side'
-  // «Mover» y «borrar» solo aplican a archivos de la biblioteca local.
-  const canMove = now.sourceId === 'library'
+  // Portada y título se pueden arrastrar a una playlist o carpeta de la biblioteca, como una fila de la lista.
+  // También sirve para cargarla en un plato del mixer.
+  const fileDir = now.sourceId === 'library' ? 'downloads' : now.sourceId === TEMP_SOURCE ? 'previews' : null
+  // «Mover» y «borrar» aplican a archivos locales: biblioteca y temporales.
+  const canMove = Boolean(fileDir)
+  const isTempFile = fileDir === 'previews'
   const libraryPlaylistNames = canMove ? (player.sources?.library || []).map((entry) => entry.name) : []
+  const dragHandlers = {
+    draggable: true,
+    onDragStart: (event) => {
+      event.dataTransfer.effectAllowed = 'copyMove'
+      if (fileDir) event.dataTransfer.setData(FILE_DRAG_TYPE, JSON.stringify({ dir: fileDir, path: now.path, paths: [now.path] }))
+      event.dataTransfer.setData(MIXER_DRAG_TYPE, JSON.stringify({ ...item, key: `${now.sourceId}|${now.path}`, sourceId: now.sourceId, playlist: now.playlist }))
+      event.dataTransfer.setData('text/plain', item.title || now.path)
+    },
+  }
+  const dragTitle = 'Arrastra a una playlist o al mixer'
+  const dragClass = 'cursor-grab select-none active:cursor-grabbing'
 
   // Borra la canción que suena y encadena la siguiente antes de eliminar el archivo.
   const deleteCurrent = async () => {
@@ -348,11 +332,10 @@ export default function PlayerBar() {
       const response = await request('/api/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: now.path, dir: 'downloads' }),
+        body: JSON.stringify({ path: now.path, dir: fileDir }),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || data.error) throw new Error(data.error || 'No se pudo borrar')
-      toast.success('Archivo eliminado')
     } catch (err) {
       toast.error('No se pudo borrar: ' + err.message)
     }
@@ -361,7 +344,7 @@ export default function PlayerBar() {
     <PlaylistSelectModal
       open={moveOpen}
       playlists={libraryPlaylistNames}
-      title="Mover a playlist"
+      title={isTempFile ? 'Guardar en playlist' : 'Mover a playlist'}
       subtitle={item.title}
       allowEmpty={false}
       allowCreate
@@ -401,7 +384,7 @@ export default function PlayerBar() {
           <SkipForward size={skipIcon} />
         </IconButton>
         {canMove && (
-          <IconButton title="Mover a otra playlist" onClick={() => setMoveOpen(true)} size={btnSize} className={sideBtn}>
+          <IconButton title={isTempFile ? 'Guardar en una playlist' : 'Mover a otra playlist'} onClick={() => setMoveOpen(true)} size={btnSize} className={sideBtn}>
             <FolderInput size={icon} />
           </IconButton>
         )}
@@ -424,9 +407,9 @@ export default function PlayerBar() {
         )}
         <div className="fixed bottom-4 right-4 z-40 w-[min(94vw,340px)] overflow-hidden rounded-2xl border border-line bg-surface/95 shadow-[0_18px_48px_rgba(0,0,0,0.55)] backdrop-blur">
           <div className="flex items-center gap-3 p-3.5">
-            <Cover item={item} size={64} />
+            <span {...dragHandlers} title={dragTitle} className={`shrink-0 ${dragClass}`}><Cover item={item} size={64} /></span>
             <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 break-words text-sm font-semibold leading-snug text-fg" title={item.title}>{item.title}</p>
+              <p {...dragHandlers} className={`line-clamp-2 break-words text-sm font-semibold leading-snug text-fg ${dragClass}`} title={`${item.title} · ${dragTitle}`}>{item.title}</p>
               <p className="mt-0.5 truncate text-xs text-muted">{item.artist || 'Artista desconocido'}</p>
               <p className="mt-0.5 truncate text-xs text-accent" title={now.playlist}>{now.playlist}</p>
             </div>
@@ -458,17 +441,26 @@ export default function PlayerBar() {
       )}
       {moveModal}
       <div ref={barRef} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur">
-        {/* Móvil: hilo de progreso arriba, como el mini‑reproductor de Spotify */}
-        <div className="h-[2px] w-full bg-line md:hidden" aria-hidden="true">
-          <div className="h-full bg-accent" style={{ width: `${progress}%` }} />
+        {/* Sección de la onda: a todo el ancho, encima de los controles */}
+        <div className="border-b border-line/60">
+          <div className="mx-auto w-full max-w-[1800px] px-3 py-2 md:px-4">
+            <PlayerWaveform
+              key={now.src || item.streamUrl}
+              streamUrl={now.src || item.streamUrl}
+              currentTime={currentTime}
+              duration={duration}
+              onSeek={actions.seek}
+              className="h-12 md:h-16"
+            />
+          </div>
         </div>
         <div className="mx-auto flex w-full max-w-[1800px] items-center gap-3 px-3 py-2 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)] md:gap-x-6 md:px-4 md:py-2">
           {/* Canción */}
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="shrink-0 md:hidden"><Cover item={item} size={42} /></span>
-            <span className="hidden shrink-0 md:block"><Cover item={item} size={52} /></span>
+            <span {...dragHandlers} title={dragTitle} className={`shrink-0 md:hidden ${dragClass}`}><Cover item={item} size={42} /></span>
+            <span {...dragHandlers} title={dragTitle} className={`hidden shrink-0 md:block ${dragClass}`}><Cover item={item} size={52} /></span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold leading-tight text-fg" title={item.title}>{item.title}</p>
+              <p {...dragHandlers} className={`truncate text-sm font-semibold leading-tight text-fg ${dragClass}`} title={`${item.title} · ${dragTitle}`}>{item.title}</p>
               <p className="truncate text-xs leading-tight text-muted">{item.artist || 'Artista desconocido'}</p>
               <button
                 type="button"
@@ -490,10 +482,9 @@ export default function PlayerBar() {
             </IconButton>
           </div>
 
-          {/* Controles + progreso */}
+          {/* Controles */}
           <div className="hidden min-w-0 flex-col items-center gap-1 md:flex">
             <div className="flex items-center gap-2">{renderTransport(true)}</div>
-            <SeekBar currentTime={currentTime} duration={duration} onSeek={actions.seek} className="max-w-2xl" />
           </div>
 
           {/* Volumen y ventana */}

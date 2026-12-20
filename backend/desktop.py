@@ -176,6 +176,15 @@ def set_app_mode(mode: str) -> None:
 _window = None
 
 
+class _WindowApi:
+    """Funciones de la ventana expuestas a la interfaz (window.pywebview.api)."""
+
+    def toggle_fullscreen(self) -> None:
+        window = _window
+        if window is not None:
+            window.toggle_fullscreen()
+
+
 def run_window(url: str, title: str, storage_dir: Path, minimized: bool = False) -> bool:
     """Abre la interfaz en una ventana propia y bloquea hasta que se cierra.
 
@@ -200,6 +209,7 @@ def run_window(url: str, title: str, storage_dir: Path, minimized: bool = False)
             background_color="#111214",
             minimized=minimized,
             text_select=True,
+            js_api=_WindowApi(),  # F11 → pantalla completa (ver main.jsx)
         )
         storage_dir.mkdir(parents=True, exist_ok=True)
         # private_mode=False + storage_path: se conservan preferencias (localStorage).

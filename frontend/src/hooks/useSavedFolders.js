@@ -21,7 +21,10 @@ function subscribe(listener) {
   if (!loaded && !loading) {
     loading = requestJson('/api/storage/saved-folders')
       .then((data) => {
-        folders = Array.isArray(data?.folders) ? data.folders : []
+        // Las carpetas guardadas antes de existir «source» son todas de Soulseek.
+        folders = Array.isArray(data?.folders)
+          ? data.folders.map((folder) => ({ ...folder, source: folder.source || 'soulseek' }))
+          : []
       })
       .catch(() => {})
       .finally(() => {
@@ -55,6 +58,15 @@ const sameFolder = (a, b) => {
 
 export function defaultFolderName(directory) {
   return String(directory || '').split(/[\\/]/).filter(Boolean).slice(-2).join(' / ')
+}
+
+// Al abrir una carpeta de un usuario desconectado, el backend devuelve la última
+// lista conocida ({ cached: true, cachedAt, offlineError }).
+export function cachedNotice(cached) {
+  const date = cached?.at ? new Date(cached.at) : null
+  const when = date && !Number.isNaN(date.getTime()) ? ` del ${date.toLocaleString()}` : ''
+  const reason = cached?.reason ? `${cached.reason} ` : ''
+  return `${reason}Mostrando la lista guardada${when}; descargar o escuchar funcionará cuando vuelva a conectarse.`
 }
 
 export function isFolderSaved(target) {

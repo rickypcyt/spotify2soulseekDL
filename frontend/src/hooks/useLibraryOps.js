@@ -2,8 +2,16 @@ import { useCallback, useState } from 'react'
 import { useConfirm } from '../components/ConfirmDialog.jsx'
 import { toast } from 'react-toastify'
 import { request, requestJson } from '../api/client'
+import { emitFileMoved, emitFolderMoved } from '../player/fileMoves'
 
-export function useLibraryOps({ fetchDiagnostics }) {
+const cleanFolder = (folder) => (folder || '').replace(/^[/\\]+|[/\\]+$/g, '')
+const movedPath = (path, folder) => {
+  const name = path.split('/').pop()
+  const target = cleanFolder(folder)
+  return target ? `${target}/${name}` : name
+}
+
+export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
   const confirm = useConfirm()
   const [newLibraryFolderName, setNewLibraryFolderName] = useState('')
   const [dragOverLibraryFolder, setDragOverLibraryFolder] = useState(null)
@@ -18,7 +26,6 @@ export function useLibraryOps({ fetchDiagnostics }) {
       const data = await response.json()
       if (!response.ok || data.error) throw new Error(data.error || 'No se pudo borrar el archivo')
       await fetchDiagnostics()
-      toast.success('Archivo eliminado')
     } catch (err) {
       toast.error(`No se pudo borrar: ${err.message}`)
     }
@@ -29,7 +36,6 @@ export function useLibraryOps({ fetchDiagnostics }) {
     try {
       await request('/api/cleanup', { method: 'POST' })
       fetchDiagnostics()
-      toast.success('Temporales e incompletos eliminados')
     } catch (err) {
       toast.error('No se pudieron limpiar los temporales: ' + err.message)
     }
@@ -62,25 +68,10 @@ export function useLibraryOps({ fetchDiagnostics }) {
         body: JSON.stringify({ path, folder_name: targetFolder }),
       })
       await fetchDiagnostics()
-      toast.success('Preview movido a la biblioteca')
       return true
     } catch (err) {
       toast.error('No se pudo mover a la biblioteca: ' + err.message)
       return false
-    }
-  }, [fetchDiagnostics])
-
-  const movePreviewToFolder = useCallback(async (path, targetFolder) => {
-    try {
-      await requestJson('/api/preview/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, folder_name: targetFolder }),
-      })
-      await fetchDiagnostics()
-      toast.success(`Preview movido a ${targetFolder}`)
-    } catch (err) {
-      toast.error('No se pudo mover el preview al playlist: ' + err.message)
     }
   }, [fetchDiagnostics])
 
@@ -93,8 +84,8 @@ export function useLibraryOps({ fetchDiagnostics }) {
         body: JSON.stringify({ path }),
       })
       if (!preview) {
+        if (data?.path) emitFileMoved('downloads', path, data.path)
         await fetchDiagnostics()
-        toast.success(`Archivo renombrado: ${data.path}`)
       }
       return data
     } catch (err) {
@@ -106,56 +97,78 @@ export function useLibraryOps({ fetchDiagnostics }) {
     }
   }, [fetchDiagnostics])
 
-  const moveLibraryFile = useCallback(async (source, targetFolder) => {
-    if (source.dir === 'previews') {
-      await movePreviewToFolder(source.path, targetFolder)
-      return
-    }
-    try {
-      await requestJson('/api/library/move', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          source_dir: source.dir,
-          source_path: source.path,
-          target_folder: targetFolder,
-        }),
-      })
-      await fetchDiagnostics()
-      toast.success(`Archivo movido${targetFolder ? ` a ${targetFolder}` : ''}`)
-    } catch (err) {
-      toast.error('No se pudo mover el archivo: ' + err.message)
-    }
-  }, [movePreviewToFolder, fetchDiagnostics])
+  // Pide al servidor mover un archivo (descarga o temporal) a una playlist.
+  const requestMove = useCallback((source, targetFolder) => (
+    source.dir === 'previews'
+      ? requestJson('/api/preview/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: source.path, folder_name: targetFolder }),
+        })
+      : requestJson('/api/library/move', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source_dir: source.dir, source_path: source.path, target_folder: targetFolder }),
+        })
+  ), [])
 
-  // Varias canciones a la vez (selección múltiple): un solo refresco y un solo aviso.
+  // Movimiento optimista: el archivo sale de la lista al instante y aparece en la
+  // playlist destino; el servidor se entera después y el refresco final corrige
+  // cualquier diferencia (o lo devuelve a su sitio si falló).
+  const applyMoveLocally = useCallback((sources, targetFolder) => {
+    patchDiagnostics?.((prev) => {
+      const moving = { downloads: new Set(), previews: new Set() }
+      for (const source of sources) moving[source.dir === 'previews' ? 'previews' : 'downloads'].add(source.path)
+      const moved = []
+      const keep = (list = [], set) => list.filter((file) => {
+        if (!set.has(file.path)) return true
+        moved.push(file)
+        return false
+      })
+      const downloads = keep(prev.downloads, moving.downloads)
+      const previews = keep(prev.previews, moving.previews)
+      const taken = new Set(downloads.map((file) => file.path.toLowerCase()))
+      for (const file of moved) {
+        const path = movedPath(file.path, targetFolder)
+        if (taken.has(path.toLowerCase())) continue
+        taken.add(path.toLowerCase())
+        downloads.push({ ...file, path, dir: 'downloads' })
+      }
+      return { ...prev, downloads, previews }
+    })
+  }, [patchDiagnostics])
+
   const moveLibraryFiles = useCallback(async (sources, targetFolder) => {
-    if (sources.length === 1) {
-      await moveLibraryFile(sources[0], targetFolder)
-      return
-    }
+    if (!sources.length) return
+    applyMoveLocally(sources, targetFolder)
+    // El reproductor sigue a la canción al instante; el servidor confirma la ruta final.
+    for (const source of sources) emitFileMoved(source.dir, source.path, movedPath(source.path, targetFolder))
     let moved = 0
     const failures = []
     for (const source of sources) {
+      const guess = movedPath(source.path, targetFolder)
       try {
-        if (source.dir === 'previews') await movePreviewToFolder(source.path, targetFolder)
-        else {
-          await requestJson('/api/library/move', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ source_dir: source.dir, source_path: source.path, target_folder: targetFolder }),
-          })
-        }
+        const data = await requestMove(source, targetFolder)
         moved += 1
+        if (data?.path && data.path !== guess) emitFileMoved('downloads', guess, data.path)
       } catch (err) {
         failures.push(`${source.path.split('/').pop()}: ${err.message}`)
+        // Falló: la canción sigue donde estaba.
+        if (source.dir === 'downloads') emitFileMoved('downloads', guess, source.path)
       }
     }
     await fetchDiagnostics()
-    const where = targetFolder ? ` a ${targetFolder}` : ' a «Sin playlist»'
-    if (moved) toast.success(`${moved} ${moved === 1 ? 'canción movida' : 'canciones movidas'}${where}`)
+    if (sources.length === 1) {
+      if (!moved) toast.error('No se pudo mover el archivo: ' + failures[0].split(': ').slice(1).join(': '))
+      return
+    }
     if (failures.length) toast.error(`No se pudieron mover ${failures.length}: ${failures.slice(0, 3).join(' · ')}`)
-  }, [moveLibraryFile, movePreviewToFolder, fetchDiagnostics])
+  }, [applyMoveLocally, requestMove, fetchDiagnostics])
+
+  const moveLibraryFile = useCallback(
+    (source, targetFolder) => moveLibraryFiles([source], targetFolder),
+    [moveLibraryFiles],
+  )
 
   // Borrado múltiple: una confirmación, un refresco.
   const deleteLibraryFiles = useCallback(async (paths, dir = 'downloads') => {
@@ -174,7 +187,6 @@ export function useLibraryOps({ fetchDiagnostics }) {
       }
     }
     await fetchDiagnostics()
-    if (deleted) toast.success(`${deleted} ${deleted === 1 ? 'archivo eliminado' : 'archivos eliminados'}`)
     if (deleted < paths.length) toast.error(`No se pudieron borrar ${paths.length - deleted}`)
   }, [fetchDiagnostics])
 
@@ -189,7 +201,6 @@ export function useLibraryOps({ fetchDiagnostics }) {
       })
       setNewLibraryFolderName('')
       await fetchDiagnostics()
-      toast.success(`Playlist creada: ${folderName}`)
     } catch (err) {
       toast.error('No se pudo crear la carpeta: ' + err.message)
     }
@@ -199,13 +210,13 @@ export function useLibraryOps({ fetchDiagnostics }) {
     const name = newName.trim()
     if (!name || name === folderName) return
     try {
-      await requestJson('/api/library/folder/rename', {
+      const data = await requestJson('/api/library/folder/rename', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ folder_name: folderName, new_name: name }),
       })
+      emitFolderMoved(cleanFolder(folderName.replace(/\\/g, '/')), data?.folder || cleanFolder(name.replace(/\\/g, '/')))
       await fetchDiagnostics()
-      toast.success(`Playlist renombrada: ${name}`)
     } catch (err) {
       toast.error('No se pudo renombrar la playlist: ' + err.message)
     }
@@ -223,7 +234,6 @@ export function useLibraryOps({ fetchDiagnostics }) {
         body: JSON.stringify({ folder_name: folderName, recursive: hasContent }),
       })
       await fetchDiagnostics()
-      toast.success(`Playlist eliminada: ${folderName}`)
     } catch (err) {
       toast.error('No se pudo eliminar la playlist: ' + err.message)
     }

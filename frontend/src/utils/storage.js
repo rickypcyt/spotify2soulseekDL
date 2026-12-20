@@ -108,18 +108,19 @@ export async function loadPlaylistTabs() {
     return {
       tabs: Array.isArray(data?.tabs) ? data.tabs.filter((t) => t && t.key && t.url) : [],
       active: data?.active || null,
+      actives: data?.actives && typeof data.actives === 'object' ? data.actives : {},
     }
   } catch {
-    return { tabs: [], active: null }
+    return { tabs: [], active: null, actives: {} }
   }
 }
 
-export async function savePlaylistTabs(tabs, active) {
+export async function savePlaylistTabs(tabs, active, actives = {}) {
   try {
     await request('/api/storage/playlist-tabs', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tabs, active }),
+      body: JSON.stringify({ tabs, active, actives }),
     })
   } catch {}
 }

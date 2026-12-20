@@ -3,15 +3,41 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 from flask import Blueprint, jsonify, request
 
+from backend.database import get_metadata_value, set_metadata_value
 from backend.slskd_client import MAX_SEARCH_QUERY_LENGTH
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
+
+# Última lista conocida de cada carpeta remota abierta, para poder verla aunque
+# el usuario se desconecte. Clave "usuario\nruta"; se guardan las más recientes.
+FOLDER_CACHE_KEY = "soulseek_folder_cache"
+FOLDER_CACHE_LIMIT = 300
+
+
+def _store_folder_cache(cache_key: str, body: dict) -> None:
+    files = body.get("files") or []
+    if not files:
+        return
+    cache = get_metadata_value(FOLDER_CACHE_KEY, {})
+    if not isinstance(cache, dict):
+        cache = {}
+    cache.pop(cache_key, None)
+    cache[cache_key] = {
+        "files": files,
+        "locked": bool(body.get("locked")),
+        "cachedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    # dict conserva el orden de inserción: las primeras son las más antiguas.
+    while len(cache) > FOLDER_CACHE_LIMIT:
+        cache.pop(next(iter(cache)))
+    set_metadata_value(FOLDER_CACHE_KEY, cache)
 
 
 def create_blueprint(state: RuntimeState) -> Blueprint:
@@ -54,9 +80,27 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             return jsonify({"error": "Faltan username y directory"}), 400
         if len(directory) > 1024:
             return jsonify({"error": "Ruta demasiado larga"}), 400
+        cache_key = f"{username}\n{directory}"
         if not state.slskd.ensure_available():
-            return jsonify({"error": state.slskd.unavailable_message()}), 503
-        body, status = state.slskd.browse_directory(username, directory)
+            body, status = {"error": state.slskd.unavailable_message()}, 503
+        else:
+            body, status = state.slskd.browse_directory(username, directory)
+        if status == 200:
+            _store_folder_cache(cache_key, body)
+            return jsonify(body), status
+        # El usuario está offline (o slskd no responde): mostramos la última lista conocida.
+        cache = get_metadata_value(FOLDER_CACHE_KEY, {})
+        cached = cache.get(cache_key) if isinstance(cache, dict) else None
+        if cached:
+            return jsonify({
+                "username": username,
+                "directory": directory,
+                "files": cached.get("files", []),
+                "locked": bool(cached.get("locked")),
+                "cached": True,
+                "cachedAt": cached.get("cachedAt", ""),
+                "offlineError": str(body.get("error") or ""),
+            }), 200
         return jsonify(body), status
 
     @bp.route("/api/search_soulseek/<search_id>", methods=["GET", "DELETE"])
