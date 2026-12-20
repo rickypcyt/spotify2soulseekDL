@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Checkbox, TrackCardSkeleton } from './ui'
 import { apiUrl } from '../api/client'
@@ -92,6 +92,38 @@ export default function TrackList(props) {
   } = props
   const previewsByOwner = usePreviewsByOwner(previews)
   const containerRef = useRef(null)
+
+  // Pistas cuya descarga acabamos de ver pasar de «en curso» a 'completado'
+  // (no las que ya estaban completas al cargar). Siguen en Pendientes con el
+  // borde y su marca del riel en verde parpadeando hasta que se hace clic en ellas.
+  const [justDone, setJustDone] = useState(() => new Set())
+  const prevDownloadStates = useRef(null)
+  useEffect(() => {
+    const prev = prevDownloadStates.current
+    const next = {}
+    const finished = []
+    tracks.forEach((t, i) => {
+      getTrackDownloads(i).forEach((download) => {
+        next[download.id] = download.state
+        const before = prev?.[download.id]
+        if (download.state === 'completado' && before && before !== 'completado') finished.push(trackIdentity(t))
+      })
+    })
+    prevDownloadStates.current = next
+    if (finished.length > 0) setJustDone((current) => new Set([...current, ...finished]))
+  })
+  const identityOf = useRef(null)
+  identityOf.current = (i) => trackIdentity(tracks[i] || {})
+  // Referencia estable: no rompe el memo de las tarjetas.
+  const dismissJustDone = useCallback((i) => {
+    const key = identityOf.current(i)
+    setJustDone((current) => {
+      if (!current.has(key)) return current
+      const next = new Set(current)
+      next.delete(key)
+      return next
+    })
+  }, [])
   const [activeEmbedIndex, setActiveEmbedIndex] = useState(null)
   const toggleEmbed = useCallback((i) => setActiveEmbedIndex((prev) => (prev === i ? null : i)), [])
   const gridClass = singleColumn ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 xl:grid-cols-2'
@@ -131,7 +163,15 @@ export default function TrackList(props) {
 
   const indexed = tracks.map((t, i) => {
     const downloaded = isDownloaded(t, i)
-    return { track: t, index: i, downloaded, ignored: isIgnored(t), pinned: downloaded && hasActivePreview(t) }
+    const justDownloaded = downloaded && justDone.has(trackIdentity(t))
+    return {
+      track: t,
+      index: i,
+      downloaded,
+      justDownloaded,
+      ignored: isIgnored(t),
+      pinned: downloaded && (justDownloaded || hasActivePreview(t)),
+    }
   })
   const ignoredList = indexed.filter((item) => item.ignored && !item.downloaded)
   const pendingTracks = indexed.filter((item) => (!item.downloaded || item.pinned) && !item.ignored)
@@ -148,7 +188,13 @@ export default function TrackList(props) {
   const renderCard = (item, position) => {
     const { track: t, index: i } = item
     return (
-      <div key={i} data-track-index={i} data-downloaded={item.downloaded ? 'true' : undefined} className="min-w-0">
+      <div
+        key={i}
+        data-track-index={i}
+        data-pending={(!item.downloaded || item.pinned) && !item.ignored ? 'true' : undefined}
+        data-just-downloaded={item.justDownloaded ? 'true' : undefined}
+        className="min-w-0"
+      >
       <LazyMount eager={position < EAGER_CARDS}>
       <TrackCard
         track={t}
@@ -166,6 +212,8 @@ export default function TrackList(props) {
         ignored={ignoredTracks.has(trackIdentity(t))}
         onToggleIgnored={handlers.onToggleIgnored}
         trackDownloads={trackDownloadsOf(i)}
+        justDownloaded={item.justDownloaded}
+        onDismissJustDownloaded={dismissJustDone}
         downloadedPath={item.downloaded ? getDownloadedFile?.(t) || null : null}
         onRevealFile={handlers.onRevealFile}
         spotifyTrackId={getSpotifyTrackId(t.spotify_url)}

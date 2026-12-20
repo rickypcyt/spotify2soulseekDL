@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Cloud, Copy, Eye, EyeOff, FolderOpen, RotateCcw, Search, Youtube } from 'lucide-react'
 import { Chip } from './ui'
 import SearchResults from './SearchResults'
@@ -94,6 +94,8 @@ function TrackCard({
   ignored,
   onToggleIgnored,
   trackDownloads,
+  justDownloaded = false, // su descarga acaba de pasar a 'completado' en vivo: borde parpadeando
+  onDismissJustDownloaded,
   downloadedPath,   // ruta (relativa a Descargas) del archivo ya descargado, si se encontró
   onRevealFile,
   spotifyTrackId,
@@ -208,29 +210,10 @@ function TrackCard({
     </button>
   )
 
-  // Brillo al terminar una descarga: solo cuando vemos la transición a
-  // 'completado' en vivo (no al cargar descargas ya completadas). Se quita
-  // al hacer clic en la tarjeta.
-  const [justDownloaded, setJustDownloaded] = useState(false)
-  const prevStates = useRef(null)
+  // Brillo al terminar una descarga: lo decide TrackList (sobrevive a que la
+  // tarjeta se remonte). Se quita al hacer clic en la tarjeta.
   const cardRef = useRef(null)
-
-  useEffect(() => {
-    const prev = prevStates.current
-    const next = {}
-    let finished = false
-    trackDownloads.forEach((download) => {
-      next[download.id] = download.state
-      if (prev && download.state === 'completado' && prev[download.id] !== 'completado') {
-        finished = true
-      }
-    })
-    prevStates.current = next
-    if (!finished) return
-
-    setJustDownloaded(true)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackDownloads])
+  const dismissGlow = justDownloaded ? () => onDismissJustDownloaded?.(index) : undefined
 
   const resultsProps = search && {
     search,
@@ -376,6 +359,7 @@ function TrackCard({
       <div
         ref={cardRef}
         className={`track-folded relative ${selected ? 'is-selected' : ''} ${justDownloaded ? 'just-downloaded border-emerald-400' : borderClass} ${ignored || (downloaded && !justDownloaded) ? 'opacity-60' : ''}`}
+        onClick={dismissGlow}
       >
         {selectButton(true)}
         {(localCoverUrl || t.cover_url) ? (
@@ -421,7 +405,7 @@ function TrackCard({
       key={i}
       className={`group relative overflow-visible fade-in rounded-xl border bg-surface p-5 ${selected ? 'track-card-selected' : ''} ${justDownloaded ? 'just-downloaded border-emerald-400' : borderClass} ${ignored ? 'opacity-70' : ''}`}
       style={{ animationDelay: `${i * 40}ms` }}
-      onClick={justDownloaded ? () => setJustDownloaded(false) : undefined}
+      onClick={dismissGlow}
       title={justDownloaded ? 'Descarga completada · clic para quitar el brillo' : undefined}
     >
       {/* Una sola fila: seleccionar, título · artista · álbum, acciones y plegar.

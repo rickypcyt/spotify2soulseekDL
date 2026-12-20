@@ -776,11 +776,11 @@ select.text-xs {
    animación fade-in de la propia tarjeta. */
 @keyframes downloadGlow {
   0%, 100% {
-    box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.9), 0 0 10px 2px rgba(52, 211, 153, 0.35);
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 1), 0 0 22px 5px rgba(52, 211, 153, 0.55);
   }
 
   50% {
-    box-shadow: 0 0 0 2px rgba(52, 211, 153, 1), 0 0 26px 6px rgba(52, 211, 153, 0.6);
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.15), 0 0 0 0 rgba(52, 211, 153, 0);
   }
 }
 
@@ -790,10 +790,31 @@ select.text-xs {
   inset: -1px;
   border-radius: inherit;
   pointer-events: none;
-  animation: downloadGlow 1.6s ease-in-out infinite;
+  animation: downloadGlow 1s ease-in-out infinite;
+}
+
+/* Marca del riel de pistas de una descarga recién completada. */
+@keyframes railBlink {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 6px 1px rgba(52, 211, 153, 0.8);
+  }
+
+  50% {
+    opacity: 0.25;
+    box-shadow: none;
+  }
+}
+
+.rail-blink {
+  animation: railBlink 1s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .rail-blink {
+    animation: none;
+  }
+
   .just-downloaded::after {
     animation: none;
     box-shadow: 0 0 0 2px rgba(52, 211, 153, 1), 0 0 18px 4px rgba(52, 211, 153, 0.5);

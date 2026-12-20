@@ -15,8 +15,8 @@ function topBarHeight() {
  * salta a esa pista. Arriba y abajo, botones para ir al principio y al final.
  *
  * Lee las tarjetas del DOM (``[data-track-index]`` visibles dentro de ``containerRef``)
- * para respetar el orden real: descargadas e ignoradas solo cuentan si su sección
- * está abierta.
+ * para respetar el orden real. Solo las pendientes (``[data-pending]``); una pista cuya
+ * descarga acaba de completarse en vivo (``[data-just-downloaded]``) queda en verde parpadeando.
  */
 export default function TrackScrubber({ containerRef, tracks }) {
   const [items, setItems] = useState([]) // filas: [{ indices, element }]
@@ -30,21 +30,21 @@ export default function TrackScrubber({ containerRef, tracks }) {
   const collect = useCallback(() => {
     const root = containerRef.current
     if (!root) return
-    const elements = [...root.querySelectorAll('[data-track-index]')].filter((el) => el.offsetParent !== null)
+    const elements = [...root.querySelectorAll('[data-track-index][data-pending]')].filter((el) => el.offsetParent !== null)
     const rows = []
     let last = null
     elements.forEach((element) => {
       const top = element.offsetTop
-      const downloaded = element.dataset.downloaded === 'true'
+      const downloaded = element.dataset.justDownloaded === 'true'
       if (last && last.parent === element.parentElement && Math.abs(last.top - top) < 4) {
         last.indices.push(Number(element.dataset.trackIndex))
-        last.downloaded = last.downloaded && downloaded
+        last.downloaded = last.downloaded || downloaded
       } else {
         last = { parent: element.parentElement, top, element, downloaded, indices: [Number(element.dataset.trackIndex)] }
         rows.push(last)
       }
     })
-    // Una fila es «descargada» si todas sus pistas lo están.
+    // Una fila se marca si alguna de sus pistas acaba de descargarse.
     const key = (row) => `${row.indices.join(',')}|${row.downloaded ? 1 : 0}`
     setItems((previous) => (
       previous.length === rows.length && previous.every((item, i) => item.element === rows[i].element && key(item) === key(rows[i]))
@@ -65,7 +65,7 @@ export default function TrackScrubber({ containerRef, tracks }) {
     collect()
     root.addEventListener('toggle', schedule, true)
     const observer = new MutationObserver(schedule)
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-downloaded'] })
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-pending', 'data-just-downloaded'] })
     // También al mostrarse la pestaña (pasa de oculta a visible: cambia de tamaño).
     const resize = new ResizeObserver(schedule)
     resize.observe(root)
@@ -187,11 +187,11 @@ export default function TrackScrubber({ containerRef, tracks }) {
                 <span
                   className={`block h-[2px] shrink-0 rounded-full transition-all duration-100 ${
                     active
-                      ? `relative z-10 w-5 ${item.downloaded ? 'bg-emerald-400' : 'bg-accent'}`
+                      ? `relative z-10 w-5 ${item.downloaded ? 'rail-blink bg-emerald-400' : 'bg-accent'}`
                       : hovered
-                        ? `relative z-10 w-4 ${item.downloaded ? 'bg-emerald-300' : 'bg-fg'}`
+                        ? `relative z-10 w-4 ${item.downloaded ? 'rail-blink bg-emerald-300' : 'bg-fg'}`
                         : item.downloaded
-                          ? 'w-2.5 bg-emerald-400/80 group-hover:w-3.5 group-hover:bg-emerald-400'
+                          ? 'rail-blink w-3.5 bg-emerald-400'
                           : 'w-2.5 bg-dim/60 group-hover:w-3.5 group-hover:bg-muted'
                   }`}
                 />
