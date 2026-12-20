@@ -183,6 +183,17 @@ export default function LibraryPanel({
   const isTempView = effectiveKey === TEMP_KEY
   // Buscar en toda la biblioteca no aplica a Temporales (no forman parte de ella).
   const searchingAll = Boolean(normalizedSearch) && searchScope === 'all' && !isTempView
+  // Texto normalizado de cada canción, calculado una vez (no en cada tecla).
+  const haystackCache = useMemo(() => new Map(), [metadataByPath])
+  const haystackOf = useCallback((file) => {
+    let haystack = haystackCache.get(file.path)
+    if (haystack === undefined) {
+      const metadata = metadataByPath?.[file.path] || {}
+      haystack = normalizeSearchText(`${file.path} ${metadata.trackName || ''} ${metadata.artists || ''}`)
+      haystackCache.set(file.path, haystack)
+    }
+    return haystack
+  }, [haystackCache, metadataByPath])
   const viewFiles = useMemo(() => {
     const files = effectiveKey === TEMP_KEY
       ? tempFiles
@@ -192,11 +203,10 @@ export default function LibraryPanel({
     // sin distinguir mayúsculas ni acentos.
     const words = normalizedSearch.split(' ')
     return files.filter((file) => {
-      const metadata = metadataByPath?.[file.path] || {}
-      const haystack = normalizeSearchText(`${file.path} ${metadata.trackName || ''} ${metadata.artists || ''}`)
+      const haystack = haystackOf(file)
       return words.every((word) => haystack.includes(word))
     })
-  }, [tree, tempFiles, effectiveKey, normalizedSearch, searchingAll, metadataByPath])
+  }, [tree, tempFiles, effectiveKey, normalizedSearch, searchingAll, haystackOf])
 
   // Escape quita la selección.
   useEffect(() => {

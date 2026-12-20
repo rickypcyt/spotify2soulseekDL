@@ -1,4 +1,5 @@
 import { Clock3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Trash2, X } from 'lucide-react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
 import FallbackImage from './FallbackImage'
@@ -15,6 +16,8 @@ import {
   playlistOf,
 } from '../utils/libraryView'
 
+const ROW_BATCH = 120
+
 function Cover({ src, srcs, size = 40, className = '' }) {
   return (
     <FallbackImage
@@ -27,6 +30,55 @@ function Cover({ src, srcs, size = 40, className = '' }) {
         </span>
       )}
     />
+  )
+}
+
+/**
+ * Campo de búsqueda con estado propio: lo que se escribe aparece al instante y
+ * el filtrado de la lista va en una transición de baja prioridad, así teclear
+ * nunca espera a que se repinte la biblioteca.
+ */
+function SearchField({ value, onChange, placeholder }) {
+  const [draft, setDraft] = useState(value)
+  const sentRef = useRef(value)
+  // Si el valor cambia desde fuera (p. ej. al abrir otra playlist), se adopta.
+  useEffect(() => {
+    if (value !== sentRef.current) {
+      sentRef.current = value
+      setDraft(value)
+    }
+  }, [value])
+  const update = (next) => {
+    setDraft(next)
+    sentRef.current = next
+    startTransition(() => onChange(next))
+  }
+  return (
+    <>
+      <input
+        value={draft}
+        onChange={(event) => update(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && draft) {
+            event.stopPropagation()
+            update('')
+          }
+        }}
+        placeholder={placeholder}
+        aria-label="Buscar canciones"
+        className="input-bare min-w-0 flex-1 bg-transparent py-0.5 text-sm text-fg placeholder-dim outline-none"
+      />
+      {draft && (
+        <button
+          type="button"
+          onClick={() => update('')}
+          aria-label="Borrar búsqueda"
+          className="btn-icon shrink-0 !p-0.5 text-dim hover:text-fg"
+        >
+          <X size={14} />
+        </button>
+      )}
+    </>
   )
 }
 
@@ -66,6 +118,27 @@ export default function LibraryTrackList({
   headerActions = null,
 }) {
   const player = usePlayerState()
+  // Solo se pintan las primeras filas; el resto entra al acercarse al final con
+  // el scroll. Así filtrar una biblioteca grande no repinta miles de filas.
+  const [rowLimit, setRowLimit] = useState(ROW_BATCH)
+  const listKey = `${viewKey}\n${searchScope}\n${search}`
+  const [limitFor, setLimitFor] = useState(listKey)
+  if (limitFor !== listKey) {
+    setLimitFor(listKey)
+    setRowLimit(ROW_BATCH)
+  }
+  const scrollRef = useRef(null)
+  const sentinelRef = useRef(null)
+  const hasMoreRows = files.length > rowLimit
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    if (!hasMoreRows || !sentinel) return undefined
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setRowLimit((current) => current + ROW_BATCH)
+    }, { root: scrollRef.current, rootMargin: '600px 0px' })
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hasMoreRows, rowLimit])
   const playable = files.filter(isPlayableFile)
   const totalSize = files.reduce((sum, file) => sum + (Number(file.size) || 0), 0)
   const totalDuration = files.reduce((sum, file) => sum + (Number(file.duration) || 0), 0)
@@ -115,29 +188,11 @@ export default function LibraryTrackList({
             </button>
             <div className="flex min-w-0 flex-1 basis-72 items-center gap-2 rounded-full border border-line bg-sunken py-1 pl-3 pr-1 focus-within:border-accent/70 sm:max-w-md">
               <Search size={15} className="shrink-0 text-dim" />
-              <input
+              <SearchField
                 value={search}
-                onChange={(event) => onSearchChange(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape' && search) {
-                    event.stopPropagation()
-                    onSearchChange('')
-                  }
-                }}
+                onChange={onSearchChange}
                 placeholder={searchScope === 'all' ? 'Buscar canción, artista o carpeta…' : 'Buscar en esta lista…'}
-                aria-label="Buscar canciones"
-                className="input-bare min-w-0 flex-1 bg-transparent py-0.5 text-sm text-fg placeholder-dim outline-none"
               />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => onSearchChange('')}
-                  aria-label="Borrar búsqueda"
-                  className="btn-icon shrink-0 !p-0.5 text-dim hover:text-fg"
-                >
-                  <X size={14} />
-                </button>
-              )}
               {searchScope && viewKey !== ALL_KEY && (
                 <div className="flex shrink-0 rounded-full bg-line/60 p-0.5 text-[11px]" role="group" aria-label="Dónde buscar">
                   {[['all', 'Toda'], ['list', 'Esta lista']].map(([value, label]) => (
@@ -178,7 +233,7 @@ export default function LibraryTrackList({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
         {/* Subplaylists de una carpeta */}
         {childKeys.length > 0 && (
           <div className="flex flex-wrap gap-2 border-b border-line p-4">
@@ -210,7 +265,7 @@ export default function LibraryTrackList({
               <span className="hidden text-right lg:block">kbps</span>
               <span className="flex justify-end"><Clock3 size={13} aria-label="Duración" /></span>
             </div>
-            {files.map((file, index) => {
+            {files.slice(0, rowLimit).map((file, index) => {
               const metadata = metadataByPath?.[file.path] || {}
               const title = displayTitle(file, metadata)
               const artist = metadata.artists?.trim() || ''
@@ -334,6 +389,7 @@ export default function LibraryTrackList({
                 </div>
               )
             })}
+            {hasMoreRows && <div ref={sentinelRef} className="h-px" aria-hidden="true" />}
           </div>
         )}
       </div>
