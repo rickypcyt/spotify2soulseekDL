@@ -260,6 +260,11 @@ export default function LibraryPanel({
     } else {
       setSelection(new Set([file.path]))
       setAnchorIndex(index)
+      // Doble click para reproducir
+      if (event.detail === 2 && !isExternal) {
+        const playlistKey = isTempView ? TEMP_PLAYLIST : effectiveKey
+        playerActions.play(viewSourceId, playlistKey, file.path)
+      }
     }
     setActivePath(file.path)
   }
