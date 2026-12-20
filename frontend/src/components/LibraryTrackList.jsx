@@ -2,6 +2,7 @@ import { Clock3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Searc
 import { startTransition, useEffect, useRef, useState } from 'react'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
+import { useKeepScroll } from '../hooks/useKeepScroll'
 import FallbackImage from './FallbackImage'
 import FormatBadge from './FormatBadge'
 import {
@@ -128,6 +129,7 @@ export default function LibraryTrackList({
     setRowLimit(ROW_BATCH)
   }
   const scrollRef = useRef(null)
+  useKeepScroll(scrollRef)
   const sentinelRef = useRef(null)
   const hasMoreRows = files.length > rowLimit
   useEffect(() => {

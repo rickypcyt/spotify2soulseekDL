@@ -1,7 +1,8 @@
 import { ChevronRight, Clock3, Folder, FolderPlus, Inbox, Library, ListMusic, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { FONT_MONO, getFolderStats, isLibraryFileDrag, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
+import { useKeepScroll } from '../hooks/useKeepScroll'
 import { ALL_KEY, ROOT_KEY, TEMP_KEY, dropTargetForKey, keyOfFile, nodeAt, playlistCoverCandidates, playlistOf, readDraggedFiles } from '../utils/libraryView'
 import FallbackImage from './FallbackImage'
 
@@ -64,6 +65,8 @@ export default function LibrarySidebar({
   const [dragOverKey, setDragOverKey] = useState(null)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState(null) // { path, value }
+  const navRef = useRef(null)
+  useKeepScroll(navRef)
 
   const setExpandedPersist = (updater) => {
     setExpanded((current) => {
@@ -316,7 +319,7 @@ export default function LibrarySidebar({
         </form>
       )}
 
-      <nav className="min-h-0 flex-1 overflow-y-auto p-1.5" aria-label="Playlists y carpetas">
+      <nav ref={navRef} className="min-h-0 flex-1 overflow-y-auto p-1.5" aria-label="Playlists y carpetas">
         <ul className="space-y-0.5">
           <li>
             <div className={itemClass(ALL_KEY)}>
