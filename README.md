@@ -6,6 +6,44 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 
 > La aplicación no está afiliada a Spotify ni a Soulseek. Descarga y conserva únicamente contenido que tengas derecho a utilizar.
 
+## Funcionalidades
+
+### Buscar
+
+- **Spotify**: playlists, álbumes, artistas y canciones por enlace, o tus propias playlists iniciando sesión. Cada fuente se abre en su propia pestaña y conserva su progreso.
+- **Soulseek directo**: búsqueda por texto sin pasar por Spotify; las pestañas se titulan con lo buscado.
+- **YouTube y SoundCloud**: para lo que no está en Soulseek, con conversión automática a FLAC.
+- **Carpetas de usuarios**: abrir la carpeta de la que viene un archivo, guardarla y volver a ella para escuchar o descargar más.
+
+### Elegir el archivo correcto
+
+- **Mejor resultado automático**: sin duplicados, comprobando duración y título, con ranking por calidad, velocidad o equilibrado, y las mejores fuentes destacadas.
+- **Filtros de formato**: MP3, WAV, AIFF y FLAC, cada uno con su color.
+- **Preview antes de guardar**: varios a la vez, con estado en vivo (en cola, conectando, descargando, usuario offline…).
+- **Comprobar en Spotify**: un botón busca el archivo en Spotify por artista y título y abre el embed para comparar.
+
+### Descargar en lote
+
+- **Descargas por lotes con fallback**: playlists enteras; si una fuente falla, se prueba la siguiente.
+- **Revisión rápida**: repasar las descargas una a una con el teclado (Enter = guardar, Supr = eliminar, → = después).
+- **Transferencias en vivo** y riel verde en las pistas ya descargadas.
+
+### Biblioteca para DJs
+
+- **Playlists como carpetas**: crear, renombrar, reordenar, borrar y mover pistas; los archivos siguen siendo archivos normales.
+- **Reproductor integrado**: barra estilo Spotify con shuffle y scrubber; play directo desde la portada de cada playlist.
+- **Buscador global** en toda la biblioteca, con formato, BPM y origen en Soulseek de cada pista.
+- **BPM**: desde Deezer o analizando el audio; corregir mitad/doble, escribirlo a mano o tap tempo.
+- **Corrector de metadata**: completa título, artista, álbum y portada desde Spotify, con vista previa de los cambios.
+- **Portadas**: elegir e incrustar artwork en MP3, FLAC, M4A/MP4 y OGG/Opus; lightbox a tamaño completo.
+
+### Además
+
+- Todo corre en tu PC; las contraseñas se guardan en el almacén de credenciales de Windows.
+- Auto-actualización con un clic.
+- Comprobación de conexión con la red de Soulseek y visor de logs.
+- Ventana propia (WebView2) o navegador, con icono en la bandeja del sistema e inicio con Windows opcional.
+
 ## Uso (Windows)
 
 1. Entra en <https://spotify2soulseek-dl.vercel.app/> y pulsa **Descargar (ZIP)**.
