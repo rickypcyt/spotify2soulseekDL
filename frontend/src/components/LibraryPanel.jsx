@@ -15,7 +15,8 @@ import { buildPlaylists } from '../player/buildPlaylists'
 import { normalizeSearchText } from '../utils/spotify'
 import { usePlayerState } from '../player/usePlayer'
 import { FONT_MONO, buildFolderTree } from '../constants'
-import { ALL_KEY, ROOT_KEY, TEMP_KEY, TEMP_PLAYLIST, TEMP_SOURCE, childFolders, collectFiles, filesForKey, nodeAt } from '../utils/libraryView'
+import { ALL_KEY, ROOT_KEY, TEMP_KEY, TEMP_PLAYLIST, TEMP_SOURCE, childFolders, collectFiles, filesForKey, keyOfFile, labelForKey, nodeAt } from '../utils/libraryView'
+import { readSort, saveSort, sortFiles } from '../utils/libraryColumns'
 
 const VIEW_KEY = 'soulseek.library.view'
 const SIDEBAR_W_KEY = 'soulseek.library.sidebarWidth'
@@ -99,6 +100,13 @@ export default function LibraryPanel({
   const [search, setSearch] = useState('')
   // Dónde busca el buscador: la lista abierta o toda la biblioteca.
   const [searchScope, setSearchScope] = useState('all')
+  // Orden de la tabla (clic en una cabecera): se aplica aquí para que Shift+clic
+  // seleccione el mismo tramo que se ve.
+  const [sort, setSortState] = useState(readSort)
+  const setSort = useCallback((next) => {
+    setSortState(next)
+    saveSort(next)
+  }, [])
   const [selection, setSelection] = useState(() => new Set())
   const [anchorIndex, setAnchorIndex] = useState(null)
   const [activePath, setActivePath] = useState(null)
@@ -198,15 +206,18 @@ export default function LibraryPanel({
     const files = effectiveKey === TEMP_KEY
       ? tempFiles
       : filesForKey(tree, searchingAll ? ALL_KEY : effectiveKey)
-    if (!normalizedSearch) return files
+    const sortMetadata = isExternal || effectiveKey === TEMP_KEY ? undefined : metadataByPath
+    const playlistLabel = (path) => labelForKey(keyOfFile(path))
+    if (!normalizedSearch) return sortFiles(files, sort, sortMetadata, playlistLabel)
     // Cada palabra debe aparecer (en cualquier orden) en título, artistas o ruta;
     // sin distinguir mayúsculas ni acentos.
     const words = normalizedSearch.split(' ')
-    return files.filter((file) => {
+    const found = files.filter((file) => {
       const haystack = haystackOf(file)
       return words.every((word) => haystack.includes(word))
     })
-  }, [tree, tempFiles, effectiveKey, normalizedSearch, searchingAll, haystackOf])
+    return sortFiles(found, sort, sortMetadata, playlistLabel)
+  }, [tree, tempFiles, effectiveKey, normalizedSearch, searchingAll, haystackOf, sort, isExternal, metadataByPath])
 
   // Escape quita la selección.
   useEffect(() => {
@@ -621,6 +632,8 @@ export default function LibraryPanel({
                 searchScope={isTempView ? null : searchScope}
                 onSearchScopeChange={setSearchScope}
                 searchingAll={searchingAll}
+                sort={sort}
+                onSortChange={setSort}
                 onMoveRequest={requestMove}
                 onDeleteRequest={requestDelete}
                 onDeleteFolder={onDeleteFolder}

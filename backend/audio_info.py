@@ -32,6 +32,12 @@ _EMPTY: dict[str, float | int | str | None] = {
     "disc_number": None,
     "label": None,
     "isrc": None,
+    "title": None,
+    "artist": None,
+    "key": None,
+    "comment": None,
+    "remixer": None,
+    "composer": None,
 }
 
 
@@ -48,6 +54,26 @@ def _text(audio, *names: str) -> str | None:
         return tag_field(audio, *names) or None
     except Exception:
         return None
+
+
+def _comment(audio) -> str | None:
+    """Comentario: en ID3 los COMM van con idioma/descripción («COMM::eng»), no por nombre fijo."""
+    tags = getattr(audio, "tags", None)
+    if tags is None:
+        return None
+    try:
+        if hasattr(tags, "getall"):
+            for frame in tags.getall("COMM"):
+                # rekordbox/iTunes guardan cosas internas con descripción (iTunNORM…): solo las vacías.
+                if frame.desc and frame.desc.lower() not in {"comment", "comments"}:
+                    continue
+                text = " ".join(str(t) for t in frame.text).strip()
+                if text:
+                    return text
+            return None
+    except Exception:
+        return None
+    return _text(audio, "COMMENT", "comment", "DESCRIPTION", "©cmt")
 
 
 def _details(audio, info) -> dict[str, int | str | None]:
@@ -72,6 +98,12 @@ def _details(audio, info) -> dict[str, int | str | None]:
         "disc_number": disc,
         "label": _text(audio, "TPUB", "LABEL", "label", "ORGANIZATION", "organization"),
         "isrc": _text(audio, "TSRC", "ISRC", "isrc", "----:com.apple.iTunes:ISRC"),
+        "title": _text(audio, "TIT2", "TITLE", "title", "©nam"),
+        "artist": _text(audio, "TPE1", "ARTIST", "artist", "©ART"),
+        "key": _text(audio, "TKEY", "INITIALKEY", "initialkey", "KEY", "key", "----:com.apple.iTunes:initialkey"),
+        "comment": _comment(audio),
+        "remixer": _text(audio, "TPE4", "REMIXER", "remixer", "MIXARTIST", "----:com.apple.iTunes:REMIXER"),
+        "composer": _text(audio, "TCOM", "COMPOSER", "composer", "©wrt"),
     }
 
 

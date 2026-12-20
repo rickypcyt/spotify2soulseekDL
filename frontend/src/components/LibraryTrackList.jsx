@@ -1,5 +1,6 @@
-import { Clock3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Trash2, X } from 'lucide-react'
-import { startTransition, useEffect, useRef, useState } from 'react'
+import { ChevronDown, ChevronUp, Columns3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Trash2, X } from 'lucide-react'
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
 import { useKeepScroll } from '../hooks/useKeepScroll'
@@ -9,13 +10,23 @@ import {
   ALL_KEY,
   ROOT_KEY,
   TEMP_KEY,
-  displayTitle,
   formatClock,
   formatTotalDuration,
   keyOfFile,
   labelForKey,
   playlistOf,
 } from '../utils/libraryView'
+import {
+  LIBRARY_COLUMNS,
+  MIN_COLUMN_WIDTH,
+  columnWidth,
+  isColumnVisible,
+  nextSort,
+  readColumnPrefs,
+  saveColumnPrefs,
+  trackArtist,
+  trackTitle,
+} from '../utils/libraryColumns'
 
 const ROW_BATCH = 120
 
@@ -94,6 +105,66 @@ function setDragLabel(event, count) {
   setTimeout(() => label.remove(), 0)
 }
 
+/**
+ * Menú de columnas visibles (clic derecho en la cabecera o botón «Columnas»),
+ * como el de rekordbox. Se cierra al hacer clic fuera o con Escape.
+ */
+function ColumnMenu({ position, prefs, available, onToggle, onReset, onClose }) {
+  const menuRef = useRef(null)
+  const [place, setPlace] = useState(position)
+  useLayoutEffect(() => {
+    const menu = menuRef.current
+    if (!menu) return
+    const rect = menu.getBoundingClientRect()
+    setPlace({
+      x: Math.max(8, Math.min(position.x, window.innerWidth - rect.width - 8)),
+      y: Math.max(8, Math.min(position.y, window.innerHeight - rect.height - 8)),
+    })
+  }, [position])
+  useEffect(() => {
+    const onDown = (event) => {
+      if (!menuRef.current?.contains(event.target)) onClose()
+    }
+    // En captura y en window: que Escape no llegue a quitar la selección de la lista.
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [onClose])
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label="Columnas visibles"
+      style={{ left: place.x, top: place.y }}
+      className="fixed z-[80] max-h-[70vh] w-56 overflow-y-auto rounded-lg border border-line bg-surface p-1 text-sm shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+    >
+      <p className="px-2 pb-1 pt-1.5 text-[11px] uppercase tracking-wide text-dim">Columnas</p>
+      {available.map((column) => {
+        const checked = isColumnVisible(column, prefs)
+        return (
+          <label key={column.id} role="menuitemcheckbox" aria-checked={checked} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-fg hover:bg-surface-2">
+            <input type="checkbox" checked={checked} onChange={() => onToggle(column)} className="accent-[rgb(var(--c-accent))]" />
+            {column.label}
+          </label>
+        )
+      })}
+      <div className="my-1 border-t border-line" />
+      <button type="button" onClick={onReset} className="btn-icon w-full rounded-md !px-2 !py-1 text-left text-xs text-muted hover:bg-surface-2 hover:text-fg">
+        Restablecer columnas y anchos
+      </button>
+    </div>,
+    document.body,
+  )
+}
+
 export default function LibraryTrackList({
   viewKey,
   files,
@@ -117,6 +188,8 @@ export default function LibraryTrackList({
   dir = 'downloads', // carpeta de origen de lo que se arrastra ('previews' en Temporales)
   playlistFor = playlistOf,
   headerActions = null,
+  sort = null,
+  onSortChange,
 }) {
   const player = usePlayerState()
   // Solo se pintan las primeras filas; el resto entra al acercarse al final con
@@ -158,10 +231,122 @@ export default function LibraryTrackList({
   }
   const playingHere = playable.some(isPlayingFrom) && player.playing
 
-  // Formato y kbps solo desde lg: en pantallas medianas el título necesita el sitio.
-  const gridCols = showPlaylistColumn
-    ? 'grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,0.6fr)_4.5rem] lg:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,0.6fr)_4.5rem_4rem_4.5rem]'
-    : 'grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] lg:grid-cols-[5.5rem_minmax(0,1fr)_4.5rem_4rem_4.5rem]'
+  // Columnas: anchos arrastrables y visibles elegibles, guardados entre sesiones.
+  const [columnPrefs, setColumnPrefs] = useState(readColumnPrefs)
+  const [columnMenu, setColumnMenu] = useState(null) // { x, y }
+  const resizeRef = useRef(null)
+  const updatePrefs = (update, persist = true) => {
+    setColumnPrefs((current) => {
+      const next = update(current)
+      if (persist) saveColumnPrefs(next)
+      return next
+    })
+  }
+  // «Playlist» solo tiene sentido viendo toda la biblioteca (o buscando en toda).
+  const availableColumns = LIBRARY_COLUMNS.filter((column) => column.id !== 'playlist' || showPlaylistColumn)
+  const columns = availableColumns.filter((column) => isColumnVisible(column, columnPrefs))
+  const ACTIONS_WIDTH = readOnly ? 64 : 112
+  const gridTemplate = `${ACTIONS_WIDTH}px ${columns.map((column) => `${columnWidth(column, columnPrefs)}px`).join(' ')} minmax(0,1fr)`
+  const tableWidth = ACTIONS_WIDTH + columns.reduce((sum, column) => sum + columnWidth(column, columnPrefs), 0) + 32
+  const toggleColumn = (column) => updatePrefs((current) => {
+    const visible = isColumnVisible(column, current)
+    const hidden = current.hidden.filter((id) => id !== column.id)
+    const shown = current.shown.filter((id) => id !== column.id)
+    if (visible) hidden.push(column.id)
+    else shown.push(column.id)
+    return { ...current, hidden, shown }
+  })
+  const resetColumns = () => {
+    updatePrefs(() => ({ widths: {}, hidden: [], shown: [] }))
+    setColumnMenu(null)
+  }
+  const startResize = (event, column) => {
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    resizeRef.current = { id: column.id, startX: event.clientX, startWidth: columnWidth(column, columnPrefs), min: column.min || MIN_COLUMN_WIDTH }
+  }
+  const moveResize = (event) => {
+    const drag = resizeRef.current
+    if (!drag) return
+    const width = Math.max(drag.min, Math.round(drag.startWidth + event.clientX - drag.startX))
+    updatePrefs((current) => ({ ...current, widths: { ...current.widths, [drag.id]: width } }), false)
+  }
+  const endResize = () => {
+    if (!resizeRef.current) return
+    resizeRef.current = null
+    updatePrefs((current) => current)
+  }
+  const resetWidth = (column) => updatePrefs((current) => {
+    const widths = { ...current.widths }
+    delete widths[column.id]
+    return { ...current, widths }
+  })
+  const openColumnMenu = (event) => {
+    event.preventDefault()
+    setColumnMenu({ x: event.clientX, y: event.clientY })
+  }
+
+  const renderCell = (column, file, { title, artist, current, canPlay }) => {
+    const base = 'min-w-0 truncate px-2'
+    const mono = column.mono ? { fontFamily: FONT_MONO } : undefined
+    const align = column.align === 'right' ? 'text-right' : ''
+    switch (column.id) {
+      case 'art':
+        return <span key={column.id} className="flex items-center justify-center px-1"><Cover src={coverFor(file.path)} size={26} className="!rounded" /></span>
+      case 'title':
+        return (
+          <span key={column.id} className={`${base} flex items-center gap-1 !overflow-visible`}>
+            <span className={`min-w-0 flex-1 truncate font-medium ${current ? 'text-accent' : 'text-fg'}`} title={`${title}\n${file.path}`}>{title}</span>
+            {onShowDetails && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onShowDetails(file, rowIndexOf(file))
+                }}
+                onDoubleClick={(event) => event.stopPropagation()}
+                title="Mostrar detalles"
+                aria-label={`Mostrar detalles de ${title}`}
+                className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full !p-0 text-muted transition-opacity hover:text-fg focus-visible:opacity-100 md:opacity-0 md:group-hover/row:opacity-100"
+              >
+                <Info size={14} />
+              </button>
+            )}
+          </span>
+        )
+      case 'artist':
+        return <span key={column.id} className={`${base} text-muted`} title={artist}>{artist || (canPlay ? '' : 'No es audio')}</span>
+      case 'playlist':
+        return (
+          <span key={column.id} className={base}>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                onOpenChild(keyOfFile(file.path))
+              }}
+              className="btn-icon max-w-full truncate !p-0 text-left text-muted hover:text-fg hover:underline"
+            >
+              {labelForKey(keyOfFile(file.path))}
+            </button>
+          </span>
+        )
+      case 'format': {
+        const extension = (file.name.split('.').pop() || '').toUpperCase()
+        return <span key={column.id} className={`${base} flex items-center`}>{extension && <FormatBadge ext={extension} size="sm" />}</span>
+      }
+      case 'duration':
+        return <span key={column.id} className={`${base} ${align} text-muted`} style={mono}>{formatClock(file.duration)}</span>
+      default: {
+        const text = column.text ? column.text(file) : ''
+        return <span key={column.id} className={`${base} ${align} ${column.id === 'bpm' || column.id === 'key' ? 'text-fg' : 'text-muted'}`} style={mono} title={text}>{text}</span>
+      }
+    }
+  }
+  const visibleRows = files.slice(0, rowLimit)
+  const indexByPath = new Map(visibleRows.map((file, index) => [file.path, index]))
+  const rowIndexOf = (file) => indexByPath.get(file.path) ?? 0
 
   return (
     <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
@@ -235,10 +420,10 @@ export default function LibraryTrackList({
         </div>
       </header>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
         {/* Subplaylists de una carpeta */}
         {childKeys.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-b border-line p-4">
+          <div className="sticky left-0 flex w-full flex-wrap gap-2 border-b border-line p-4">
             {childKeys.map((key) => (
               <button
                 key={key}
@@ -253,29 +438,82 @@ export default function LibraryTrackList({
         )}
 
         {files.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-muted">
+          <div className="sticky left-0 flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-muted">
             <ListMusic size={28} className="text-dim" />
             {search ? 'Nada coincide con la búsqueda.' : isTemp ? 'No hay archivos temporales. Aquí aparecen las previews y descargas que aún no has guardado en una playlist.' : readOnly ? 'No hay audio aquí.' : 'Esta lista está vacía. Arrastra canciones a su nombre en el panel izquierdo.'}
           </div>
         ) : (
-          <div role="grid" aria-label={`Canciones de ${labelForKey(viewKey)}`} aria-multiselectable="true">
-            <div role="row" className={`sticky top-0 z-10 grid ${gridCols} items-center gap-3 border-b border-line bg-surface px-4 py-2 text-[11px] uppercase tracking-wide text-muted`}>
-              <span className="text-right">#</span>
-              <span>Título</span>
-              {showPlaylistColumn && <span>Playlist</span>}
-              <span className="hidden lg:block">Formato</span>
-              <span className="hidden text-right lg:block">kbps</span>
-              <span className="flex justify-end"><Clock3 size={13} aria-label="Duración" /></span>
+          <div role="grid" aria-label={`Canciones de ${labelForKey(viewKey)}`} aria-multiselectable="true" style={{ minWidth: tableWidth }} className="text-[13px]">
+            <div
+              role="row"
+              onContextMenu={openColumnMenu}
+              style={{ gridTemplateColumns: gridTemplate }}
+              className="sticky top-0 z-10 grid h-8 items-stretch border-b border-line bg-surface-2 pl-2 text-[11px] font-medium text-muted"
+            >
+              <span role="columnheader" className="flex items-center gap-1 pl-1">
+                <span className="w-7 text-right">#</span>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect()
+                    setColumnMenu({ x: rect.left, y: rect.bottom + 4 })
+                  }}
+                  title="Elegir columnas (también con clic derecho en la cabecera)"
+                  aria-label="Elegir columnas"
+                  className="btn-icon flex h-6 w-6 items-center justify-center !p-0 text-dim hover:text-fg"
+                >
+                  <Columns3 size={13} />
+                </button>
+              </span>
+              {columns.map((column) => {
+                const sorted = sort?.id === column.id ? sort.dir : null
+                const sortable = column.sortable !== false && onSortChange
+                return (
+                  <span
+                    key={column.id}
+                    role="columnheader"
+                    aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
+                    className="relative flex min-w-0 items-center border-l border-line/70"
+                  >
+                    <button
+                      type="button"
+                      disabled={!sortable}
+                      onClick={() => onSortChange(nextSort(sort, column.id))}
+                      title={sortable ? `Ordenar por ${column.label.toLowerCase()}` : column.label}
+                      className={`btn-icon flex h-full min-w-0 flex-1 items-center gap-1 !rounded-none !px-2 !py-0 hover:bg-line/40 hover:text-fg disabled:hover:bg-transparent ${column.align === 'right' ? 'justify-end' : ''} ${sorted ? 'text-accent' : ''}`}
+                    >
+                      <span className="truncate">{column.short ?? column.label}</span>
+                      {sorted === 'asc' && <ChevronUp size={12} className="shrink-0" />}
+                      {sorted === 'desc' && <ChevronDown size={12} className="shrink-0" />}
+                    </button>
+                    {!column.fixed && (
+                      <span
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label={`Ancho de ${column.label}`}
+                        title="Arrastra para cambiar el ancho · doble clic para restablecerlo"
+                        onPointerDown={(event) => startResize(event, column)}
+                        onPointerMove={moveResize}
+                        onPointerUp={endResize}
+                        onPointerCancel={endResize}
+                        onDoubleClick={() => resetWidth(column)}
+                        onClick={(event) => event.stopPropagation()}
+                        className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize touch-none after:absolute after:left-1/2 after:top-1.5 after:bottom-1.5 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-accent"
+                      />
+                    )}
+                  </span>
+                )
+              })}
+              <span />
             </div>
-            {files.slice(0, rowLimit).map((file, index) => {
+            {visibleRows.map((file, index) => {
               const metadata = metadataByPath?.[file.path] || {}
-              const title = displayTitle(file, metadata)
-              const artist = metadata.artists?.trim() || ''
+              const title = trackTitle(file, metadata)
+              const artist = trackArtist(file, metadata)
               const selected = selection.has(file.path)
               const current = isPlayingFrom(file)
               const playingNow = current && player.playing
               const canPlay = isPlayableFile(file)
-              const extension = (file.name.split('.').pop() || '').toUpperCase()
               return (
                 <div
                   key={file.path}
@@ -294,12 +532,13 @@ export default function LibraryTrackList({
                     if (event.key === 'Enter' && canPlay) playFile(file)
                   }}
                   tabIndex={0}
-                  className={`group/row grid ${gridCols} cursor-default items-center gap-3 px-4 py-1.5 text-sm outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent/60 ${
-                    selected ? 'bg-line' : 'hover:bg-surface-2'
+                  style={{ gridTemplateColumns: gridTemplate }}
+                  className={`group/row grid h-9 cursor-default items-center pl-2 outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent/60 ${
+                    selected ? 'bg-line' : index % 2 ? 'bg-sunken/40 hover:bg-surface-2' : 'hover:bg-surface-2'
                   } ${readOnly ? '' : 'active:cursor-grabbing'}`}
                 >
-                  <span className="flex h-8 items-center gap-0.5">
-                    <span className={`w-5 shrink-0 text-right text-xs tabular-nums ${current ? 'text-accent' : 'text-muted'}`} style={{ fontFamily: FONT_MONO }}>
+                  <span className="flex h-full items-center gap-0.5 pl-1">
+                    <span className={`w-7 shrink-0 text-right text-xs tabular-nums ${current ? 'text-accent' : 'text-dim'}`} style={{ fontFamily: FONT_MONO }}>
                       {playingNow ? '♪' : index + 1}
                     </span>
                     {canPlay && (
@@ -311,67 +550,13 @@ export default function LibraryTrackList({
                         }}
                         title={playingNow ? 'Pausar' : 'Reproducir'}
                         aria-label={`${playingNow ? 'Pausar' : 'Reproducir'} ${title}`}
-                        className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center !p-0 text-muted transition-colors hover:text-fg"
+                        className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted transition-colors hover:text-fg"
                       >
-                        {playingNow ? <Pause size={15} fill="currentColor" strokeWidth={0} /> : <Play size={15} fill="currentColor" strokeWidth={0} />}
+                        {playingNow ? <Pause size={14} fill="currentColor" strokeWidth={0} /> : <Play size={14} fill="currentColor" strokeWidth={0} />}
                       </button>
                     )}
                     {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onDeleteRequest(selected ? [...selection] : [file.path])
-                        }}
-                        title="Borrar"
-                        aria-label={`Borrar ${title}`}
-                        className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center !p-0 text-muted transition-colors hover:text-red-300"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </span>
-                  <span className="flex min-w-0 items-center gap-3">
-                    <Cover src={coverFor(file.path)} size={40} />
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate font-medium ${current ? 'text-accent' : 'text-fg'}`} title={file.path}>{title}</span>
-                      <span className="block truncate text-xs text-muted">{artist || (canPlay ? 'Artista desconocido' : 'No es audio')}</span>
-                    </span>
-                    {onShowDetails && (
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onShowDetails(file, index)
-                        }}
-                        onDoubleClick={(event) => event.stopPropagation()}
-                        title="Mostrar detalles"
-                        aria-label={`Mostrar detalles de ${title}`}
-                        className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-full !p-0 text-muted transition-opacity hover:text-fg focus-visible:opacity-100 md:opacity-0 md:group-hover/row:opacity-100"
-                      >
-                        <Info size={15} />
-                      </button>
-                    )}
-                  </span>
-                  {showPlaylistColumn && (
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onOpenChild(keyOfFile(file.path))
-                      }}
-                      className="btn-icon min-w-0 truncate !p-0 text-left text-xs text-muted hover:text-fg hover:underline"
-                    >
-                      {labelForKey(keyOfFile(file.path))}
-                    </button>
-                  )}
-                  <span className="hidden lg:block">{extension && <FormatBadge ext={extension} size="sm" />}</span>
-                  <span className="hidden text-right text-xs text-muted lg:block" style={{ fontFamily: FONT_MONO }}>
-                    {file.bitrate ? Math.round(file.bitrate / 1000) : ''}
-                  </span>
-                  <span className="flex items-center justify-end gap-1 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
-                    {!readOnly && (
-                      <span className="flex items-center">
+                      <>
                         <button
                           type="button"
                           onClick={(event) => {
@@ -380,14 +565,27 @@ export default function LibraryTrackList({
                           }}
                           title={isTemp ? 'Guardar en una playlist' : 'Mover a otra playlist'}
                           aria-label={`Mover ${title}`}
-                          className="btn-icon flex h-7 w-7 items-center justify-center !p-0 text-muted transition-colors hover:text-fg"
+                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted opacity-0 transition-opacity hover:text-fg focus-visible:opacity-100 group-hover/row:opacity-100"
                         >
-                          <FolderInput size={14} />
+                          <FolderInput size={13} />
                         </button>
-                      </span>
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            onDeleteRequest(selected ? [...selection] : [file.path])
+                          }}
+                          title="Borrar"
+                          aria-label={`Borrar ${title}`}
+                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted opacity-0 transition-opacity hover:text-red-300 focus-visible:opacity-100 group-hover/row:opacity-100"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
                     )}
-                    <span>{formatClock(file.duration)}</span>
                   </span>
+                  {columns.map((column) => renderCell(column, file, { title, artist, current, canPlay }))}
+                  <span />
                 </div>
               )
             })}
@@ -397,8 +595,18 @@ export default function LibraryTrackList({
       </div>
       {!readOnly && files.length > 0 && (
         <p className="border-t border-line px-4 py-2 text-[11px] text-dim">
-          Clic para ver detalles · Ctrl/Shift para elegir varias · doble clic para reproducir · arrastra a una playlist de la izquierda para {isTemp ? 'guardarla' : 'mover'}
+          Clic para ver detalles · Ctrl/Shift para elegir varias · doble clic para reproducir · arrastra a una playlist de la izquierda para {isTemp ? 'guardarla' : 'mover'} · clic en una cabecera para ordenar, arrastra su borde para cambiar el ancho y clic derecho para elegir columnas
         </p>
+      )}
+      {columnMenu && (
+        <ColumnMenu
+          position={columnMenu}
+          prefs={columnPrefs}
+          available={availableColumns}
+          onToggle={toggleColumn}
+          onReset={resetColumns}
+          onClose={() => setColumnMenu(null)}
+        />
       )}
     </section>
   )
