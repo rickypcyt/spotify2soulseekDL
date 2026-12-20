@@ -672,6 +672,7 @@ export default function SearchResults({
         onQuickSavePreview={onQuickSavePreview}
         onDiscardPreview={onDiscardPreview}
         storedFileStreamUrl={storedFileStreamUrl}
+        libraryNames={libraryNames}
       />
     </>
   )

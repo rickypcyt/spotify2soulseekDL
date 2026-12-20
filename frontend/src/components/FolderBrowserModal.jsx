@@ -5,12 +5,13 @@ import AudioPlayer from './AudioPlayer'
 import PreviewButton from './PreviewButton'
 import { SpotifyLookupButton, SpotifyLookupPanel, useSpotifyLookups } from './SpotifyLookup'
 import { Chip } from './ui'
+import InLibraryBadge from './InLibraryBadge'
 import { apiUrl, requestJson } from '../api/client'
 import { FONT_MONO, formatResultDuration, formatSize } from '../constants'
 import { extOf } from '../utils/resultPicker'
 import FormatBadge from './FormatBadge'
 import { cachedNotice, removeFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
-import { previewHint, previewStatusLabel, qualityTier } from '../utils/resultFormat'
+import { fileStem, previewHint, previewStatusLabel, qualityTier } from '../utils/resultFormat'
 
 const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'aiff', 'aif', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'ape', 'wv', 'wma'])
 
@@ -33,6 +34,7 @@ export default function FolderBrowserModal({
   onQuickSavePreview,
   onDiscardPreview,
   storedFileStreamUrl,
+  libraryNames,
 }) {
   const [state, setState] = useState({ loading: true, error: '', files: [], locked: false })
   const [reloadKey, setReloadKey] = useState(0)
@@ -81,6 +83,8 @@ export default function FolderBrowserModal({
 
   const audioFiles = state.files.filter((file) => AUDIO_EXTS.has(extOf(file)))
   const otherCount = state.files.length - audioFiles.length
+  const isInLibrary = (file) => Boolean(libraryNames?.size) && libraryNames.has(fileStem(file.filename))
+  const inLibraryCount = audioFiles.filter(isInLibrary).length
   const folderLabel = target.directory.split(/[\\/]/).filter(Boolean).slice(-2).join(' / ')
   const saved = savedFolders.some((folder) => folder.username === target.username && folder.directory === target.directory)
   const toggleSaved = () => {
@@ -124,6 +128,11 @@ export default function FolderBrowserModal({
             <p className="mt-1 truncate text-xs text-muted" style={{ fontFamily: FONT_MONO }} title={target.directory}>
               {target.username} · {target.directory}
             </p>
+            {inLibraryCount > 0 && (
+              <p className="mt-1 text-xs text-emerald-400">
+                {inLibraryCount === audioFiles.length ? 'Todo en tu biblioteca' : `${inLibraryCount} de ${audioFiles.length} ya en tu biblioteca`}
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <button
@@ -191,10 +200,11 @@ export default function FolderBrowserModal({
               const ext = extOf(file)
               const duration = formatResultDuration(file)
               const transferring = preview && ['encolando', 'descargando'].includes(preview.state)
+              const inLibrary = isInLibrary(file) || Boolean(preview?.savedPath)
               return (
                 <div
                   key={key}
-                  className={`px-6 py-2.5 transition-colors ${isOrigin ? 'border-l-2 border-l-accent bg-accent/[0.04]' : preview ? 'bg-surface-2' : 'hover:bg-surface-2'}`}
+                  className={`px-6 py-2.5 transition-colors ${isOrigin ? 'border-l-2 border-l-accent bg-accent/[0.04]' : inLibrary ? 'border-l-2 border-l-emerald-400/60 bg-emerald-400/[0.04]' : preview ? 'bg-surface-2' : 'hover:bg-surface-2'}`}
                 >
                   <div className="flex items-start gap-2.5">
                     <div className={`flex w-16 shrink-0 flex-col items-center gap-1 pt-0.5 leading-tight ${quality.text}`} style={{ fontFamily: FONT_MONO }} title={quality.label}>
@@ -208,6 +218,7 @@ export default function FolderBrowserModal({
                       <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted tabular-nums" style={{ fontFamily: FONT_MONO }}>
                         {file.size ? <span>{formatSize(file.size)}</span> : null}
                         {duration && <span>{duration}</span>}
+                        {inLibrary && <InLibraryBadge />}
                         {isOrigin && <span className="text-accent">resultado de la búsqueda</span>}
                         {file.isLocked && <span className="text-amber-300">bloqueado</span>}
                       </p>

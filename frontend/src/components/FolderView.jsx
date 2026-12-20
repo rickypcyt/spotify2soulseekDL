@@ -7,11 +7,12 @@ import AudioPlayer from './AudioPlayer'
 import PreviewButton from './PreviewButton'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import { Chip } from './ui'
+import InLibraryBadge from './InLibraryBadge'
 import { SpotifyLookupPanel } from './SpotifyLookup'
 import { EmbedLookupButton, EmbedLookupPanel, YouTubeAutoEmbed, useEmbedLookups } from './EmbedLookup'
 import { cachedNotice } from '../hooks/useSavedFolders'
 import { extOf } from '../utils/resultPicker'
-import { previewHint, previewStatusLabel, spotifyGuessFor } from '../utils/resultFormat'
+import { fileStem, previewHint, previewStatusLabel, spotifyGuessFor } from '../utils/resultFormat'
 
 const AUDIO_EXTS = new Set(['mp3', 'flac', 'wav', 'aiff', 'aif', 'm4a', 'aac', 'ogg', 'opus', 'alac', 'ape', 'wv', 'wma'])
 const MATCH_BATCH = 40
@@ -37,7 +38,7 @@ function Cover({ src }) {
 // backend; si no, del nombre del archivo), el nombre original, y botones para escuchar
 // la canción en Spotify, YouTube o SoundCloud con su reproductor.
 export default function FolderView({
-  source, username, directory, query, folderName = '', localPlaylists = [], downloads, storedFileStreamUrl, onBack, onSearchExternal,
+  source, username, directory, query, folderName = '', localPlaylists = [], downloads, storedFileStreamUrl, libraryNames, onBack, onSearchExternal,
 }) {
   const [state, setState] = useState({ loading: true, error: '', files: [] })
   const [reloadKey, setReloadKey] = useState(0)
@@ -159,9 +160,12 @@ export default function FolderView({
       coverUrl: match?.cover_url || preview.coverUrl,
     }, folder)
   }
+  const isInLibrary = (file) => Boolean(libraryNames?.size) && libraryNames.has(fileStem(file.filename))
+  const inLibraryCount = tracks.filter(({ file }) => isInLibrary(file)).length
+  // «Descargar todas» se salta lo que ya está en la biblioteca.
   const pendingTracks = tracks.filter(({ file }) => {
     const preview = previews[`${file.username}|${file.filename}`]
-    return !file.isLocked && (!preview || preview.error)
+    return !file.isLocked && !isInLibrary(file) && (!preview || preview.error)
   })
   const downloadAll = () => pendingTracks.forEach(({ file }) => downloads.startPreview(file, -1))
 
@@ -187,6 +191,11 @@ export default function FolderView({
           <h2 className="truncate text-lg font-semibold text-fg" title={directory || query}>{folderLabel}</h2>
           <p className="text-xs text-muted">
             {source === 'soulseek' ? `@${username}` : `${source === 'youtube' ? 'YouTube' : 'SoundCloud'}`}
+            {inLibraryCount > 0 && (
+              <span className="ml-2 text-emerald-400">
+                · {inLibraryCount === tracks.length ? 'todo en tu biblioteca' : `${inLibraryCount} de ${tracks.length} en tu biblioteca`}
+              </span>
+            )}
           </p>
         </div>
         <button
@@ -237,8 +246,14 @@ export default function FolderView({
             const previewKey = `${file.username}|${file.filename}`
             const preview = previews[previewKey]
             const transferring = preview && ['encolando', 'descargando'].includes(preview.state)
+            const inLibrary = isInLibrary(file) || Boolean(preview?.savedPath)
             return (
-              <div key={key} className="rounded-lg border border-line bg-sunken p-3 transition-colors hover:border-line-strong">
+              <div
+                key={key}
+                className={`rounded-lg border p-3 transition-colors ${inLibrary
+                  ? 'border-emerald-400/30 bg-emerald-400/[0.04] hover:border-emerald-400/50'
+                  : 'border-line bg-sunken hover:border-line-strong'}`}
+              >
                 <div className="mb-2 flex gap-3">
                   <Cover src={match?.cover_url} />
                   <div className="min-w-0 flex-1">
@@ -251,6 +266,7 @@ export default function FolderView({
                       {original}
                     </p>
                   </div>
+                  {inLibrary && <InLibraryBadge className="self-start" />}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <FormatBadge ext={ext} size="sm" />

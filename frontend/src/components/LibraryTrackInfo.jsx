@@ -1,5 +1,7 @@
-import { FolderInput, FolderOpen, ImagePlus, Music, Pause, Play, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { Bookmark, BookmarkCheck, Check, Copy, FolderInput, FolderOpen, ImagePlus, Music, Pause, Play, Trash2, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { requestJson } from '../api/client'
+import { removeFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
 import { TEMP_KEY, TEMP_PLAYLIST, displayTitle, formatClock, keyOfFile, labelForKey, playlistOf } from '../utils/libraryView'
@@ -58,6 +60,81 @@ function TrackDetails({ file, artist }) {
         </div>
       ))}
     </dl>
+  )
+}
+
+/** De dónde salió el archivo en Soulseek (usuario y ruta remota), si se sabe. */
+function SoulseekSource({ path }) {
+  const [source, setSource] = useState(undefined) // undefined: cargando · null: sin dato
+  const [copied, setCopied] = useState(false)
+  const { folders: savedFolders } = useSavedFolders()
+
+  useEffect(() => {
+    let cancelled = false
+    setSource(undefined)
+    setCopied(false)
+    requestJson(`/api/library/source?path=${encodeURIComponent(path)}`)
+      .then((data) => { if (!cancelled) setSource(data?.source || null) })
+      .catch(() => { if (!cancelled) setSource(null) })
+    return () => { cancelled = true }
+  }, [path])
+
+  if (!source) return null
+  const folder = source.remote_folder || ''
+  const fileName = String(source.remote_path || '').split(/[\\/]/).pop()
+  const folderLabel = folder.split(/[\\/]/).filter(Boolean).slice(-2).join(' / ')
+  const target = { username: source.username, directory: folder }
+  const saved = savedFolders.some((item) => item.username === source.username && item.directory === folder)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(source.remote_path)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch { /* sin portapapeles */ }
+  }
+
+  return (
+    <div className="rounded-lg border border-line bg-sunken px-3.5 py-3 text-sm">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className="text-xs uppercase tracking-wide text-dim">Origen en Soulseek</span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={copy}
+            title="Copiar la ruta remota"
+            aria-label="Copiar la ruta remota"
+            className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:bg-line hover:text-fg"
+          >
+            {copied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+          </button>
+          {folder && (
+            <button
+              type="button"
+              onClick={() => (saved ? removeFolder(target) : saveFolder({ ...target, name: folderLabel }))}
+              aria-pressed={saved}
+              title={saved ? 'Quitar de Carpetas guardadas' : 'Guardar esta carpeta en «Carpetas»'}
+              className={`btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 hover:bg-line ${saved ? 'text-accent' : 'text-muted hover:text-fg'}`}
+            >
+              {saved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+            </button>
+          )}
+        </div>
+      </div>
+      <p className="text-fg">@{source.username}</p>
+      {folder && (
+        <p className="mt-1 break-words text-xs text-muted [overflow-wrap:anywhere]" style={{ fontFamily: FONT_MONO }} title={folder}>
+          {folder}
+        </p>
+      )}
+      {fileName && (
+        <p className="mt-0.5 break-words text-xs text-dim [overflow-wrap:anywhere]" style={{ fontFamily: FONT_MONO }}>
+          {fileName}
+        </p>
+      )}
+      {source.downloaded_at && (
+        <p className="mt-1.5 text-[11px] text-dim">Descargado {formatAdded(Date.parse(source.downloaded_at) / 1000) || source.downloaded_at}</p>
+      )}
+    </div>
   )
 }
 
@@ -203,6 +280,8 @@ export default function LibraryTrackInfo({
         </div>
 
         <TrackDetails file={file} artist={artist} />
+
+        {!readOnly && !temp && <SoulseekSource path={file.path} />}
 
         <button
           type="button"

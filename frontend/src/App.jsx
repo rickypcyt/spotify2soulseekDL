@@ -3,6 +3,7 @@ import { ToastContainer, toast } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import { apiUrl, request, requestJson } from './api/client'
 import { SESSION_TABS, TAB_PATHS } from './utils/tabs'
+import { fileStem } from './utils/resultFormat'
 import AppNavbar from './components/AppNavbar'
 import LibraryPanel from './components/LibraryPanel'
 import PlaylistPicker from './components/PlaylistPicker'
@@ -573,6 +574,9 @@ function App() {
     [diagnostics]
   )
   const libraryFolders = useMemo(() => diagnostics?.download_directories || [], [diagnostics])
+  // Nombres (sin extensión) de la biblioteca: marcan en las carpetas lo ya descargado.
+  const libraryStemKey = libraryFiles.map((file) => fileStem(file.path)).filter(Boolean).join('|')
+  const libraryNames = useMemo(() => new Set(libraryStemKey ? libraryStemKey.split('|') : []), [libraryStemKey])
   const localPlaylistNames = [...new Set([
     ...libraryFolders,
     ...libraryFiles.map((file) => file.path),
@@ -736,6 +740,7 @@ function App() {
             localPlaylists={localPlaylists}
             fetchDiagnostics={fetchDiagnostics}
             storedFileStreamUrl={storedFileStreamUrl}
+            libraryNames={libraryNames}
             onSearchSoulseek={(query) => {
               setActiveKeyFor('soulseek', null)
               setInputFor('soulseek', query)

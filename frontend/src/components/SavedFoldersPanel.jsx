@@ -9,7 +9,7 @@ const NO_TRACKS = []
 
 // Sección «Carpetas»: carpetas guardadas de Soulseek, YouTube y SoundCloud.
 // El panel queda montado aunque cambies de sección: las descargas siguen.
-export default function SavedFoldersPanel({ localPlaylists = [], onSearchSoulseek, onSearchExternal, fetchDiagnostics, storedFileStreamUrl }) {
+export default function SavedFoldersPanel({ localPlaylists = [], onSearchSoulseek, onSearchExternal, fetchDiagnostics, storedFileStreamUrl, libraryNames }) {
   const { folders, loaded } = useSavedFolders()
   const downloads = usePreview({
     tracks: NO_TRACKS,
@@ -43,6 +43,7 @@ export default function SavedFoldersPanel({ localPlaylists = [], onSearchSoulsee
         localPlaylists={localPlaylists}
         downloads={downloads}
         storedFileStreamUrl={storedFileStreamUrl}
+        libraryNames={libraryNames}
         onBack={() => setViewFolder(null)}
         onSearchSoulseek={onSearchSoulseek || (() => {})}
         onSearchExternal={onSearchExternal || (() => {})}
