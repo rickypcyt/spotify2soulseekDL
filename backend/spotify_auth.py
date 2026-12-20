@@ -587,6 +587,9 @@ class SpotifyAuthManager:
                         "owner": owner.get("display_name") or owner.get("id") or "",
                         "image": best_image_url(images),
                         "track_count": tracks_info.get("total") if isinstance(tracks_info, dict) else None,
+                        # Spotify devuelve la biblioteca de la más reciente a la más
+                        # antigua (creada o añadida): guardamos ese orden.
+                        "position": len(playlists),
                     })
                 if not response.get("next"):
                     break

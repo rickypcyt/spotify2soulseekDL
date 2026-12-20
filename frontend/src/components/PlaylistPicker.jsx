@@ -20,6 +20,43 @@ function readStoredGroup() {
   }
 }
 
+const SORTS = [
+  ['recent', 'Más recientes'],
+  ['oldest', 'Más antiguas'],
+  ['name', 'Nombre (A–Z)'],
+  ['name-desc', 'Nombre (Z–A)'],
+  ['tracks-desc', 'Más canciones'],
+  ['tracks', 'Menos canciones'],
+]
+
+const SORT_KEY = 'soulseek.playlistSort'
+
+function readStoredSort() {
+  try {
+    const value = window.localStorage.getItem(SORT_KEY)
+    return SORTS.some(([id]) => id === value) ? value : 'recent'
+  } catch {
+    return 'recent'
+  }
+}
+
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
+
+function sortPlaylists(list, sort) {
+  // Sin «position» (datos antiguos o demo) se usa el orden recibido.
+  const withPosition = list.map((playlist, index) => [playlist, playlist.position ?? index])
+  const tracks = (playlist) => (typeof playlist.track_count === 'number' ? playlist.track_count : -1)
+  const compare = {
+    recent: ([, a], [, b]) => a - b,
+    oldest: ([, a], [, b]) => b - a,
+    name: ([a], [b]) => byName(a, b),
+    'name-desc': ([a], [b]) => byName(b, a),
+    'tracks-desc': ([a], [b]) => tracks(b) - tracks(a) || byName(a, b),
+    tracks: ([a], [b]) => tracks(a) - tracks(b) || byName(a, b),
+  }[sort]
+  return withPosition.sort(compare).map(([playlist]) => playlist)
+}
+
 const GROUP_HINTS = {
   all: 'Todas las playlists de tu biblioteca de Spotify.',
   mine: 'Las que creaste tú.',
@@ -46,6 +83,17 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
     }
   }
 
+  const [sort, setSortState] = useState(readStoredSort)
+
+  const setSort = (value) => {
+    setSortState(value)
+    try {
+      window.localStorage.setItem(SORT_KEY, value)
+    } catch {
+      // sin almacenamiento: el orden solo dura esta sesión
+    }
+  }
+
   useEffect(() => {
     if (!open) return undefined
     const onKey = (event) => {
@@ -65,11 +113,12 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return playlists.filter((playlist) => {
+    const matches = playlists.filter((playlist) => {
       if (group !== 'all' && playlist.kind !== group) return false
       return !query || playlist.name.toLowerCase().includes(query)
     })
-  }, [playlists, group, search])
+    return sortPlaylists(matches, sort)
+  }, [playlists, group, search, sort])
 
   if (!open) return null
 
@@ -147,6 +196,19 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                 </button>
               )}
             </div>
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value)}
+              aria-label="Ordenar playlists"
+              title="Ordenar playlists"
+              className="shrink-0 rounded-xl border border-line bg-sunken px-3 py-2.5 text-sm text-fg outline-none transition-colors focus:border-accent/70"
+            >
+              {SORTS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
           <p className="mt-2 text-xs text-muted">
             {GROUP_HINTS[group]}
