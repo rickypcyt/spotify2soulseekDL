@@ -13,6 +13,7 @@ import { useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import AudioPlayer from './AudioPlayer'
 import CoverLightbox from './CoverLightbox'
+import FormatBadge from './FormatBadge'
 import PlaylistSelectModal from './PlaylistSelectModal'
 
 const FILE_DRAG_TYPE = 'application/x-soulseek-file'
@@ -287,7 +288,7 @@ export default function LibraryAudioCard({
                 <span>{duration ? formatDuration(duration * 1000) : '--:--'}</span>
                 <span className="text-dim">·</span>
                 <span>{formatSize(file.size)}</span>
-                <span className="rounded-md bg-line px-2 py-0.5 text-xs">{extension}</span>
+                <FormatBadge ext={extension} />
                 {bitrate && <span className="rounded-md border border-line px-2 py-0.5 text-xs text-muted">{bitrate}</span>}
                 {bpm ? <span className="rounded-md border border-line px-2 py-0.5 text-xs text-muted">{Math.round(Number(bpm))} BPM</span> : null}
               </div>

@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, Clock3, Download, Headphones, X } from 'lucide-react'
 import { FONT_MONO, formatSize, formatSpeed } from '../constants'
 import { splitPath, transferFailureReason, transferPhase } from '../utils/resultFormat'
+import FormatBadge from './FormatBadge'
 
 /** slskd manda fechas UTC a veces sin «Z»: sin ella el navegador las tomaría como locales. */
 export function parseSlskdDate(value) {
@@ -101,7 +102,6 @@ export default function TransferRow({ transfer, onCancel }) {
 
   const meta = [
     `@${transfer.username}`,
-    ext,
     size ? formatSize(size) : '',
     transfer.folder ? `→ ${transfer.folder}` : '',
     finished && transfer.endedAt ? timeOfDay(transfer.endedAt) : '',
@@ -133,7 +133,10 @@ export default function TransferRow({ transfer, onCancel }) {
               <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${percent}%` }} />
             </div>
           )}
-          <p className="mt-1 truncate text-[11px] text-dim" style={{ fontFamily: FONT_MONO }}>{meta.join(' · ')}</p>
+          <div className="mt-1 flex min-w-0 items-center gap-1.5">
+            {ext && <FormatBadge ext={ext} size="sm" className="shrink-0" />}
+            <p className="min-w-0 truncate text-[11px] text-dim" style={{ fontFamily: FONT_MONO }}>{meta.join(' · ')}</p>
+          </div>
         </div>
         {!finished && onCancel && (
           <button

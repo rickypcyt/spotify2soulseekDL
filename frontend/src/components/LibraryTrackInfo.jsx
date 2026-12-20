@@ -4,6 +4,7 @@ import { FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
 import { TEMP_KEY, TEMP_PLAYLIST, displayTitle, formatClock, keyOfFile, labelForKey, playlistOf } from '../utils/libraryView'
 import CoverLightbox from './CoverLightbox'
+import FormatBadge from './FormatBadge'
 import LibraryAudioCard from './LibraryAudioCard'
 
 function Chip({ children }) {
@@ -135,7 +136,7 @@ export default function LibraryTrackInfo({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          <Chip>{extension}</Chip>
+          {extension && <FormatBadge ext={extension} />}
           {formatClock(file.duration) && <Chip>{formatClock(file.duration)}</Chip>}
           <Chip>{formatSize(file.size)}</Chip>
           {file.bitrate ? <Chip>{Math.round(file.bitrate / 1000)} kbps</Chip> : null}

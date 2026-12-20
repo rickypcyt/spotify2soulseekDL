@@ -46,7 +46,7 @@ const CARD_HANDLERS = [
   'onToggleCollapsedSearch', 'onUpdateQuery', 'onCopy', 'onSearchTrack', 'onStartPreview',
   'onSavePreview', 'onQuickSavePreview', 'onDiscardPreview', 'onCancelPreview', 'onSaveSpotifyPreview',
   'storedFileStreamUrl', 'storedFileUrl', 'onCancelDownload', 'onEmbedCover', 'onRefreshSearch', 'onCancelSearch',
-  'onSearchSoulseek',
+  'onSearchSoulseek', 'onRevealFile',
 ]
 
 function useStableHandlers(props) {
@@ -77,6 +77,7 @@ export default function TrackList(props) {
   onAutoSearchAll,
   getTrackSearch,
   isTrackDownloaded,
+  getDownloadedFile,
   manualDownloadedTracks,
   ignoredTracks,
   trackIdentity,
@@ -165,6 +166,8 @@ export default function TrackList(props) {
         ignored={ignoredTracks.has(trackIdentity(t))}
         onToggleIgnored={handlers.onToggleIgnored}
         trackDownloads={trackDownloadsOf(i)}
+        downloadedPath={item.downloaded ? getDownloadedFile?.(t) || null : null}
+        onRevealFile={handlers.onRevealFile}
         spotifyTrackId={getSpotifyTrackId(t.spotify_url)}
         search={getTrackSearch(i)}
         expandedSearches={expandedSearches}

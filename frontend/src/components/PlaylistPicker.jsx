@@ -149,11 +149,11 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
           </button>
         </div>
 
-        {/* Selector de grupo + búsqueda: apilados en móvil, en una fila desde md */}
+        {/* Fila 1: grupo y orden. Fila 2: búsqueda a todo el ancho. */}
         <div className="px-5 pb-4 md:px-6 lg:px-8 lg:pb-5">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div
-              className="seg flex shrink-0 overflow-x-auto"
+              className="seg flex min-w-0 shrink overflow-x-auto"
               role="tablist"
               aria-label="Tipo de playlist"
             >
@@ -176,26 +176,6 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                 </button>
               ))}
             </div>
-            <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-sunken px-4 py-2.5 transition-colors focus-within:border-accent/70">
-              <Search size={16} className="shrink-0 text-dim" />
-              <input
-                autoFocus
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar playlist…"
-                className="input-bare min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  aria-label="Borrar búsqueda"
-                  className="btn-icon shrink-0 !p-0 text-dim hover:text-fg"
-                >
-                  <X size={15} />
-                </button>
-              )}
-            </div>
             <select
               value={sort}
               onChange={(event) => setSort(event.target.value)}
@@ -209,6 +189,26 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                 </option>
               ))}
             </select>
+          </div>
+          <div className="mt-3 flex w-full items-center gap-2.5 rounded-xl border border-line bg-sunken px-4 py-2.5 transition-colors focus-within:border-accent/70">
+            <Search size={16} className="shrink-0 text-dim" />
+            <input
+              autoFocus
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar playlist…"
+              className="input-bare min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Borrar búsqueda"
+                className="btn-icon shrink-0 !p-0 text-dim hover:text-fg"
+              >
+                <X size={15} />
+              </button>
+            )}
           </div>
           <p className="mt-2 text-xs text-muted">
             {GROUP_HINTS[group]}

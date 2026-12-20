@@ -1,4 +1,18 @@
+import { formatSpeed } from '../constants'
 import { extOf } from './resultPicker'
+
+/** «45s», «3m 20s», «1h 5m»: tiempo restante estimado (null si no se sabe). */
+export function formatEta(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null
+  const total = Math.ceil(seconds)
+  if (total < 60) return `${total}s`
+  const minutes = Math.floor(total / 60)
+  const remainingSeconds = total % 60
+  if (minutes < 60) return remainingSeconds ? `${minutes}m ${remainingSeconds}s` : `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  const remainingMinutes = minutes % 60
+  return remainingMinutes ? `${hours}h ${remainingMinutes}m` : `${hours}h`
+}
 
 const LOSSLESS_EXTS = new Set(['flac', 'wav', 'alac', 'aiff', 'aif', 'ape', 'wv'])
 

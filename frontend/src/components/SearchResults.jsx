@@ -10,9 +10,10 @@ import { Checkbox, Chip } from './ui'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
+import FormatBadge from './FormatBadge'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
 import { extOf, observedQueuesFrom, pickBest, pickBestQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
-import { fileStem, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
+import { fileStem, formatEta, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
 
 // Vista de página (búsqueda directa en Soulseek): cuántas filas se pintan de una vez.
 const PAGE_CHUNK = 150
@@ -32,18 +33,6 @@ const PAGE_COMPARATORS = {
   speed: (a, b) => (Number(b.speed) || 0) - (Number(a.speed) || 0),
   user: (a, b) => String(a.username || '').localeCompare(String(b.username || ''), undefined, { sensitivity: 'base' }),
   name: (a, b) => splitPath(a.filename || '').base.localeCompare(splitPath(b.filename || '').base, undefined, { sensitivity: 'base', numeric: true }),
-}
-
-function formatEta(seconds) {
-  if (!Number.isFinite(seconds) || seconds <= 0) return null
-  const total = Math.ceil(seconds)
-  if (total < 60) return `${total}s`
-  const minutes = Math.floor(total / 60)
-  const remainingSeconds = total % 60
-  if (minutes < 60) return remainingSeconds ? `${minutes}m ${remainingSeconds}s` : `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  const remainingMinutes = minutes % 60
-  return remainingMinutes ? `${hours}h ${remainingMinutes}m` : `${hours}h`
 }
 
 export default function SearchResults({
@@ -337,11 +326,11 @@ export default function SearchResults({
               </span>
             )}
             <div
-              className={`w-14 shrink-0 pt-0.5 leading-tight ${quality.text}`}
+              className={`flex w-16 shrink-0 flex-col items-center gap-1 pt-0.5 leading-tight ${quality.text}`}
               style={{ fontFamily: FONT_MONO }}
               title={quality.label}
             >
-              <span className="block text-[12px] font-semibold">{(ext || '?').toUpperCase().slice(0, 4)}</span>
+              <FormatBadge ext={ext} size="lg" className="w-full" />
               <span className="block text-[10px] opacity-75">{quality.sub}</span>
             </div>
 
@@ -724,8 +713,13 @@ export default function SearchResults({
               Todos · {total}
             </button>
             {formatCounts.map(([ext, count]) => (
-              <button key={ext} type="button" onClick={() => setPageFormat(pageFormat === ext ? 'all' : ext)} className={chipClass(pageFormat === ext)}>
-                {ext.toUpperCase()} · {count}
+              <button
+                key={ext}
+                type="button"
+                onClick={() => setPageFormat(pageFormat === ext ? 'all' : ext)}
+                className={`${chipClass(pageFormat === ext)} inline-flex items-center gap-1.5`}
+              >
+                <FormatBadge ext={ext} size="sm" /> {count}
               </button>
             ))}
             <span className="ml-auto text-[11px] text-muted">

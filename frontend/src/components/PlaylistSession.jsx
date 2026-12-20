@@ -46,6 +46,7 @@ export default function PlaylistSession({
   storedFileUrl,
   storedFileStreamUrl,
   onSearchSoulseek,  // (texto) => abre esa búsqueda en la sección Soulseek
+  onRevealFile,      // (ruta) => abre la carpeta del archivo en el explorador
 }) {
   const [tracks, setTracks] = useState([])
   const [loading, setLoading] = useState(false)
@@ -557,6 +558,22 @@ export default function PlaylistSession({
       .some((file) => matchesLibraryFile(track, file))
   }
 
+  // Archivo de la biblioteca que corresponde a la canción (ruta relativa a
+  // Descargas) o null. Primero el índice (descargas hechas por la app); si no,
+  // un archivo cuyo nombre contenga el título. Solo rutas que siguen existiendo.
+  const libraryPaths = useMemo(
+    () => new Set((diagnostics?.downloads || []).filter(isLibraryFile).map((file) => file.path)),
+    [diagnostics],
+  )
+  const getDownloadedFile = (track) => {
+    const trackKey = getSpotifyTrackId(track.spotify_url)
+    const indexed = trackKey && (libraryIndex?.[trackKey]?.path || diagnostics?.library_index?.[trackKey]?.path)
+    if (indexed && (libraryPaths.size === 0 || libraryPaths.has(indexed))) return indexed
+    return (diagnostics?.downloads || [])
+      .filter(isLibraryFile)
+      .find((file) => matchesLibraryFile(track, file))?.path || null
+  }
+
   const toggleManualDownloaded = async (track, trackIndex) => {
     const key = trackIdentity(track)
     const wasManual = manualDownloadedTracks.has(key)
@@ -659,6 +676,8 @@ export default function PlaylistSession({
         onAutoSearchAll={() => autoSearchAll(isTrackDone)}
         getTrackSearch={getTrackSearch}
         isTrackDownloaded={isTrackDownloaded}
+        getDownloadedFile={getDownloadedFile}
+        onRevealFile={onRevealFile}
         manualDownloadedTracks={manualDownloadedTracks}
         ignoredTracks={ignoredTracks}
         trackIdentity={trackIdentity}

@@ -741,6 +741,7 @@ function App() {
                 storedFileUrl={storedFileUrl}
                 storedFileStreamUrl={storedFileStreamUrl}
                 onSearchSoulseek={searchInSoulseek}
+                onRevealFile={revealFile}
               />
             ))}
           </div>

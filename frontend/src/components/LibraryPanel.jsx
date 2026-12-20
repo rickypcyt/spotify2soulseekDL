@@ -11,12 +11,12 @@ import LibraryTrackList from './LibraryTrackList'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import TransfersPanel from './TransfersPanel'
 import { buildPlaylists } from '../player/buildPlaylists'
+import { normalizeSearchText } from '../utils/spotify'
 import { usePlayerState } from '../player/usePlayer'
 import { FONT_MONO, buildFolderTree } from '../constants'
 import { ALL_KEY, ROOT_KEY, TEMP_KEY, TEMP_PLAYLIST, TEMP_SOURCE, childFolders, collectFiles, filesForKey, nodeAt } from '../utils/libraryView'
 
 const VIEW_KEY = 'soulseek.library.view'
-const MODE_KEY = 'soulseek.library.mode'
 const SIDEBAR_W_KEY = 'soulseek.library.sidebarWidth'
 const SIDEBAR_W_DEFAULT = 272
 const SIDEBAR_W_MIN = 180
@@ -70,27 +70,11 @@ function readInfoWidth() {
   }
 }
 
-// Modos de vista: solo playlists, toda la biblioteca o playlist + sus temas.
-const LIBRARY_MODES = [
-  { id: 'playlists', label: 'Playlists' },
-  { id: 'library', label: 'Biblioteca' },
-  { id: 'playlist', label: 'Playlist' },
-]
-
 function readView() {
   try {
     return window.localStorage.getItem(VIEW_KEY) || ALL_KEY
   } catch {
     return ALL_KEY
-  }
-}
-
-function readMode() {
-  try {
-    const saved = window.localStorage.getItem(MODE_KEY)
-    return LIBRARY_MODES.some((mode) => mode.id === saved) ? saved : 'playlist'
-  } catch {
-    return 'playlist'
   }
 }
 
@@ -150,8 +134,9 @@ export default function LibraryPanel({
 
   // Navegación y selección
   const [viewKey, setViewKeyState] = useState(readView)
-  const [mode, setModeState] = useState(readMode)
   const [search, setSearch] = useState('')
+  // Dónde busca el buscador: la lista abierta o toda la biblioteca.
+  const [searchScope, setSearchScope] = useState('all')
   const [selection, setSelection] = useState(() => new Set())
   const [anchorIndex, setAnchorIndex] = useState(null)
   const [activePath, setActivePath] = useState(null)
@@ -239,15 +224,6 @@ export default function LibraryPanel({
     window.addEventListener('mouseup', onUp)
   }, [])
 
-  const setMode = useCallback((next) => {
-    setModeState(next)
-    try {
-      window.localStorage.setItem(MODE_KEY, next)
-    } catch {
-      // solo dura esta sesión
-    }
-  }, [])
-
   // Cerrar la bandeja al hacer clic fuera o con Escape (no al arrastrar: debe seguir abierta).
   useEffect(() => {
     if (!trayOpen) return undefined
@@ -282,10 +258,7 @@ export default function LibraryPanel({
   const tempStreamUrlFor = useCallback((path) => storedFileStreamUrl('previews', path), [storedFileStreamUrl])
 
   // Si la playlist vista desaparece (borrada o movida), se vuelve a «Todas».
-  // En modo «Biblioteca» siempre se muestran todas las canciones.
-  const effectiveKey = mode === 'library'
-    ? ALL_KEY
-    : viewKey === ALL_KEY
+  const effectiveKey = viewKey === ALL_KEY
       || (viewKey === TEMP_KEY && hasTemp)
       || (viewKey === ROOT_KEY && tree.files.length > 0)
       || (viewKey !== ROOT_KEY && nodeAt(tree, viewKey))
@@ -309,16 +282,24 @@ export default function LibraryPanel({
     }
   }, [])
 
-  const normalizedSearch = search.trim().toLowerCase()
+  const normalizedSearch = normalizeSearchText(search)
   const isTempView = effectiveKey === TEMP_KEY
+  // Buscar en toda la biblioteca no aplica a Temporales (no forman parte de ella).
+  const searchingAll = Boolean(normalizedSearch) && searchScope === 'all' && !isTempView
   const viewFiles = useMemo(() => {
-    const files = effectiveKey === TEMP_KEY ? tempFiles : filesForKey(tree, effectiveKey)
+    const files = effectiveKey === TEMP_KEY
+      ? tempFiles
+      : filesForKey(tree, searchingAll ? ALL_KEY : effectiveKey)
     if (!normalizedSearch) return files
+    // Cada palabra debe aparecer (en cualquier orden) en título, artistas o ruta;
+    // sin distinguir mayúsculas ni acentos.
+    const words = normalizedSearch.split(' ')
     return files.filter((file) => {
       const metadata = metadataByPath?.[file.path] || {}
-      return `${file.path} ${metadata.trackName || ''} ${metadata.artists || ''}`.toLowerCase().includes(normalizedSearch)
+      const haystack = normalizeSearchText(`${file.path} ${metadata.trackName || ''} ${metadata.artists || ''}`)
+      return words.every((word) => haystack.includes(word))
     })
-  }, [tree, tempFiles, effectiveKey, normalizedSearch, metadataByPath])
+  }, [tree, tempFiles, effectiveKey, normalizedSearch, searchingAll, metadataByPath])
 
   // Escape quita la selección.
   useEffect(() => {
@@ -542,20 +523,7 @@ export default function LibraryPanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="seg flex" role="group" aria-label="Vista de la biblioteca">
-            {LIBRARY_MODES.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setMode(id)}
-                aria-pressed={mode === id}
-                className="seg-tab"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {mode !== 'playlists' && (
+          {(
             <button
               type="button"
               onClick={() => setDetailsOpen(!detailsOpen)}
@@ -687,7 +655,7 @@ export default function LibraryPanel({
       ) : (
         <div className="flex min-h-0 flex-1 gap-2">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-row">
-          {mode !== 'library' && (
+          {(
             <div
               className="relative grid min-h-0 min-w-0 max-h-[45vh] md:max-h-none md:w-[min(var(--sbw),38%)] md:shrink-0 lg:w-[var(--sbw)]"
               style={{ '--sbw': `${sidebarWidth}px` }}
@@ -715,7 +683,7 @@ export default function LibraryPanel({
               />
             </div>
           )}
-          {mode !== 'playlists' && (
+          {(
             <div className="grid min-h-0 min-w-0 flex-1">
               <LibraryTrackList
                 viewKey={effectiveKey}
@@ -742,6 +710,9 @@ export default function LibraryPanel({
                 readOnly={isExternal}
                 search={search}
                 onSearchChange={setSearch}
+                searchScope={isTempView ? null : searchScope}
+                onSearchScopeChange={setSearchScope}
+                searchingAll={searchingAll}
                 onMoveRequest={requestMove}
                 onDeleteRequest={requestDelete}
                 onDeleteFolder={onDeleteFolder}

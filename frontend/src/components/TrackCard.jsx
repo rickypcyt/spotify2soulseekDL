@@ -1,8 +1,10 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Copy, Eye, EyeOff, RotateCcw, Search } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Copy, Eye, EyeOff, FolderOpen, RotateCcw, Search } from 'lucide-react'
 import { Chip } from './ui'
 import SearchResults from './SearchResults'
 import SpotifyEmbed from './SpotifyEmbed'
+import AudioPlayer from './AudioPlayer'
+import FormatBadge from './FormatBadge'
 import { FONT_MONO, formatDuration } from '../constants'
 
 /** «A, B» → ["A", "B"]. Los CSV viejos (artistas unidos con espacio) quedan como uno solo. */
@@ -28,6 +30,52 @@ function SoulseekSearchLink({ query, label = 'artista', onSearch }) {
   )
 }
 
+/** Canción ya descargada: carpeta donde está y un reproductor del archivo. */
+function DownloadedFile({ path, streamUrl, onReveal, manual, onUnmark }) {
+  if (!path) {
+    return (
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-sunken px-4 py-3">
+        <span className="flex items-center gap-2 text-sm text-muted">
+          <CheckCircle2 size={15} className="shrink-0 text-accent" />
+          {manual ? 'Marcada como descargada · no se encontró el archivo en tu biblioteca' : 'Descargada · no se encontró el archivo en tu biblioteca'}
+        </span>
+        {manual && (
+          <button
+            type="button"
+            onClick={onUnmark}
+            className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:border-line-strong hover:text-fg"
+          >
+            <RotateCcw size={14} /> Quitar marca
+          </button>
+        )}
+      </div>
+    )
+  }
+  const parts = path.split('/').filter(Boolean)
+  const fileName = parts.pop() || path
+  const folder = parts.length ? parts.join(' / ') : 'Descargas'
+  return (
+    <div className="mt-4 rounded-lg border border-line bg-sunken p-3">
+      <div className="flex min-w-0 items-center gap-2">
+        <FormatBadge ext={fileName} size="sm" className="shrink-0" />
+        <p className="min-w-0 flex-1 truncate text-sm text-fg" title={fileName}>{fileName.replace(/\.[a-z0-9]{2,5}$/i, '')}</p>
+      </div>
+      <button
+        type="button"
+        onClick={onReveal || undefined}
+        disabled={!onReveal}
+        title={onReveal ? `Abrir en el explorador: ${path}` : path}
+        className="btn-icon mt-1.5 flex max-w-full items-center gap-1.5 !p-0 text-left text-xs text-muted transition-colors hover:text-accent disabled:cursor-default disabled:hover:text-muted"
+        style={{ fontFamily: FONT_MONO }}
+      >
+        <FolderOpen size={13} className="shrink-0" />
+        <span className="truncate">{folder}</span>
+      </button>
+      <AudioPlayer src={streamUrl} preload="none" className="mt-2.5" />
+    </div>
+  )
+}
+
 // memo: durante una búsqueda masiva solo se repinta la tarjeta cuyos datos cambian.
 // Las funciones que recibe son estables (TrackList las envuelve).
 function TrackCard({
@@ -46,6 +94,8 @@ function TrackCard({
   ignored,
   onToggleIgnored,
   trackDownloads,
+  downloadedPath,   // ruta (relativa a Descargas) del archivo ya descargado, si se encontró
+  onRevealFile,
   spotifyTrackId,
   search,
   expandedSearches,
@@ -80,6 +130,7 @@ function TrackCard({
   const i = index
   const downloaded = actualDownloaded || manuallyDownloaded || trackDownloads.some((download) => download.state === 'completado')
   const localCoverUrl = trackDownloads.find((download) => download.state === 'completado' && download.coverUrl)?.coverUrl
+  const filePath = downloadedPath || trackDownloads.find((download) => download.state === 'completado' && download.path)?.path || null
 
   // Preview de Soulseek aún en transferencia en los resultados de este
   // track: no debe cortarse cuando la descarga del track termina. Mismo
@@ -350,58 +401,47 @@ function TrackCard({
       onClick={justDownloaded ? () => setJustDownloaded(false) : undefined}
       title={justDownloaded ? 'Descarga completada · clic para quitar el brillo' : undefined}
     >
-      <div className="flex items-start gap-4">
-        {/* Izquierda: seleccionar y, debajo, la portada. */}
-        <div className="flex shrink-0 flex-col items-center gap-2.5">
-          {selectButton(false)}
-          {(localCoverUrl || t.cover_url) ? (
-            <img
-              src={localCoverUrl || t.cover_url}
-              alt={`Portada de ${t.track_name}`}
-              loading="lazy"
-              className="h-16 w-16 shrink-0 rounded-lg object-cover"
-              onError={(event) => {
-                event.currentTarget.style.display = 'none'
-              }}
-            />
-          ) : null}
-        </div>
+      {/* Una sola fila: seleccionar, título · artista · álbum, acciones y plegar.
+          Sin portada: ya la muestra el embed de Spotify. */}
+      <div className="flex items-center gap-3">
+        {selectButton(false)}
 
-        {/* Centro: título, artista y álbum en líneas propias. */}
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-semibold leading-tight text-fg" title={t.track_name}>
+        <div className="flex min-w-0 flex-1 items-baseline gap-x-2 overflow-hidden whitespace-nowrap">
+          <h3 className="min-w-0 max-w-[45%] shrink-0 truncate text-base font-semibold leading-tight text-fg" title={t.track_name}>
             {t.track_name}
           </h3>
           {onSearchSoulseek ? (
             <>
-              <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1 text-sm text-muted">
+              <span className="flex min-w-0 shrink items-baseline gap-x-1 overflow-hidden text-sm text-muted">
+                <span aria-hidden="true" className="text-dim">·</span>
                 {splitArtists(t.artists).map((artist, n, all) => (
-                  <span key={artist} className="min-w-0 max-w-full truncate">
+                  <span key={artist} className="min-w-0 truncate">
                     <SoulseekSearchLink query={artist} onSearch={onSearchSoulseek} />
                     {n < all.length - 1 ? ',' : ''}
                   </span>
                 ))}
-              </p>
+              </span>
               {t.album && (
-                <p className="mt-0.5 flex min-w-0 text-sm text-dim">
+                <span className="flex min-w-0 shrink-[2] items-baseline gap-x-1 overflow-hidden text-sm text-dim">
+                  <span aria-hidden="true">·</span>
                   <SoulseekSearchLink query={t.album} label="álbum" onSearch={onSearchSoulseek} />
-                </p>
+                </span>
               )}
             </>
           ) : (
             <>
-              <p className="mt-1 truncate text-sm text-muted">{t.artists}</p>
-              {t.album && <p className="mt-0.5 truncate text-sm text-dim">{t.album}</p>}
+              <span className="min-w-0 shrink truncate text-sm text-muted" title={t.artists}>· {t.artists}</span>
+              {t.album && <span className="min-w-0 shrink-[2] truncate text-sm text-dim" title={t.album}>· {t.album}</span>}
             </>
           )}
-          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
-            <Clock3 size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>{formatDuration(t.duration_ms)}</span>
-          </div>
+          <span className="hidden shrink-0 items-center gap-1 self-center text-xs text-muted md:flex" style={{ fontFamily: FONT_MONO }}>
+            <Clock3 size={13} strokeWidth={1.8} aria-hidden="true" />
+            {formatDuration(t.duration_ms)}
+          </span>
         </div>
 
-        {/* Derecha: ignorar y marcar descargada, uno debajo del otro. */}
-        <div className="flex shrink-0 flex-col items-stretch gap-2">
+        {/* Derecha: ignorar y marcar descargada, en la misma fila. */}
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => onToggleIgnored(t, i)}
@@ -413,7 +453,7 @@ function TrackCard({
               : 'border-line text-muted hover:border-line-strong hover:text-fg'}`}
           >
             {ignored ? <Eye size={16} strokeWidth={2} /> : <EyeOff size={16} strokeWidth={2} />}
-            <span className="hidden sm:inline">{ignored ? 'Restaurar' : 'Ignorar'}</span>
+            <span className="hidden lg:inline">{ignored ? 'Restaurar' : 'Ignorar'}</span>
           </button>
           <button
             type="button"
@@ -427,7 +467,7 @@ function TrackCard({
               : 'border-line text-muted hover:border-accent/50 hover:text-fg'} disabled:cursor-default disabled:opacity-100`}
           >
             <CheckCircle2 size={16} strokeWidth={2} />
-            <span className="hidden sm:inline">{downloaded ? 'Descargada' : 'Marcar descargada'}</span>
+            <span className="hidden lg:inline">{downloaded ? 'Descargada' : 'Marcar descargada'}</span>
           </button>
         </div>
         <div className="relative z-20">{foldButton}</div>
@@ -448,6 +488,16 @@ function TrackCard({
 
       {downloadChips}
 
+      {downloaded && !hasActivePreview && (
+        <DownloadedFile
+          path={filePath}
+          streamUrl={filePath ? storedFileStreamUrl('downloads', filePath) : null}
+          onReveal={filePath && onRevealFile ? () => onRevealFile(filePath) : null}
+          manual={manuallyDownloaded && !actualDownloaded}
+          onUnmark={() => onToggleManualDownloaded(t, i)}
+        />
+      )}
+
       {(!downloaded || hasActivePreview) && (spotifyTrackId || t.spotify_preview) && (
         <SpotifyEmbed
           trackId={spotifyTrackId}
@@ -467,26 +517,6 @@ function TrackCard({
       {search && (
         <div className="mt-3 border-t border-line pt-3">
           <SearchResults {...resultsProps} />
-        </div>
-      )}
-      {downloaded && !hasActivePreview && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-bg/70 p-4 text-center backdrop-blur-[2px] transition-[backdrop-filter] duration-200 group-hover:backdrop-blur-0">
-          <div className="flex max-w-[90%] flex-col items-center gap-1.5">
-            <p className="max-w-full truncate text-sm font-semibold text-fg" title={t.track_name}>{t.track_name}</p>
-            <p className="max-w-full truncate text-xs text-muted" title={t.artists}>{t.artists || 'Artista desconocido'}</p>
-            <span className="mt-1 rounded-lg border border-muted/50 bg-surface/90 px-4 py-2 text-xs font-medium uppercase tracking-[0.12em] text-fg">
-              Este track ya se ha descargado
-            </span>
-            {manuallyDownloaded && !actualDownloaded && (
-              <button
-                type="button"
-                onClick={() => onToggleManualDownloaded(t, i)}
-                className="pointer-events-auto mt-2 flex items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface shadow-lg transition-colors hover:bg-fg"
-              >
-                <RotateCcw size={16} /> Quitar marca de descargada
-              </button>
-            )}
-          </div>
         </div>
       )}
     </div>

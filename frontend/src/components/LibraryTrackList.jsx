@@ -1,7 +1,8 @@
-import { Clock3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Trash2 } from 'lucide-react'
+import { Clock3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
+import FormatBadge from './FormatBadge'
 import {
   ALL_KEY,
   ROOT_KEY,
@@ -61,6 +62,9 @@ export default function LibraryTrackList({
   readOnly = false,
   search,
   onSearchChange,
+  searchScope = null,      // 'list' | 'all' | null (sin selector, p. ej. Temporales)
+  onSearchScopeChange,
+  searchingAll = false,
   onMoveRequest,
   onDeleteRequest,
   onDeleteFolder,
@@ -73,7 +77,7 @@ export default function LibraryTrackList({
   const totalSize = files.reduce((sum, file) => sum + (Number(file.size) || 0), 0)
   const totalDuration = files.reduce((sum, file) => sum + (Number(file.duration) || 0), 0)
   const headerCover = files.map((file) => coverFor(file.path)).find(Boolean) || ''
-  const showPlaylistColumn = viewKey === ALL_KEY
+  const showPlaylistColumn = viewKey === ALL_KEY || searchingAll
   const isTemp = viewKey === TEMP_KEY
   const kind = viewKey === ALL_KEY ? 'Biblioteca' : isTemp ? 'Sin guardar' : viewKey === ROOT_KEY ? 'Canciones sueltas' : childKeys.length ? 'Carpeta' : 'Playlist'
   const parentPath = viewKey !== ALL_KEY && viewKey !== ROOT_KEY && !isTemp && viewKey.includes('/') ? viewKey.slice(0, viewKey.lastIndexOf('/')) : ''
@@ -115,17 +119,53 @@ export default function LibraryTrackList({
             >
               {playingHere ? <Pause size={18} fill="currentColor" strokeWidth={0} /> : <Play size={18} fill="currentColor" strokeWidth={0} className="translate-x-px" />}
             </button>
-            <label className="flex min-w-0 items-center gap-2 rounded-full border border-line bg-sunken px-3 py-1.5 focus-within:border-accent/70">
-              <Search size={14} className="shrink-0 text-dim" />
+            <div className="flex min-w-0 flex-1 basis-72 items-center gap-2 rounded-full border border-line bg-sunken py-1 pl-3 pr-1 focus-within:border-accent/70 sm:max-w-md">
+              <Search size={15} className="shrink-0 text-dim" />
               <input
-                type="search"
                 value={search}
                 onChange={(event) => onSearchChange(event.target.value)}
-                placeholder="Buscar en esta lista"
-                aria-label="Buscar en esta lista"
-                className="input-bare w-40 min-w-0 bg-transparent text-sm text-fg placeholder-dim outline-none"
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && search) {
+                    event.stopPropagation()
+                    onSearchChange('')
+                  }
+                }}
+                placeholder={searchScope === 'all' ? 'Buscar canción, artista o carpeta…' : 'Buscar en esta lista…'}
+                aria-label="Buscar canciones"
+                className="input-bare min-w-0 flex-1 bg-transparent py-0.5 text-sm text-fg placeholder-dim outline-none"
               />
-            </label>
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange('')}
+                  aria-label="Borrar búsqueda"
+                  className="btn-icon shrink-0 !p-0.5 text-dim hover:text-fg"
+                >
+                  <X size={14} />
+                </button>
+              )}
+              {searchScope && viewKey !== ALL_KEY && (
+                <div className="flex shrink-0 rounded-full bg-line/60 p-0.5 text-[11px]" role="group" aria-label="Dónde buscar">
+                  {[['all', 'Toda'], ['list', 'Esta lista']].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => onSearchScopeChange(value)}
+                      aria-pressed={searchScope === value}
+                      title={value === 'all' ? 'Buscar en toda la biblioteca' : 'Buscar solo en la lista abierta'}
+                      className={`rounded-full px-2 py-0.5 transition-colors ${searchScope === value ? 'bg-surface text-fg' : 'text-muted hover:text-fg'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {search.trim() && (
+              <span className="text-xs text-muted">
+                {files.length} {files.length === 1 ? 'resultado' : 'resultados'}{searchingAll ? ' en toda la biblioteca' : ''}
+              </span>
+            )}
             {!readOnly && selection.size > 0 && (
               <span className="flex items-center gap-1.5 rounded-full bg-accent/10 px-3 py-1.5 text-xs text-accent">
                 {selection.size} {selection.size === 1 ? 'seleccionada' : 'seleccionadas'}
@@ -274,7 +314,7 @@ export default function LibraryTrackList({
                       {labelForKey(keyOfFile(file.path))}
                     </button>
                   )}
-                  <span className="hidden text-xs text-muted lg:block" style={{ fontFamily: FONT_MONO }}>{extension}</span>
+                  <span className="hidden lg:block">{extension && <FormatBadge ext={extension} size="sm" />}</span>
                   <span className="hidden text-right text-xs text-muted lg:block" style={{ fontFamily: FONT_MONO }}>
                     {file.bitrate ? Math.round(file.bitrate / 1000) : ''}
                   </span>

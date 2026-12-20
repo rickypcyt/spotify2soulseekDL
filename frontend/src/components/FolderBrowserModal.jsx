@@ -9,6 +9,7 @@ import { Chip } from './ui'
 import { apiUrl, requestJson } from '../api/client'
 import { FONT_MONO, formatResultDuration, formatSize } from '../constants'
 import { extOf } from '../utils/resultPicker'
+import FormatBadge from './FormatBadge'
 import { removeFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
 import { previewHint, previewStatusLabel, qualityTier } from '../utils/resultFormat'
 
@@ -187,8 +188,8 @@ export default function FolderBrowserModal({
                   className={`px-6 py-2.5 transition-colors ${isOrigin ? 'border-l-2 border-l-accent bg-accent/[0.04]' : preview ? 'bg-surface-2' : 'hover:bg-surface-2'}`}
                 >
                   <div className="flex items-start gap-2.5">
-                    <div className={`w-14 shrink-0 pt-0.5 leading-tight ${quality.text}`} style={{ fontFamily: FONT_MONO }} title={quality.label}>
-                      <span className="block text-[12px] font-semibold">{(ext || '?').toUpperCase().slice(0, 4)}</span>
+                    <div className={`flex w-16 shrink-0 flex-col items-center gap-1 pt-0.5 leading-tight ${quality.text}`} style={{ fontFamily: FONT_MONO }} title={quality.label}>
+                      <FormatBadge ext={ext} size="lg" className="w-full" />
                       <span className="block text-[10px] opacity-75">{quality.sub}</span>
                     </div>
                     <div className="min-w-0 flex-1">
