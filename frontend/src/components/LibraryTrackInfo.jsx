@@ -138,13 +138,13 @@ export default function LibraryTrackInfo({
   }
 
   return (
-    <aside className="flex min-h-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface">
-      <div className="relative p-4">
-        {onClose && (
-          <button type="button" onClick={onClose} aria-label="Cerrar detalles" className="btn-icon absolute right-6 top-6 z-10 rounded-full bg-sunken/70 !p-1.5 text-fg">
-            <X size={16} />
-          </button>
-        )}
+    <aside className="relative flex min-h-0 flex-col overflow-y-auto rounded-xl border border-line bg-surface md:flex-row md:overflow-hidden">
+      {onClose && (
+        <button type="button" onClick={onClose} aria-label="Cerrar detalles" className="btn-icon absolute right-6 top-6 z-10 rounded-full bg-sunken/70 !p-1.5 text-fg md:right-3 md:top-3">
+          <X size={16} />
+        </button>
+      )}
+      <div className="p-4 md:w-[340px] md:shrink-0 md:self-start md:p-5 md:pr-0">
         {hasCover ? (
           <button type="button" onClick={() => setZoom(true)} title="Ver portada más grande" className="group block w-full cursor-zoom-in overflow-hidden rounded-lg !p-0">
             <img
@@ -167,8 +167,8 @@ export default function LibraryTrackInfo({
         )}
       </div>
 
-      <div className="flex flex-col gap-4 px-5 pb-5">
-        <div className="flex items-start gap-3">
+      <div className="flex flex-col gap-4 px-5 pb-5 md:min-h-0 md:min-w-0 md:flex-1 md:overflow-y-auto md:pt-5">
+        <div className={`flex items-start gap-3 ${onClose ? 'md:pr-8' : ''}`}>
           <div className="min-w-0 flex-1">
             <h3 className="break-words text-lg font-bold leading-snug text-fg [overflow-wrap:anywhere]" title={file.path}>{title}</h3>
             <p className="mt-0.5 break-words text-sm text-muted [overflow-wrap:anywhere]">{artist}</p>

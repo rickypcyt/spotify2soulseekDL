@@ -641,7 +641,7 @@ export default function LibraryPanel({
             role="dialog"
             aria-modal="true"
             aria-label="Detalles de la canción"
-            className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl shadow-[0_24px_64px_rgba(0,0,0,0.6)] sm:max-w-md sm:rounded-2xl"
+            className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl shadow-[0_24px_64px_rgba(0,0,0,0.6)] sm:max-w-md sm:rounded-2xl ${selection.size > 1 ? '' : 'md:max-w-3xl'}`}
             onClick={(event) => event.stopPropagation()}
           >
             {infoPanel}

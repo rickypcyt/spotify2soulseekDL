@@ -87,11 +87,19 @@ jobs:
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
     steps:
+      # Defender escanea cada archivo que se escribe (pip, npm, PyInstaller, zips):
+      # en los runners de Windows es lo que más frena. El runner es desechable.
+      - name: Disable Defender real-time scanning
+        shell: pwsh
+        run: Set-MpPreference -DisableRealtimeMonitoring $true
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: config/requirements.txt
 
       - uses: actions/setup-node@v4
         with:
@@ -99,14 +107,19 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      # Solo lo que va dentro del exe + PyInstaller: pytest, ruff, imageio-ffmpeg,
+      # pillow y yt-dlp son de desarrollo (el spec excluye yt_dlp e imageio_ffmpeg).
       - name: Install Python dependencies
-        run: python -m pip install -r config/requirements.txt
+        shell: bash
+        run: |
+          grep -viE '^(pytest|ruff|imageio-ffmpeg|pillow|yt-dlp)\b' config/requirements.txt > "$RUNNER_TEMP/requirements-build.txt"
+          python -m pip install --disable-pip-version-check -r "$RUNNER_TEMP/requirements-build.txt"
 
       # La ventana del programa carga esta interfaz (va dentro del exe).
       - name: Build frontend
         working-directory: frontend
         run: |
-          npm ci
+          npm ci --no-audit --no-fund
           npm run build
 
       - name: Stamp version from tag
@@ -118,6 +131,13 @@ jobs:
 
       - name: Package application (onedir)
         run: python -m PyInstaller packaging/soulseek.spec --noconfirm --clean
+
+      # Inno Setup no siempre viene en windows-latest: se instala una vez y se guarda en caché.
+      - name: Cache Inno Setup
+        uses: actions/cache@v4
+        with:
+          path: C:\Program Files (x86)\Inno Setup 6
+          key: innosetup-6-${{ runner.os }}
 
       # slskd, ffmpeg, yt-dlp y deno NO van en el paquete: la app los descarga
       # la primera vez que hacen falta. Así el instalador pesa unos pocos MB.
@@ -132,21 +152,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Falló Inno Setup" }
 
       # El auto-actualizador de la app descarga exactamente este nombre.
+      # 7-Zip (multihilo) en vez de Compress-Archive, que es muy lento con muchos archivos.
       - name: Create zip
         shell: pwsh
-        run: Compress-Archive -Path dist/spotify2soulseek -DestinationPath dist/spotify2soulseek-windows.zip
+        working-directory: dist
+        run: |
+          7z a -tzip -mx=5 -mmt=on spotify2soulseek-windows.zip spotify2soulseek | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Falló 7z" }
 
       # «Solo servidor»: el mismo programa con mode.txt = server (sin ventana; se
       # usa desde la web /app). Se actualiza con el mismo zip de arriba: robocopy
       # no borra mode.txt, así que el modo se conserva.
       - name: Create server-only zip
         shell: pwsh
+        # Se copia el zip ya hecho y solo se le añade mode.txt (sin recomprimir todo).
+        working-directory: dist
         run: |
-          $stage = "dist/_server/spotify2soulseek"
-          New-Item -ItemType Directory -Force (Split-Path $stage) | Out-Null
-          Copy-Item -Recurse dist/spotify2soulseek $stage
-          Set-Content -Path "$stage/mode.txt" -Value "server" -NoNewline
-          Compress-Archive -Path $stage -DestinationPath dist/spotify2soulseek-server-windows.zip
+          Copy-Item spotify2soulseek-windows.zip spotify2soulseek-server-windows.zip
+          New-Item -ItemType Directory -Force _server/spotify2soulseek | Out-Null
+          Set-Content -Path _server/spotify2soulseek/mode.txt -Value "server" -NoNewline
+          Push-Location _server
+          7z a -tzip ../spotify2soulseek-server-windows.zip spotify2soulseek/mode.txt | Out-Null
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw "Falló 7z" }
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
