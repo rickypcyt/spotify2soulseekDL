@@ -1,5 +1,5 @@
 import { ChevronDown, Cloud, Download, Folder, LoaderCircle, Play, RefreshCw, Search, X, Youtube } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { useConfirm } from './ConfirmDialog.jsx'
 import { apiUrl, request, requestJson } from '../api/client'
