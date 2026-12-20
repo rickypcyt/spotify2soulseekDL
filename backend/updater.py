@@ -382,7 +382,8 @@ def write_update_script(source: Path, relaunch_app: bool = True) -> Path:
     ]
     if relaunch_app:
         # --from-web: la web (o el navegador ya abierto) sigue ahí; no abrir otra pestaña.
-        lines.append(f'start "" "{target}" --from-web')
+        # Usar PowerShell para abrir la app de forma más robusta
+        lines.append(f'powershell -Command "Start-Process \\"{target}\\" --from-web"')
     lines += [
         # Borrarse a sí mismo sin el error "The batch file cannot be found".
         '(goto) 2>nul & del "%~f0"',

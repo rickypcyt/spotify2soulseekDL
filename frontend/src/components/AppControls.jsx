@@ -5,7 +5,7 @@ import { requestJson } from '../api/client'
 import { useConfirm } from './ConfirmDialog.jsx'
 
 const CHECK_EVERY_MS = 30 * 60 * 1000
-const RESTART_TIMEOUT_MS = 180 * 1000
+const RESTART_TIMEOUT_MS = 300 * 1000
 const PENDING_POLL_MS = 1000
 
 async function currentInstance() {
@@ -212,8 +212,8 @@ export default function AppControls() {
           title={`Reiniciar para instalar v${pendingVersion}`}
           className="btn-icon flex shrink-0 items-center gap-2 rounded !bg-accent-2/15 !px-3 !py-1.5 text-sm font-medium text-accent-2 hover:!bg-accent-2/25"
         >
-          <LoaderCircle size={16} className="animate-spin" />
-          <span className="hidden sm:inline">Reiniciar para v{pendingVersion}</span>
+          <ArrowUpCircle size={16} />
+          <span className="hidden sm:inline">v{pendingVersion} lista</span>
         </button>
       )}
 
@@ -243,7 +243,7 @@ export default function AppControls() {
             )}
             {isPendingReady && (
               <button type="button" role="menuitem" onClick={restartForUpdate} className={`${menuItem} text-accent`}>
-                <LoaderCircle size={16} className="animate-spin" /> Reiniciar para v{pendingVersion}
+                <ArrowUpCircle size={16} /> v{pendingVersion} descargada · Pulsa para reiniciar
               </button>
             )}
             {hasUpdate && !isPendingDownloading && !isPendingReady && (

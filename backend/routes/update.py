@@ -19,6 +19,7 @@ from backend.updater import (
     stop_other_instances,
     target_exe_path,
 )
+from backend.youtube_service import _find_ytdlp, _update_ytdlp
 from backend.version import APP_VERSION
 
 if TYPE_CHECKING:
@@ -118,6 +119,18 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if not started:
             return jsonify({"ok": False, "error": state.slskd.unavailable_message()}), 502
         return jsonify({"ok": True})
+
+    @bp.post("/api/ytdlp/update")
+    def api_ytdlp_update():
+        """Actualiza yt-dlp manualmente (útil cuando YouTube da 403)."""
+        try:
+            ytdlp = _find_ytdlp()
+        except Exception as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 400
+        if _update_ytdlp(ytdlp):
+            state.logs.add("[ytdlp] Actualizado desde la web")
+            return jsonify({"ok": True, "message": "yt-dlp actualizado correctamente"})
+        return jsonify({"ok": False, "error": "No se pudo actualizar yt-dlp"}), 500
 
     @bp.get("/api/update/check")
     def api_update_check():

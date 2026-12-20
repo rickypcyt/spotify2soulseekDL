@@ -1,7 +1,8 @@
-import { ChevronDown, Cloud, Download, Folder, LoaderCircle, Play, Search, X, Youtube } from 'lucide-react'
+import { ChevronDown, Cloud, Download, Folder, LoaderCircle, Play, RefreshCw, Search, X, Youtube } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'react-toastify'
 import { useConfirm } from './ConfirmDialog.jsx'
-import { apiUrl, request } from '../api/client'
+import { apiUrl, request, requestJson } from '../api/client'
 import { FONT_MONO, formatSize } from '../constants'
 import { externalJobs, isExternalJobActive, useExternalJobs } from '../utils/externalJobs'
 import LibraryAudioCard from './LibraryAudioCard'
@@ -132,6 +133,8 @@ export default function ExternalDownloadPanel({
   const config = SOURCES[source]
   const [url, setUrl] = useState('')
   const [message, setMessage] = useState('')
+  const [showYtdlpUpdate, setShowYtdlpUpdate] = useState(false)
+  const [updatingYtdlp, setUpdatingYtdlp] = useState(false)
   const [downloaded, setDownloaded] = useState([]) // [{ path, name }] en temporales
   // Carpeta de la biblioteca donde se guarda al terminar ('' = temporales, decidir después).
   const [destination, setDestination] = useState(() => loadDestination(source))
@@ -194,7 +197,10 @@ export default function ExternalDownloadPanel({
         ? `Guardado en «${job.folder}»: ${job.title}`
         : job.rel ? `Descargado en temporales: ${job.rel}` : `Descargado en temporales: ${job.title}`)
     } else if (job.status === 'error') {
-      setMessage(`Error: ${job.error}`)
+      const errorMsg = job.error || ''
+      setMessage(`Error: ${errorMsg}`)
+      // Si el error es 403 de YouTube, mostrar botón para actualizar yt-dlp
+      setShowYtdlpUpdate(errorMsg.includes('403') || errorMsg.includes('yt-dlp'))
     }
   }), [source])
 
@@ -307,6 +313,25 @@ export default function ExternalDownloadPanel({
     setDownloaded((current) => current.filter((item) => item.path !== path))
   }
 
+  async function updateYtdlp() {
+    setUpdatingYtdlp(true)
+    try {
+      const res = await requestJson('/api/ytdlp/update', { method: 'POST' })
+      const data = await res.json()
+      if (data.ok) {
+        toast.success(data.message || 'yt-dlp actualizado')
+        setShowYtdlpUpdate(false)
+        setMessage('')
+      } else {
+        toast.error(data.error || 'No se pudo actualizar yt-dlp')
+      }
+    } catch (err) {
+      toast.error(err.message || 'Error al actualizar yt-dlp')
+    } finally {
+      setUpdatingYtdlp(false)
+    }
+  }
+
   return (
     <>
       <section className="mb-3 rounded-xl border border-line bg-surface p-4">
@@ -356,7 +381,22 @@ export default function ExternalDownloadPanel({
             Descargar AIFF
           </button>
         </form>
-        {message && <p className="mt-3 text-sm text-muted">{message}</p>}
+        {message && (
+          <div className="mt-3 flex items-start gap-2 text-sm">
+            <p className="flex-1 text-muted">{message}</p>
+            {showYtdlpUpdate && (
+              <button
+                type="button"
+                onClick={updateYtdlp}
+                disabled={updatingYtdlp}
+                className="flex items-center gap-1.5 rounded-lg border border-line bg-sunken px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-accent/70 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RefreshCw size={13} className={updatingYtdlp ? 'animate-spin' : ''} />
+                {updatingYtdlp ? 'Actualizando...' : 'Actualizar yt-dlp'}
+              </button>
+            )}
+          </div>
+        )}
         {jobs.length > 0 && (
           <ul className="mt-3 flex flex-col gap-2">
             {jobs.map((job) => <JobProgress key={job.id} job={job} />)}
