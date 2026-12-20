@@ -162,6 +162,19 @@ export default function ExternalDownloadPanel({
   const searchError = activeTab?.error || ''
   const searching = Boolean(activeTab && searchingKeys.has(activeTab.key))
 
+  const reorderTab = useCallback((draggedKey, targetKey) => {
+    setTabs((prev) => {
+      const draggedIndex = prev.findIndex((t) => t.key === draggedKey)
+      const targetIndex = prev.findIndex((t) => t.key === targetKey)
+      if (draggedIndex === -1 || targetIndex === -1) return prev
+
+      const newTabs = [...prev]
+      const [draggedTab] = newTabs.splice(draggedIndex, 1)
+      newTabs.splice(targetIndex, 0, draggedTab)
+      return newTabs
+    })
+  }, [])
+
   // Al salir de la pestaña el panel sigue montado: cerrar el reproductor para que no siga sonando.
   useEffect(() => {
     if (!active) setPlayingId(null)
@@ -440,6 +453,7 @@ export default function ExternalDownloadPanel({
                   if (tab) runSearch(key, tab.query)
                 }}
                 onNew={newTab}
+                onReorder={reorderTab}
               />
             </div>
           )}
@@ -482,7 +496,7 @@ export default function ExternalDownloadPanel({
                         ) : (
                           <span className="flex h-full w-full items-center justify-center text-muted"><Icon size={20} /></span>
                         )}
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/40 transition-opacity">
                           {playing ? <X size={20} className="text-white" /> : <Play size={20} className="text-white" />}
                         </span>
                         {video.duration != null && (

@@ -25,7 +25,7 @@ function SoulseekSearchLink({ query, label = 'artista', onSearch }) {
       className="group/search inline-flex max-w-full items-center gap-1 rounded text-left transition-colors hover:text-accent focus-visible:text-accent"
     >
       <span className="truncate underline-offset-2 group-hover/search:underline">{query}</span>
-      <Search size={11} className="shrink-0 opacity-0 transition-opacity group-hover/search:opacity-100" aria-hidden="true" />
+      <Search size={11} className="shrink-0 text-muted" aria-hidden="true" />
     </button>
   )
 }

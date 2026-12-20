@@ -196,7 +196,7 @@ export default function LibrarySidebar({
                   title={playingHere ? `Pausar ${name}` : `Reproducir ${name}`}
                   aria-label={playingHere ? `Pausar la playlist ${name}` : `Reproducir la playlist ${name}`}
                   className={`btn-icon absolute inset-0 flex items-center justify-center rounded-md !p-0 text-white transition-opacity bg-black/55 ${
-                    playingHere ? 'opacity-100' : 'opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100'
+                    playingHere ? 'opacity-100' : 'opacity-100'
                   }`}
                 >
                   {playingHere
@@ -226,7 +226,7 @@ export default function LibrarySidebar({
             </button>
           )}
           {!readOnly && !editing && (
-            <span className="hidden shrink-0 items-center group-focus-within/item:flex group-hover/item:flex">
+            <span className="flex shrink-0 items-center">
               {onRenameFolder && (
                 <button
                   type="button"
@@ -343,7 +343,7 @@ export default function LibrarySidebar({
                   </span>
                 </button>
                 {tempCount > 0 && onCleanupTemp && (
-                  <span className="hidden shrink-0 items-center group-focus-within/item:flex group-hover/item:flex">
+                  <span className="flex shrink-0 items-center">
                     <button
                       type="button"
                       onClick={onCleanupTemp}

@@ -194,7 +194,7 @@ export default function ActivityMenu({
                               onClick={() => onCancelTransfer(transfer.username, transfer.filename)}
                               title="Cancelar"
                               aria-label={`Cancelar ${splitPath(transfer.filename).base}`}
-                              className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim opacity-60 transition-opacity hover:text-red-300 group-hover:opacity-100"
+                              className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim transition-opacity hover:text-red-300"
                             >
                               <X size={13} />
                             </button>
@@ -231,7 +231,7 @@ export default function ActivityMenu({
                             onClick={() => externalJobs.cancel(job.id)}
                             title="Cancelar"
                             aria-label={`Cancelar ${job.title}`}
-                            className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim opacity-60 transition-opacity hover:text-red-300 group-hover:opacity-100"
+                            className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim transition-opacity hover:text-red-300"
                           >
                             <X size={13} />
                           </button>
@@ -310,7 +310,7 @@ export default function ActivityMenu({
                           type="button"
                           onClick={() => activity.dismiss(item.id)}
                           aria-label="Quitar"
-                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim opacity-0 transition-opacity hover:text-fg group-hover:opacity-100"
+                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim transition-opacity hover:text-fg"
                         >
                           <X size={12} />
                         </button>

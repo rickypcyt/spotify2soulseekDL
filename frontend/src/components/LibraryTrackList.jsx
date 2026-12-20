@@ -234,6 +234,7 @@ export default function LibraryTrackList({
   // Columnas: anchos arrastrables y visibles elegibles, guardados entre sesiones.
   const [columnPrefs, setColumnPrefs] = useState(readColumnPrefs)
   const [columnMenu, setColumnMenu] = useState(null) // { x, y }
+  const [contextMenu, setContextMenu] = useState(null) // { file, x, y }
   const resizeRef = useRef(null)
   const updatePrefs = (update, persist = true) => {
     setColumnPrefs((current) => {
@@ -308,7 +309,7 @@ export default function LibraryTrackList({
                 onDoubleClick={(event) => event.stopPropagation()}
                 title="Mostrar detalles"
                 aria-label={`Mostrar detalles de ${title}`}
-                className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full !p-0 text-muted transition-opacity hover:text-fg focus-visible:opacity-100 md:opacity-0 md:group-hover/row:opacity-100"
+                className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full !p-0 text-muted transition-opacity hover:text-fg focus-visible:opacity-100"
               >
                 <Info size={14} />
               </button>
@@ -528,6 +529,12 @@ export default function LibraryTrackList({
                   }}
                   onClick={(event) => onRowClick(file, index, event)}
                   onDoubleClick={() => canPlay && playFile(file)}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    if (!readOnly) {
+                      setContextMenu({ file, x: event.clientX, y: event.clientY })
+                    }
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && canPlay) playFile(file)
                   }}
@@ -565,7 +572,7 @@ export default function LibraryTrackList({
                           }}
                           title={isTemp ? 'Guardar en una playlist' : 'Mover a otra playlist'}
                           aria-label={`Mover ${title}`}
-                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted opacity-0 transition-opacity hover:text-fg focus-visible:opacity-100 group-hover/row:opacity-100"
+                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted transition-opacity hover:text-fg focus-visible:opacity-100"
                         >
                           <FolderInput size={13} />
                         </button>
@@ -577,7 +584,7 @@ export default function LibraryTrackList({
                           }}
                           title="Borrar"
                           aria-label={`Borrar ${title}`}
-                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted opacity-0 transition-opacity hover:text-red-300 focus-visible:opacity-100 group-hover/row:opacity-100"
+                          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center !p-0 text-muted transition-opacity hover:text-red-300 focus-visible:opacity-100"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -607,6 +614,37 @@ export default function LibraryTrackList({
           onReset={resetColumns}
           onClose={() => setColumnMenu(null)}
         />
+      )}
+      {contextMenu && createPortal(
+        <div
+          className="fixed z-[300] rounded-lg border border-line bg-surface p-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={() => setContextMenu(null)}
+        >
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onShowDetails(contextMenu.file, rowIndexOf(contextMenu.file))
+              setContextMenu(null)
+            }}
+            className="btn-icon flex w-full items-center gap-2 rounded !px-3 !py-2 text-sm text-fg hover:bg-surface-2"
+          >
+            <Info size={14} /> Ver detalles
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onDeleteRequest([contextMenu.file.path])
+              setContextMenu(null)
+            }}
+            className="btn-icon flex w-full items-center gap-2 rounded !px-3 !py-2 text-sm text-red-300 hover:bg-surface-2"
+          >
+            <Trash2 size={14} /> Borrar
+          </button>
+        </div>,
+        document.body,
       )}
     </section>
   )

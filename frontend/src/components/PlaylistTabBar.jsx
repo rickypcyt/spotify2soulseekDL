@@ -1,12 +1,44 @@
+import { useState } from 'react'
 import { useConfirm } from './ConfirmDialog.jsx'
 import HScroll from './HScroll'
 import { LoaderCircle, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 
 const FONT_MONO = "'IBM Plex Mono', 'SFMono-Regular', Menlo, monospace"
 
-export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, onClose, onCloseAll, onRefresh, onNew }) {
+export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, onClose, onCloseAll, onRefresh, onNew, onReorder }) {
   const confirm = useConfirm()
+  const [draggedKey, setDraggedKey] = useState(null)
+  const [dragOverKey, setDragOverKey] = useState(null)
+
   if (tabs.length === 0) return null
+
+  const handleDragStart = (e, key) => {
+    setDraggedKey(key)
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', key)
+  }
+
+  const handleDragOver = (e, key) => {
+    e.preventDefault()
+    if (key !== draggedKey) {
+      setDragOverKey(key)
+    }
+  }
+
+  const handleDragEnd = () => {
+    setDraggedKey(null)
+    setDragOverKey(null)
+  }
+
+  const handleDrop = (e, targetKey) => {
+    e.preventDefault()
+    if (draggedKey && targetKey && draggedKey !== targetKey && onReorder) {
+      onReorder(draggedKey, targetKey)
+    }
+    setDraggedKey(null)
+    setDragOverKey(null)
+  }
+
   return (
     <HScroll
       outerClassName="seg mt-2"
@@ -14,19 +46,29 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
       role="tablist"
       aria-label="Playlists abiertas"
     >
-      {tabs.map((tab) => {
+      {tabs.map((tab, index) => {
         const isActive = tab.key === activeKey
         const info = meta[tab.key] || {}
         // En Soulseek el título es siempre el texto buscado (la pestaña se identifica por él).
         const label = tab.provider === 'soulseek' ? tab.url : (info.name || tab.name || tab.url)
         const busy = Boolean(info.loading)
         const activity = (info.queued || 0) + (info.active || 0) + (info.searches || 0)
+        const isDragging = draggedKey === tab.key
+        const isDragOver = dragOverKey === tab.key
+
         return (
           <div
             key={tab.key}
             role="tab"
             aria-selected={isActive}
-            className="seg-tab group flex shrink-0 cursor-pointer items-center gap-2.5 !py-1.5 !pr-1.5"
+            draggable
+            onDragStart={(e) => handleDragStart(e, tab.key)}
+            onDragOver={(e) => handleDragOver(e, tab.key)}
+            onDragEnd={handleDragEnd}
+            onDrop={(e) => handleDrop(e, tab.key)}
+            className={`seg-tab group flex shrink-0 cursor-pointer items-center gap-2.5 !py-1.5 !pr-1.5 ${
+              isDragging ? 'opacity-50' : ''
+            } ${isDragOver ? 'border-accent' : ''}`}
             onClick={() => onSelect(tab.key)}
             title={tab.url}
           >

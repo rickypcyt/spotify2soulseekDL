@@ -316,7 +316,7 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                 className={`btn-icon absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full border-2 !p-0 shadow-[0_2px_8px_rgba(0,0,0,0.5)] transition-opacity md:right-4 md:top-4 ${
                   isSelected
                     ? 'border-accent bg-accent text-bg opacity-100'
-                    : `border-fg/80 bg-bg/60 text-transparent hover:border-accent focus-visible:opacity-100 ${selecting ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}`
+                    : 'border-fg/80 bg-bg/60 text-transparent hover:border-accent opacity-100'
                 }`}
               >
                 <Check size={16} strokeWidth={3} />

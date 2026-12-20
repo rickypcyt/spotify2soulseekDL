@@ -303,6 +303,34 @@ function App() {
     setTabRefreshTicks((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
   }, [])
 
+  const reorderPlaylistTab = useCallback((draggedKey, targetKey) => {
+    setPlaylistTabs((prev) => {
+      const draggedIndex = prev.findIndex((t) => t.key === draggedKey)
+      const targetIndex = prev.findIndex((t) => t.key === targetKey)
+      if (draggedIndex === -1 || targetIndex === -1) return prev
+
+      const newTabs = [...prev]
+      const [draggedTab] = newTabs.splice(draggedIndex, 1)
+      newTabs.splice(targetIndex, 0, draggedTab)
+      return newTabs
+    })
+  }, [])
+
+  // Guardar el orden de las pestañas en SQLite cuando cambia
+  useEffect(() => {
+    const saveTabs = async () => {
+      try {
+        const active = activeKeys[sessionProvider] || null
+        await requestJson('/api/storage/playlist-tabs', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tabs: playlistTabs, active }),
+        })
+      } catch {}
+    }
+    saveTabs()
+  }, [playlistTabs, activeKeys, sessionProvider])
+
   const handleSessionMeta = useCallback((key, meta) => {
     setSessionMeta((prev) => {
       const current = prev[key]
@@ -655,6 +683,7 @@ function App() {
               onCloseAll={closeAllPlaylistTabs}
               onRefresh={refreshPlaylistTab}
               onNew={newPlaylistTab}
+              onReorder={reorderPlaylistTab}
             />
             </div>
           )}

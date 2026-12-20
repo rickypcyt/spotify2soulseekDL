@@ -240,7 +240,7 @@ export default function LibraryAudioCard({
                 onError={() => setCoverFailed(true)}
                 className="h-full w-full cursor-zoom-in object-cover"
               />
-              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-bg/0 text-xs font-medium text-transparent transition-colors group-hover:bg-bg/55 group-hover:text-fg">
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-bg/55 text-xs font-medium text-fg">
                 Ampliar
               </span>
             </button>
