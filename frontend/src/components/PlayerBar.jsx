@@ -44,7 +44,7 @@ function formatTime(seconds) {
 function Cover({ item, size }) {
   const [failedUrl, setFailedUrl] = useState('')
   const failed = !item.coverUrl || failedUrl === item.coverUrl
-  const box = { width: size, height: size }
+  const box = { width: size, height: size, minWidth: size, minHeight: size, aspectRatio: '1 / 1' }
   return failed ? (
     <span className="flex shrink-0 items-center justify-center rounded-lg bg-line text-dim" style={box}>
       <Music size={Math.round(size * 0.4)} />
@@ -465,8 +465,8 @@ export default function PlayerBar() {
         <div className="mx-auto flex w-full max-w-[1800px] items-center gap-3 px-3 py-2 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)] md:gap-x-6 md:px-4 md:py-2">
           {/* Canción */}
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="md:hidden"><Cover item={item} size={42} /></span>
-            <span className="hidden md:block"><Cover item={item} size={52} /></span>
+            <span className="shrink-0 md:hidden"><Cover item={item} size={42} /></span>
+            <span className="hidden shrink-0 md:block"><Cover item={item} size={52} /></span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold leading-tight text-fg" title={item.title}>{item.title}</p>
               <p className="truncate text-xs leading-tight text-muted">{item.artist || 'Artista desconocido'}</p>

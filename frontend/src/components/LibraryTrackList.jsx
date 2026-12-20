@@ -1,7 +1,7 @@
 import { Clock3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
+import FallbackImage from './FallbackImage'
 import FormatBadge from './FormatBadge'
 import {
   ALL_KEY,
@@ -15,25 +15,18 @@ import {
   playlistOf,
 } from '../utils/libraryView'
 
-function Cover({ src, size = 40, className = '' }) {
-  const [failed, setFailed] = useState(false)
-  if (src && !failed) {
-    return (
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        draggable={false}
-        onError={() => setFailed(true)}
-        style={{ width: size, height: size }}
-        className={`shrink-0 rounded-md object-cover ${className}`}
-      />
-    )
-  }
+function Cover({ src, srcs, size = 40, className = '' }) {
   return (
-    <span style={{ width: size, height: size }} className={`flex shrink-0 items-center justify-center rounded-md bg-line text-dim ${className}`} aria-hidden="true">
-      <Music size={Math.max(14, size / 3)} />
-    </span>
+    <FallbackImage
+      srcs={srcs || [src]}
+      style={{ width: size, height: size }}
+      className={`shrink-0 rounded-md object-cover ${className}`}
+      fallback={(
+        <span style={{ width: size, height: size }} className={`flex shrink-0 items-center justify-center rounded-md bg-line text-dim ${className}`} aria-hidden="true">
+          <Music size={Math.max(14, size / 3)} />
+        </span>
+      )}
+    />
   )
 }
 
@@ -76,7 +69,8 @@ export default function LibraryTrackList({
   const playable = files.filter(isPlayableFile)
   const totalSize = files.reduce((sum, file) => sum + (Number(file.size) || 0), 0)
   const totalDuration = files.reduce((sum, file) => sum + (Number(file.duration) || 0), 0)
-  const headerCover = files.map((file) => coverFor(file.path)).find(Boolean) || ''
+  // Portada de la playlist: la del primer track (o el siguiente si no tiene).
+  const headerCovers = files.slice(0, 4).map((file) => coverFor(file.path)).filter(Boolean)
   const showPlaylistColumn = viewKey === ALL_KEY || searchingAll
   const isTemp = viewKey === TEMP_KEY
   const kind = viewKey === ALL_KEY ? 'Biblioteca' : isTemp ? 'Sin guardar' : viewKey === ROOT_KEY ? 'Canciones sueltas' : childKeys.length ? 'Carpeta' : 'Playlist'
@@ -98,7 +92,7 @@ export default function LibraryTrackList({
     <section className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
       {/* Cabecera de la playlist */}
       <header className="flex items-end gap-5 border-b border-line bg-gradient-to-br from-accent/15 via-surface to-accent-2/15 p-4">
-        <Cover src={headerCover} size={112} className="shadow-[0_10px_30px_rgba(0,0,0,0.45)]" />
+        <Cover srcs={headerCovers} size={112} className="shadow-[0_10px_30px_rgba(0,0,0,0.45)]" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted">
             {kind}{parentPath && <span className="normal-case tracking-normal"> · {parentPath}</span>}

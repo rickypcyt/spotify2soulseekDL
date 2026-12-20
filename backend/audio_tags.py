@@ -371,6 +371,37 @@ def read_isrc(path: str) -> str:
     return tag_field(_open(path), *_ISRC_TAGS).upper().replace("-", "")
 
 
+def _number_field(audio: Any, *names: str) -> str:
+    """Número de pista o disco: «3», «3/12» o el par (3, 12) de MP4 → «3»."""
+    tags = getattr(audio, "tags", None)
+    for name in names:
+        try:
+            value = tags.get(name) if tags is not None else None
+        except Exception:
+            continue
+        if isinstance(value, list) and value and isinstance(value[0], tuple):
+            number = value[0][0] if value[0] else 0
+            return str(number) if number else ""
+    text = tag_field(audio, *names)
+    return text.split("/")[0].strip()
+
+
+def read_tag_details(path: str) -> dict[str, Any]:
+    """Los tags que la app escribe, tal como están ahora en el archivo (para comparar)."""
+    audio = _open(path)
+    return {
+        "title": tag_field(audio, "TIT2", "TITLE", "title", "©nam"),
+        "artist": tag_field(audio, "TPE1", "ARTIST", "artist", "©ART"),
+        "album": tag_field(audio, "TALB", "ALBUM", "album", "©alb"),
+        "album_artist": tag_field(audio, "TPE2", "ALBUMARTIST", "albumartist", "aART"),
+        "track_number": _number_field(audio, "TRCK", "TRACKNUMBER", "tracknumber", "trkn"),
+        "date": tag_field(audio, "TDRC", "DATE", "date", "©day"),
+        "genre": tag_field(audio, "TCON", "GENRE", "genre", "©gen"),
+        "isrc": tag_field(audio, *_ISRC_TAGS),
+        "has_cover": extract_embedded_cover(path) is not None,
+    }
+
+
 def read_tags(path: str) -> dict[str, Any]:
     """Resumen de lo que ya tiene el archivo: título, artista, álbum y si lleva portada."""
     try:

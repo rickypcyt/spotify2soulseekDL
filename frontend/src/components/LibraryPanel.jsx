@@ -1,5 +1,6 @@
 import { DownloadCloud, FolderOpen, Info, LoaderCircle, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { toast } from 'react-toastify'
 import { apiUrl, requestJson } from '../api/client'
 import { useConfirm } from './ConfirmDialog.jsx'
@@ -21,26 +22,7 @@ const SIDEBAR_W_KEY = 'soulseek.library.sidebarWidth'
 const SIDEBAR_W_DEFAULT = 272
 const SIDEBAR_W_MIN = 180
 const SIDEBAR_W_MAX = 560
-const INFO_W_KEY = 'soulseek.library.infoWidth'
-const INFO_W_DEFAULT = 384
-const INFO_W_MIN = 260
-const INFO_W_MAX = 640
-
-// El panel de detalles solo cabe fijo a la derecha en pantallas anchas;
-// por debajo se abre como cajón al pulsar una canción.
-const WIDE_QUERY = '(min-width: 1280px)'
-
-function useMediaQuery(query) {
-  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
-  useEffect(() => {
-    const media = window.matchMedia(query)
-    const onChange = () => setMatches(media.matches)
-    onChange()
-    media.addEventListener('change', onChange)
-    return () => media.removeEventListener('change', onChange)
-  }, [query])
-  return matches
-}
+const DETAILS_DIALOG_ID = 'library-track-details'
 
 function readSidebarWidth() {
   try {
@@ -48,25 +30,6 @@ function readSidebarWidth() {
     return Number.isFinite(value) ? Math.min(SIDEBAR_W_MAX, Math.max(SIDEBAR_W_MIN, value)) : SIDEBAR_W_DEFAULT
   } catch {
     return SIDEBAR_W_DEFAULT
-  }
-}
-
-const INFO_OPEN_KEY = 'soulseek.library.infoOpen'
-
-function readInfoOpen() {
-  try {
-    return window.localStorage.getItem(INFO_OPEN_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function readInfoWidth() {
-  try {
-    const value = Number(window.localStorage.getItem(INFO_W_KEY))
-    return Number.isFinite(value) ? Math.min(INFO_W_MAX, Math.max(INFO_W_MIN, value)) : INFO_W_DEFAULT
-  } catch {
-    return INFO_W_DEFAULT
   }
 }
 
@@ -121,7 +84,6 @@ export default function LibraryPanel({
   temporalesProps,
 }) {
   const confirm = useConfirm()
-  const wide = useMediaQuery(WIDE_QUERY)
   const [trayOpen, setTrayOpen] = useState(false) // bandeja de descargas en curso
   const trayRef = useRef(null)
 
@@ -140,23 +102,8 @@ export default function LibraryPanel({
   const [selection, setSelection] = useState(() => new Set())
   const [anchorIndex, setAnchorIndex] = useState(null)
   const [activePath, setActivePath] = useState(null)
-  // Panel de detalles: solo se abre con el botón «Detalles». En pantallas anchas
-  // se recuerda si estaba abierto; el cajón de pantallas estrechas empieza cerrado.
-  const [infoPinned, setInfoPinned] = useState(readInfoOpen)
-  const [drawerShown, setDrawerShown] = useState(false)
-  const detailsOpen = wide ? infoPinned : drawerShown
-  const setDetailsOpen = useCallback((open) => {
-    if (wide) {
-      setInfoPinned(open)
-      try {
-        window.localStorage.setItem(INFO_OPEN_KEY, open ? '1' : '0')
-      } catch {
-        // solo dura esta sesión
-      }
-    } else {
-      setDrawerShown(open)
-    }
-  }, [wide])
+  // Detalles de la canción: modal que se abre con el botón «Detalles».
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [moveRequest, setMoveRequest] = useState(null) // { dir, paths }
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
   const sidebarWidthRef = useRef(sidebarWidth)
@@ -190,56 +137,6 @@ export default function LibraryPanel({
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
   }, [])
-
-  const [infoWidth, setInfoWidth] = useState(readInfoWidth)
-  const infoWidthRef = useRef(infoWidth)
-  useEffect(() => {
-    infoWidthRef.current = infoWidth
-  }, [infoWidth])
-
-  // Arrastre del borde izquierdo del panel de info: agrandar hacia la izquierda.
-  const startInfoDrag = useCallback((event) => {
-    event.preventDefault()
-    const startX = event.clientX
-    const startW = infoWidthRef.current
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    const onMove = (moveEvent) => {
-      const next = Math.min(INFO_W_MAX, Math.max(INFO_W_MIN, startW + (startX - moveEvent.clientX)))
-      infoWidthRef.current = next
-      setInfoWidth(next)
-    }
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      try {
-        window.localStorage.setItem(INFO_W_KEY, String(infoWidthRef.current))
-      } catch {
-        // solo dura esta sesión
-      }
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-  }, [])
-
-  // Cerrar la bandeja al hacer clic fuera o con Escape (no al arrastrar: debe seguir abierta).
-  useEffect(() => {
-    if (!trayOpen) return undefined
-    const onPointerDown = (event) => {
-      if (trayRef.current && !trayRef.current.contains(event.target)) setTrayOpen(false)
-    }
-    const onKey = (event) => {
-      if (event.key === 'Escape') setTrayOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [trayOpen])
 
   const transferCount = transfersProps?.activeTransfers?.length || 0
 
@@ -304,14 +201,17 @@ export default function LibraryPanel({
   // Escape quita la selección.
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape' && !trayOpen) {
-        clearSelection()
-        if (!wide) setDrawerShown(false)
-      }
+      if (event.key !== 'Escape' || trayOpen) return
+      // Con otro diálogo encima (portada, metadata, confirmar…), Escape es suyo.
+      const dialogs = document.querySelectorAll('[aria-modal="true"]')
+      const onlyDetails = dialogs.length === 0 || (dialogs.length === 1 && dialogs[0].id === DETAILS_DIALOG_ID)
+      if (!onlyDetails) return
+      if (detailsOpen) setDetailsOpen(false)
+      else clearSelection()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [clearSelection, trayOpen, wide])
+  }, [clearSelection, trayOpen, detailsOpen])
 
   // Botón «Detalles» de una fila: la selecciona y abre el panel.
   const showDetails = (file, index) => {
@@ -373,7 +273,7 @@ export default function LibraryPanel({
   const externalRoot = isExternal ? external.root : ''
   const coverFor = useCallback((path) => (externalRoot
     ? apiUrl(`/api/library/external/cover?root=${encodeURIComponent(externalRoot)}&path=${encodeURIComponent(path)}`)
-    : coverByPath?.[path] || ''), [externalRoot, coverByPath])
+    : coverByPath?.[path] || apiUrl(`/api/library/cover?path=${encodeURIComponent(path)}`)), [externalRoot, coverByPath])
   const streamUrlFor = useCallback((path) => (externalRoot
     ? apiUrl(`/api/library/external/stream?root=${encodeURIComponent(externalRoot)}&path=${encodeURIComponent(path)}`)
     : storedFileStreamUrl('downloads', path)), [externalRoot, storedFileStreamUrl])
@@ -462,11 +362,8 @@ export default function LibraryPanel({
     ? lookupFiles.find((file) => file.path === player.now.path) || null
     : null
   const activeFile = clickedFile || playingFile
-  // El panel de detalles es un sidepanel permanente: si no hay canción
-  // pulsada ni sonando, muestra la primera de la lista.
+  // Si no hay canción pulsada ni sonando, los detalles muestran la primera de la lista.
   const panelFile = activeFile || lookupFiles[0] || null
-  // Sin sitio para el panel fijo: cajón sobre la lista.
-  const drawerOpen = !wide && detailsOpen && Boolean(panelFile)
   const showInfo = Boolean(panelFile) && detailsOpen
   const infoCardProps = isTempView ? {
     onRevealFile: temporalesProps?.onRevealFile,
@@ -674,6 +571,7 @@ export default function LibraryPanel({
                 onDeleteFolder={onDeleteFolder}
                 tempCount={hasTemp ? tempFiles.length : null}
                 onCleanupTemp={temporalesProps?.onCleanupAll}
+                sourceId={sourceId}
               />
               <div
                 onMouseDown={startSidebarDrag}
@@ -720,34 +618,26 @@ export default function LibraryPanel({
             </div>
           )}
           </div>
-          {/* Detalles de la canción: sidepanel permanente a la derecha en pantallas anchas.
-              Por debajo de xl es un cajón sobre la lista que se abre al pulsar una canción. */}
-          {drawerOpen && (
-            <div
-              aria-hidden="true"
-              onClick={() => setDetailsOpen(false)}
-              className="fixed inset-0 z-30 bg-black/50"
-            />
-          )}
-          {showInfo && (
-            <aside
-              className={wide
-                ? 'relative flex shrink-0 flex-col p-1'
-                : 'fixed inset-y-0 right-0 z-40 flex flex-col bg-sunken p-3 shadow-2xl'}
-              style={{ width: wide ? `${infoWidth}px` : `min(92vw, ${Math.min(infoWidth, 420)}px)` }}
-            >
-              {wide && (
-                <div
-                  onMouseDown={startInfoDrag}
-                  title="Arrastrar para ajustar el ancho"
-                  aria-hidden="true"
-                  className="absolute -left-1.5 top-0 h-full w-3 cursor-col-resize"
-                />
-              )}
-              {infoPanel}
-            </aside>
-          )}
         </div>
+      )}
+
+      {showInfo && createPortal(
+        <div
+          className="fixed inset-0 z-[250] flex items-end justify-center bg-[#000000]/70 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setDetailsOpen(false)}
+        >
+          <div
+            id={DETAILS_DIALOG_ID}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Detalles de la canción"
+            className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl shadow-[0_24px_64px_rgba(0,0,0,0.6)] sm:max-w-md sm:rounded-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {infoPanel}
+          </div>
+        </div>,
+        document.body,
       )}
 
       <PlaylistSelectModal

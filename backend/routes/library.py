@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -13,12 +14,18 @@ from flask import Blueprint, Response, jsonify, request
 
 from backend.audio_conversion import AudioConversionError, convert_to_flac
 from backend.fs_utils import move_file_with_retry, remove_file_with_retry, safe_dirname, safe_join
-from backend.audio_tags import read_tags
+from backend.audio_tags import is_audio_path, read_tag_details, read_tags
 from backend.database import list_track_sources, source_folders, source_for_path
 from backend.library_service import embed_cover, extract_embedded_cover, write_audio_metadata, write_bpm
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
+
+
+def _force_remove(func, path, _exc_info):
+    """rmtree en Windows: quita el atributo de solo lectura (desktop.ini, etc.) y reintenta."""
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
 
 
 def create_blueprint(state: RuntimeState) -> Blueprint:
@@ -289,32 +296,83 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             state.logs.add(f"[library] error actualizando metadata: {exc}")
             return jsonify({"error": str(exc)}), 400
 
-    @bp.route("/api/library/metadata/search", methods=["POST"])
-    def api_search_library_metadata():
+    def _metadata_target() -> tuple[str, str]:
+        """(ruta relativa, ruta completa) del archivo pedido; ValueError/FileNotFoundError si no vale."""
         data = request.get_json() or {}
         rel = str(data.get("path", "")).strip().lstrip("/\\")
         if not rel:
-            return jsonify({"error": "Falta el archivo"}), 400
-        try:
-            full = safe_join(state.current_downloads_dir, rel)
-        except ValueError:
-            return jsonify({"error": "Path inválido"}), 403
+            raise ValueError("Falta el archivo")
+        full = safe_join(state.current_downloads_dir, rel)
         if not os.path.isfile(full):
-            return jsonify({"error": "El archivo no existe"}), 404
+            raise FileNotFoundError("El archivo no existe")
+        return rel, full
+
+    def _resolve_track_key(rel: str, full: str) -> str:
+        """ID de Spotify del archivo: el vinculado, una coincidencia segura o el mejor resultado."""
+        tags = read_tags(full)
+        track_key = state.metadata.find_track_key(rel, tags)
+        if track_key:
+            return track_key
+        # Sin coincidencia segura: el mejor resultado de Spotify, como hacía este botón.
+        entry = _best_library_entry(rel)
+        query = " ".join(filter(None, [
+            tags.get("artist") or str(entry.get("artists", "")).strip(),
+            tags.get("title") or str(entry.get("track_name", "")).strip(),
+        ]))
+        if not query:
+            query = os.path.splitext(os.path.basename(rel))[0].replace("_", " ")
+        return state.spotify_auth.search_track_metadata(query)["track_key"]
+
+    @bp.route("/api/library/metadata/preview", methods=["POST"])
+    def api_preview_library_metadata():
+        """Busca la canción en Spotify sin tocar el archivo: tags actuales y propuestos."""
         try:
-            tags = read_tags(full)
-            track_key = state.metadata.find_track_key(rel, tags)
-            if not track_key:
-                # Sin coincidencia segura: el mejor resultado de Spotify, como hacía este botón.
-                entry = _best_library_entry(rel)
-                query = " ".join(filter(None, [
-                    tags.get("artist") or str(entry.get("artists", "")).strip(),
-                    tags.get("title") or str(entry.get("track_name", "")).strip(),
-                ]))
-                if not query:
-                    query = os.path.splitext(os.path.basename(rel))[0].replace("_", " ")
-                track_key = state.spotify_auth.search_track_metadata(query)["track_key"]
-            metadata = state.metadata.apply(full, rel, track_key)
+            rel, full = _metadata_target()
+        except FileNotFoundError as exc:
+            return jsonify({"error": str(exc)}), 404
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        try:
+            track_key = _resolve_track_key(rel, full)
+            proposed = state.spotify_auth.get_full_track_metadata(track_key)
+            before = read_tag_details(full)
+            after = {
+                "title": proposed.get("title", ""),
+                "artist": proposed.get("artist", ""),
+                "album": proposed.get("album", ""),
+                "album_artist": proposed.get("album_artist", ""),
+                "track_number": str(proposed.get("track_number") or ""),
+                "date": proposed.get("date", ""),
+                "genre": proposed.get("genre", ""),
+                "isrc": proposed.get("isrc", ""),
+            }
+            return jsonify({
+                "ok": True,
+                "path": rel,
+                "track_key": track_key,
+                "spotify_url": f"https://open.spotify.com/track/{track_key}",
+                "before": before,
+                "after": after,
+                "cover_url": proposed.get("cover_url", ""),
+            })
+        except (OSError, RuntimeError, ValueError) as exc:
+            state.logs.add(f"[library] error buscando metadata Spotify: {exc}")
+            return jsonify({"error": str(exc)}), 400
+
+    @bp.route("/api/library/metadata/search", methods=["POST"])
+    def api_search_library_metadata():
+        """Escribe la metadata de Spotify. Con ``track_key`` (aceptado en la vista
+        previa) usa esa canción; sin él la busca, como antes."""
+        try:
+            rel, full = _metadata_target()
+        except FileNotFoundError as exc:
+            return jsonify({"error": str(exc)}), 404
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        data = request.get_json() or {}
+        try:
+            track_key = str(data.get("track_key") or "").strip() or _resolve_track_key(rel, full)
+            metadata = state.metadata.apply(full, rel, track_key, replace_cover=bool(data.get("replace_cover")))
             state.logs.add(f"[library] metadata Spotify guardada: {rel}")
             return jsonify({"ok": True, "path": rel, **metadata})
         except (OSError, RuntimeError, ValueError) as exc:
@@ -472,15 +530,24 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             return jsonify({"error": "No se puede eliminar la carpeta principal"}), 400
         if not os.path.isdir(folder):
             return jsonify({"error": "La carpeta ya no existe"}), 404
+        if not recursive:
+            # «Vacía» para la app = sin audio. Puede quedar basura (cover.jpg,
+            # desktop.ini, Thumbs.db, .nfo…) que os.rmdir no deja borrar.
+            audio_left = [
+                name for _, _, names in os.walk(folder) for name in names if is_audio_path(name)
+            ]
+            if audio_left:
+                return jsonify({
+                    "error": f"La carpeta tiene {len(audio_left)} canción(es): bórralas o muévelas primero",
+                }), 409
         try:
+            shutil.rmtree(folder, onerror=_force_remove)
             if recursive:
-                shutil.rmtree(folder)
                 state.library.clear_downloaded_status(folder_name.replace("\\", "/"))
                 state.library.remove_paths(folder_name.replace("\\", "/"))
-            else:
-                os.rmdir(folder)
-        except OSError:
-            return jsonify({"error": "La carpeta no está vacía: marca recursive o mueve su contenido primero"}), 409
+        except OSError as exc:
+            state.logs.add(f"[library] no se pudo eliminar la carpeta {folder_name}: {exc}")
+            return jsonify({"error": f"No se pudo eliminar la carpeta: {exc.strerror or exc}"}), 409
         state.logs.add(f"[library] carpeta eliminada: {folder_name}{' (recursivo)' if recursive else ''}")
         return jsonify({"ok": True, "folder": folder_name.replace("\\", "/")})
 

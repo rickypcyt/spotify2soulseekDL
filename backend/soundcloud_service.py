@@ -14,6 +14,7 @@ from backend.youtube_service import (
     _find_ytdlp,
     _update_ytdlp,
     ensure_ytdlp,
+    ytdlp_flat_search,
 )
 
 
@@ -123,3 +124,32 @@ def download_soundcloud(url: str, output_dir: Path) -> str:
     if _is_set_url(url):
         return str(files[0].parent)
     return str(max(files, key=lambda p: p.stat().st_mtime))
+
+
+def _artwork(entry: dict) -> str | None:
+    thumbnails = entry.get("thumbnails") or []
+    by_id = {t.get("id"): t.get("url") for t in thumbnails}
+    return by_id.get("t300x300") or by_id.get("crop") or (thumbnails[-1].get("url") if thumbnails else None)
+
+
+def search_soundcloud(query: str, limit: int = 12) -> list[dict]:
+    """Busca temas en SoundCloud con ``scsearch`` de yt-dlp."""
+    try:
+        entries = ytdlp_flat_search("scsearch", query, limit)
+    except YouTubeServiceError as exc:
+        raise SoundCloudServiceError(str(exc)) from exc
+    results = []
+    for entry in entries:
+        url = entry.get("webpage_url") or entry.get("url")
+        if not url or not _is_soundcloud_url(url):
+            continue
+        results.append({
+            "id": str(entry.get("id") or url),
+            "title": entry.get("title") or url,
+            "channel": entry.get("uploader") or "",
+            "duration": entry.get("duration"),
+            "views": entry.get("view_count"),
+            "thumbnail": _artwork(entry),
+            "url": url,
+        })
+    return results

@@ -1,7 +1,9 @@
-import { ChevronRight, Clock3, Folder, FolderPlus, Inbox, Library, ListMusic, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronRight, Clock3, Folder, FolderPlus, Inbox, Library, ListMusic, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { FONT_MONO, getFolderStats, isLibraryFileDrag } from '../constants'
-import { ALL_KEY, ROOT_KEY, TEMP_KEY, collectFiles, dropTargetForKey, keyOfFile, nodeAt, readDraggedFiles } from '../utils/libraryView'
+import { FONT_MONO, getFolderStats, isLibraryFileDrag, isPlayableFile } from '../constants'
+import { usePlayerState } from '../player/usePlayer'
+import { ALL_KEY, ROOT_KEY, TEMP_KEY, dropTargetForKey, keyOfFile, nodeAt, playlistCoverCandidates, playlistOf, readDraggedFiles } from '../utils/libraryView'
+import FallbackImage from './FallbackImage'
 
 const EXPANDED_KEY = 'soulseek.library.expanded'
 
@@ -13,15 +15,31 @@ function readExpanded() {
   }
 }
 
-function Thumb({ src, icon: Icon, accent }) {
-  const [failed, setFailed] = useState(false)
-  if (src && !failed) {
-    return <img src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} className="h-10 w-10 shrink-0 rounded-md object-cover" />
+/** Primera canción que sonaría al reproducir la carpeta (mismo orden que el reproductor). */
+function firstPlayable(node) {
+  if (!node) return null
+  const own = node.files
+    .filter(isPlayableFile)
+    .sort((a, b) => (a.created ?? Number.MAX_SAFE_INTEGER) - (b.created ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name))[0]
+  if (own) return own
+  for (const name of Object.keys(node.folders).sort((a, b) => a.localeCompare(b))) {
+    const found = firstPlayable(node.folders[name])
+    if (found) return found
   }
+  return null
+}
+
+function Thumb({ srcs, icon: Icon, accent }) {
   return (
-    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-line ${accent ? 'text-accent' : 'text-muted'}`} aria-hidden="true">
-      <Icon size={18} strokeWidth={1.8} />
-    </span>
+    <FallbackImage
+      srcs={srcs}
+      className="h-10 w-10 shrink-0 rounded-md object-cover"
+      fallback={(
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-line ${accent ? 'text-accent' : 'text-muted'}`} aria-hidden="true">
+          <Icon size={18} strokeWidth={1.8} />
+        </span>
+      )}
+    />
   )
 }
 
@@ -39,7 +57,9 @@ export default function LibrarySidebar({
   onDeleteFolder,
   tempCount = null, // null = sin playlist de temporales (vista de solo lectura)
   onCleanupTemp,
+  sourceId,
 }) {
+  const player = usePlayerState()
   const [expanded, setExpanded] = useState(readExpanded)
   const [dragOverKey, setDragOverKey] = useState(null)
   const [creating, setCreating] = useState(false)
@@ -128,8 +148,16 @@ export default function LibrarySidebar({
     const hasChildren = children.length > 0
     const isOpen = expanded.has(path)
     const stats = getFolderStats(node)
-    const firstFile = collectFiles(node).find((file) => coverFor(file.path))
+    const coverSrcs = playlistCoverCandidates(node, coverFor)
     const isEmpty = !hasChildren && node.files.length === 0
+    const first = sourceId ? firstPlayable(node) : null
+    const nowPlaylist = player.now?.sourceId === sourceId ? player.now?.playlist : null
+    const isCurrent = Boolean(nowPlaylist) && (nowPlaylist === path || nowPlaylist.startsWith(`${path}/`))
+    const playingHere = isCurrent && player.playing
+    const playFolder = () => {
+      if (isCurrent) player.actions.toggle()
+      else if (first) player.actions.play(sourceId, playlistOf(first.path), first.path)
+    }
     return (
       <li key={path}>
         <div
@@ -155,8 +183,26 @@ export default function LibrarySidebar({
               className="min-w-0 flex-1 rounded-md border border-line bg-sunken px-2 py-1 text-sm text-fg outline-none focus:border-accent/70"
             />
           ) : (
+            <>
+            <span className="relative shrink-0">
+              <Thumb srcs={coverSrcs} icon={hasChildren ? Folder : ListMusic} accent />
+              {first && (
+                <button
+                  type="button"
+                  onClick={playFolder}
+                  title={playingHere ? `Pausar ${name}` : `Reproducir ${name}`}
+                  aria-label={playingHere ? `Pausar la playlist ${name}` : `Reproducir la playlist ${name}`}
+                  className={`btn-icon absolute inset-0 flex items-center justify-center rounded-md !p-0 text-white transition-opacity bg-black/55 ${
+                    playingHere ? 'opacity-100' : 'opacity-0 focus-visible:opacity-100 group-hover/item:opacity-100'
+                  }`}
+                >
+                  {playingHere
+                    ? <Pause size={18} fill="currentColor" strokeWidth={0} />
+                    : <Play size={18} fill="currentColor" strokeWidth={0} className="translate-x-px" />}
+                </button>
+              )}
+            </span>
             <button type="button" onClick={() => onSelect(path)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
-              <Thumb src={firstFile ? coverFor(firstFile.path) : ''} icon={hasChildren ? Folder : ListMusic} accent />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate text-sm ${selectedKey === path ? 'font-semibold text-accent' : 'text-fg'}`} title={path}>{name}</span>
                 <span className="block truncate text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
@@ -164,6 +210,7 @@ export default function LibrarySidebar({
                 </span>
               </span>
             </button>
+            </>
           )}
           {hasChildren && (
             <button

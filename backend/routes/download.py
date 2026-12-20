@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 from flask import Blueprint, abort, jsonify, request, send_file
 
 from backend.database import register_download
-from backend.soundcloud_service import SoundCloudServiceError, download_soundcloud
-from backend.youtube_service import YouTubeServiceError, download_youtube_audio
+from backend.soundcloud_service import SoundCloudServiceError, download_soundcloud, search_soundcloud
+from backend.youtube_service import YouTubeServiceError, download_youtube_audio, search_youtube
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
@@ -99,6 +99,16 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             f.writelines(row["search_query"] + "\n" for row in rows)
         return send_file(txt_path, as_attachment=True, download_name="soulseek_searches.txt")
 
+    @bp.route("/api/youtube/search")
+    def api_youtube_search():
+        query = request.args.get("q", "").strip()
+        if not query:
+            return jsonify({"ok": True, "results": []})
+        try:
+            return jsonify({"ok": True, "results": search_youtube(query)})
+        except YouTubeServiceError as e:
+            return jsonify({"ok": False, "error": str(e)}), 500
+
     @bp.route("/api/youtube/download", methods=["POST"])
     def api_youtube_download():
         data = request.get_json() or {}
@@ -114,6 +124,16 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             rel = os.path.relpath(str(output_path), state.previews_dir).replace("\\", "/")
             return jsonify({"ok": True, "file": str(output_path), "rel": rel})
         except YouTubeServiceError as e:
+            return jsonify({"ok": False, "error": str(e)}), 500
+
+    @bp.route("/api/soundcloud/search")
+    def api_soundcloud_search():
+        query = request.args.get("q", "").strip()
+        if not query:
+            return jsonify({"ok": True, "results": []})
+        try:
+            return jsonify({"ok": True, "results": search_soundcloud(query)})
+        except SoundCloudServiceError as e:
             return jsonify({"ok": False, "error": str(e)}), 500
 
     @bp.route("/api/soundcloud/download", methods=["POST"])

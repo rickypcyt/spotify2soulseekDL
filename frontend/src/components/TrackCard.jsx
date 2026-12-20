@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Copy, Eye, EyeOff, FolderOpen, RotateCcw, Search } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Cloud, Copy, Eye, EyeOff, FolderOpen, RotateCcw, Search, Youtube } from 'lucide-react'
 import { Chip } from './ui'
 import SearchResults from './SearchResults'
 import SpotifyEmbed from './SpotifyEmbed'
@@ -124,6 +124,7 @@ function TrackCard({
   embedOpen,
   onToggleEmbed,
   onSearchSoulseek,
+  onSearchExternal,  // ('youtube' | 'soundcloud', texto) => abre la búsqueda en esa sección
   layout = 'card',  // 'search': búsqueda directa en Soulseek, solo la búsqueda y la lista de resultados
 }) {
   const t = track
@@ -287,6 +288,28 @@ function TrackCard({
         <Copy size={15} />
         <span className="hidden sm:inline">Copiar</span>
       </button>
+      {onSearchExternal && (
+        <>
+          <button
+            type="button"
+            onClick={() => onSearchExternal('youtube', t.search_query || [t.artists, t.track_name].filter(Boolean).join(' '))}
+            title="Buscar en YouTube"
+            aria-label="Buscar en YouTube"
+            className="flex shrink-0 items-center rounded-lg border border-line px-3 py-2.5 text-muted transition-colors hover:border-red-400/60 hover:text-red-300"
+          >
+            <Youtube size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onSearchExternal('soundcloud', t.search_query || [t.artists, t.track_name].filter(Boolean).join(' '))}
+            title="Buscar en SoundCloud"
+            aria-label="Buscar en SoundCloud"
+            className="flex shrink-0 items-center rounded-lg border border-line px-3 py-2.5 text-muted transition-colors hover:border-orange-400/60 hover:text-orange-300"
+          >
+            <Cloud size={16} />
+          </button>
+        </>
+      )}
       <button
         onClick={() => onSearchTrack(i, t.search_query)}
         className="flex shrink-0 items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg"

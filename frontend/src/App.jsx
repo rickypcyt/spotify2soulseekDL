@@ -17,6 +17,7 @@ import SoulseekAccountForm from './components/SoulseekAccountForm'
 import SourceInput from './components/SourceInput'
 import ExternalDownloadPanel from './components/ExternalDownloadPanel'
 import CoverPickerModal from './components/CoverPickerModal'
+import MetadataReviewModal from './components/MetadataReviewModal'
 import WelcomeWizard from './components/WelcomeWizard'
 import { FONT_BODY, isCompletedTransfer, isLibraryFile } from './constants'
 import {
@@ -75,6 +76,8 @@ function App() {
     setInputUrls((prev) => (prev[provider] === value ? prev : { ...prev, [provider]: value }))
   }, [])
   const [coverPicker, setCoverPicker] = useState(null)
+  // Vista previa de metadata de Spotify: { path, loading, error, data }.
+  const [metadataReview, setMetadataReview] = useState(null)
   const topBarRef = useRef(null)
   const { now: nowPlaying } = usePlayerState()
 
@@ -222,6 +225,15 @@ function App() {
     openPlaylist(text, 'soulseek')
     if (activeTab !== 'soulseek') navigate(TAB_PATHS.soulseek)
   }, [openPlaylist, activeTab, navigate])
+
+  // Búsqueda en YouTube/SoundCloud pedida desde una trackcard: abre esa sección con una pestaña nueva.
+  const [externalSearch, setExternalSearch] = useState({})
+  const searchInExternal = useCallback((source, query) => {
+    const text = String(query || '').trim()
+    if (!text || !TAB_PATHS[source]) return
+    setExternalSearch((current) => ({ ...current, [source]: { query: text, tick: (current[source]?.tick || 0) + 1 } }))
+    if (activeTab !== source) navigate(TAB_PATHS[source])
+  }, [activeTab, navigate])
 
   const selectPlaylistTab = useCallback((key) => {
     const tab = playlistTabs.find((t) => t.key === key)
@@ -462,19 +474,37 @@ function App() {
     }
   }, [fetchDiagnostics, fetchLibraryIndex])
 
+  // Busca en Spotify y abre el antes/después; el archivo no cambia hasta aceptar.
   const searchAndUpdateMetadata = useCallback(async (path) => {
+    setMetadataReview({ path, loading: true, error: '', data: null })
     try {
-      const data = await requestJson('/api/library/metadata/search', {
+      const data = await requestJson('/api/library/metadata/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path }),
       })
+      setMetadataReview((current) => (current?.path === path ? { path, loading: false, error: '', data } : current))
+    } catch (error) {
+      setMetadataReview((current) => (current?.path === path ? { path, loading: false, error: error.message, data: null } : current))
+    }
+  }, [])
+
+  const applyMetadataReview = useCallback(async ({ path, trackKey, replaceCover }) => {
+    try {
+      const data = await requestJson('/api/library/metadata/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, track_key: trackKey, replace_cover: replaceCover }),
+      })
+      setMetadataReview(null)
       await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
       toast.success(`Metadata guardada: ${data.track_name}`)
     } catch (error) {
-      toast.error(`No se pudo buscar metadata: ${error.message}`)
+      toast.error(`No se pudo guardar la metadata: ${error.message}`)
     }
   }, [fetchDiagnostics, fetchLibraryIndex])
+
+  const closeMetadataReview = useCallback(() => setMetadataReview(null), [])
 
   const updateLibraryMetadata = useCallback(async (path, trackName, artists) => {
     try {
@@ -665,6 +695,8 @@ function App() {
           <div key={source} className={activeTab === source ? '' : 'hidden'}>
             <ExternalDownloadPanel
               source={source}
+              active={activeTab === source}
+              searchRequest={externalSearch[source]}
               onDownloadCompleted={fetchDiagnostics}
               localPlaylists={localPlaylists}
               onSaveTemp={saveTemporaryPreviewToLibrary}
@@ -741,6 +773,7 @@ function App() {
                 storedFileUrl={storedFileUrl}
                 storedFileStreamUrl={storedFileStreamUrl}
                 onSearchSoulseek={searchInSoulseek}
+                onSearchExternal={searchInExternal}
                 onRevealFile={revealFile}
               />
             ))}
@@ -822,6 +855,7 @@ function App() {
             />
         )}
         <CoverPickerModal picker={coverPicker} onClose={closeCoverPicker} />
+        <MetadataReviewModal review={metadataReview} onClose={closeMetadataReview} onAccept={applyMetadataReview} />
         <PlayerBar />
         <ToastContainer
           position="top-right"

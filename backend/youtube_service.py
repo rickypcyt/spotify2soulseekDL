@@ -1,3 +1,4 @@
+import json
 import re
 import shutil
 import subprocess
@@ -164,6 +165,60 @@ def _download_error(result: subprocess.CompletedProcess[str]) -> str:
     if "HTTP Error 403" in details:
         details += "\nActualizá yt-dlp con: python -m pip install -U yt-dlp"
     return details or "Error desconocido al descargar YouTube"
+
+
+def ytdlp_flat_search(search_key: str, query: str, limit: int = 12) -> list[dict]:
+    """Busca con yt-dlp (``ytsearchN:``, ``scsearchN:``…) sin API key y devuelve
+    las entradas crudas. ``--flat-playlist`` evita resolver cada resultado:
+    es rápido y no necesita el runtime de JavaScript."""
+    query = query.strip()
+    if not query:
+        return []
+    limit = max(1, min(int(limit), 30))
+    ytdlp = ensure_ytdlp()
+    command = [
+        ytdlp,
+        "--no-update",
+        "--flat-playlist",
+        "--dump-single-json",
+        "--no-warnings",
+        f"{search_key}{limit}:{query}",
+    ]
+    try:
+        result = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise YouTubeServiceError("La búsqueda tardó demasiado.") from exc
+    if result.returncode != 0:
+        raise YouTubeServiceError((result.stderr or result.stdout).strip() or "Error al buscar")
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise YouTubeServiceError("Respuesta inválida de yt-dlp") from exc
+    return data.get("entries") or []
+
+
+def search_youtube(query: str, limit: int = 12) -> list[dict]:
+    """Busca videos en YouTube."""
+    entries = ytdlp_flat_search("ytsearch", query, limit)
+    results = []
+    for entry in entries:
+        video_id = entry.get("id")
+        if not video_id or entry.get("ie_key", "Youtube") != "Youtube":
+            continue
+        thumbnails = entry.get("thumbnails") or []
+        thumbnail = thumbnails[-1].get("url") if thumbnails else f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+        results.append({
+            "id": video_id,
+            "title": entry.get("title") or video_id,
+            "channel": entry.get("channel") or entry.get("uploader") or "",
+            "duration": entry.get("duration"),
+            "views": entry.get("view_count"),
+            "thumbnail": thumbnail,
+            "url": f"https://www.youtube.com/watch?v={video_id}",
+        })
+    return results
 
 
 def download_youtube_audio(url: str, output_dir: Path, audio_format: str = "flac") -> Path:

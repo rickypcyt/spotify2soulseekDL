@@ -46,6 +46,7 @@ export default function PlaylistSession({
   storedFileUrl,
   storedFileStreamUrl,
   onSearchSoulseek,  // (texto) => abre esa búsqueda en la sección Soulseek
+  onSearchExternal,  // ('youtube' | 'soundcloud', texto) => abre esa búsqueda en esa sección
   onRevealFile,      // (ruta) => abre la carpeta del archivo en el explorador
 }) {
   const [tracks, setTracks] = useState([])
@@ -710,6 +711,7 @@ export default function PlaylistSession({
         onRefreshSearch={refreshSearch}
         onCancelSearch={cancelSearch}
         onSearchSoulseek={session.provider === 'soulseek' ? undefined : onSearchSoulseek}
+        onSearchExternal={onSearchExternal}
       />
       {missingFolder && (
         <div

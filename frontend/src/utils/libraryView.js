@@ -16,6 +16,18 @@ const byName = (a, b) => a.name.localeCompare(b.name)
 const byCreated = (a, b) =>
   (a.created ?? Number.MAX_SAFE_INTEGER) - (b.created ?? Number.MAX_SAFE_INTEGER) || byName(a, b)
 
+// Canciones que se prueban para la portada de una playlist (si una no tiene, la siguiente).
+const COVER_CANDIDATES = 4
+
+/** Portadas posibles de una playlist: sus primeras canciones en el orden de la
+ *  lista y, si no tiene, las de sus subcarpetas. */
+export function playlistCoverCandidates(node, coverFor) {
+  if (!node) return []
+  const own = [...node.files].sort(byCreated)
+  const files = own.length ? own : collectFiles(node).sort(byCreated)
+  return files.slice(0, COVER_CANDIDATES).map((file) => coverFor(file.path)).filter(Boolean)
+}
+
 /** Nodo del árbol para una ruta "a/b/c" (o null si no existe). */
 export function nodeAt(tree, path) {
   if (!path) return tree

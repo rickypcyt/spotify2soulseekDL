@@ -46,7 +46,7 @@ const CARD_HANDLERS = [
   'onToggleCollapsedSearch', 'onUpdateQuery', 'onCopy', 'onSearchTrack', 'onStartPreview',
   'onSavePreview', 'onQuickSavePreview', 'onDiscardPreview', 'onCancelPreview', 'onSaveSpotifyPreview',
   'storedFileStreamUrl', 'storedFileUrl', 'onCancelDownload', 'onEmbedCover', 'onRefreshSearch', 'onCancelSearch',
-  'onSearchSoulseek', 'onRevealFile',
+  'onSearchSoulseek', 'onSearchExternal', 'onRevealFile',
 ]
 
 function useStableHandlers(props) {
@@ -194,6 +194,7 @@ export default function TrackList(props) {
         onRefreshSearch={handlers.onRefreshSearch}
         onCancelSearch={handlers.onCancelSearch}
         onSearchSoulseek={props.onSearchSoulseek ? handlers.onSearchSoulseek : undefined}
+        onSearchExternal={props.onSearchExternal ? handlers.onSearchExternal : undefined}
         embedOpen={activeEmbedIndex === i}
         layout={layout}
         onToggleEmbed={toggleEmbed}
