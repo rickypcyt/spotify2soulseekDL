@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Columns3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Columns3, Folder, FolderInput, Info, ListMusic, Music, Pause, Play, Search, Tag, Trash2, X } from 'lucide-react'
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
@@ -236,6 +236,16 @@ export default function LibraryTrackList({
   const [columnMenu, setColumnMenu] = useState(null) // { x, y }
   const [contextMenu, setContextMenu] = useState(null) // { file, x, y }
   const resizeRef = useRef(null)
+
+  // Cerrar menú contextual al hacer click fuera
+  useEffect(() => {
+    if (!contextMenu) return
+    const handleClickOutside = (event) => {
+      setContextMenu(null)
+    }
+    document.addEventListener('click', handleClickOutside)
+    return () => document.removeEventListener('click', handleClickOutside)
+  }, [contextMenu])
   const updatePrefs = (update, persist = true) => {
     setColumnPrefs((current) => {
       const next = update(current)
@@ -600,11 +610,6 @@ export default function LibraryTrackList({
           </div>
         )}
       </div>
-      {!readOnly && files.length > 0 && (
-        <p className="border-t border-line px-4 py-2 text-[11px] text-dim">
-          Clic para ver detalles · Ctrl/Shift para elegir varias · doble clic para reproducir · arrastra a una playlist de la izquierda para {isTemp ? 'guardarla' : 'mover'} · clic en una cabecera para ordenar, arrastra su borde para cambiar el ancho y clic derecho para elegir columnas
-        </p>
-      )}
       {columnMenu && (
         <ColumnMenu
           position={columnMenu}

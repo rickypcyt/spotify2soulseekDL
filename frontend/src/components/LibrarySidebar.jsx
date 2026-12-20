@@ -227,26 +227,6 @@ export default function LibrarySidebar({
           )}
           {!readOnly && !editing && (
             <span className="flex shrink-0 items-center">
-              {onRenameFolder && (
-                <button
-                  type="button"
-                  onClick={() => startRename(path)}
-                  title={`Renombrar ${name}`}
-                  aria-label={`Renombrar la playlist ${name}`}
-                  className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-fg"
-                >
-                  <Pencil size={14} />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => startCreate(path)}
-                title={`Nueva playlist dentro de ${name}`}
-                aria-label={`Nueva playlist dentro de ${name}`}
-                className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-fg"
-              >
-                <Plus size={15} />
-              </button>
               {onDeleteFolder && (
                 <button
                   type="button"

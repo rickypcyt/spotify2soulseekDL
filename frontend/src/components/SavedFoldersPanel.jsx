@@ -5,18 +5,7 @@ import { FONT_MONO } from '../constants'
 import { removeFolder, renameFolder, saveFolder, useSavedFolders } from '../hooks/useSavedFolders'
 
 // Sección «Carpetas»: carpetas guardadas de Soulseek, YouTube y SoundCloud.
-export default function SavedFoldersPanel({ localPlaylists = [] }) {
-  const handleSearchSoulseek = (query) => {
-    // Navegar a la sección Soulseek y buscar
-    window.location.hash = '#soulseek'
-    // TODO: pasar la query al componente Soulseek
-  }
-
-  const handleSearchExternal = (source, query) => {
-    // Navegar a la sección correspondiente y buscar
-    window.location.hash = `#${source}`
-    // TODO: pasar la query al componente
-  }
+export default function SavedFoldersPanel({ localPlaylists = [], onSearchSoulseek, onSearchExternal }) {
   const { folders, loaded } = useSavedFolders()
   const [filter, setFilter] = useState('')
   const [viewFolder, setViewFolder] = useState(null) // { source, username, directory, query, name }
@@ -41,9 +30,8 @@ export default function SavedFoldersPanel({ localPlaylists = [] }) {
         directory={viewFolder.directory}
         query={viewFolder.query}
         onBack={() => setViewFolder(null)}
-        localPlaylists={localPlaylists}
-        onSearchSoulseek={onSearchSoulseek}
-        onSearchExternal={onSearchExternal}
+        onSearchSoulseek={onSearchSoulseek || (() => {})}
+        onSearchExternal={onSearchExternal || (() => {})}
       />
     )
   }

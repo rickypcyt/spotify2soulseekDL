@@ -1,6 +1,6 @@
 import { FolderInput, FolderOpen, ImagePlus, Music, Pause, Play, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { FONT_MONO, formatSize, isPlayableFile } from '../constants'
+import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
 import { TEMP_KEY, TEMP_PLAYLIST, displayTitle, formatClock, keyOfFile, labelForKey, playlistOf } from '../utils/libraryView'
 import CoverLightbox from './CoverLightbox'
@@ -168,7 +168,15 @@ export default function LibraryTrackInfo({
       </div>
 
       <div className="flex flex-col gap-4 px-5 pb-5 md:min-h-0 md:min-w-0 md:flex-1 md:overflow-y-auto md:pt-5">
-        <div className={`flex items-start gap-3 ${onClose ? 'md:pr-8' : ''}`}>
+        <div
+          className={`flex items-start gap-3 ${onClose ? 'md:pr-8' : ''}`}
+          draggable={!readOnly}
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData(FILE_DRAG_TYPE, JSON.stringify({ dir: temp ? 'previews' : '', path: file.path, paths: [file.path] }))
+            event.dataTransfer.setData('text/plain', file.path)
+          }}
+        >
           <div className="min-w-0 flex-1">
             <h3 className="break-words text-lg font-bold leading-snug text-fg [overflow-wrap:anywhere]" title={file.path}>{title}</h3>
             <p className="mt-0.5 break-words text-sm text-muted [overflow-wrap:anywhere]">{artist}</p>
@@ -176,6 +184,7 @@ export default function LibraryTrackInfo({
           {canPlay && (
             <button
               type="button"
+              onClick={(e) => e.stopPropagation()}
               onClick={() => (isCurrent ? player.actions.toggle() : player.actions.play(sourceId, temp ? TEMP_PLAYLIST : playlistOf(file.path), file.path))}
               aria-label={playing ? 'Pausar' : 'Reproducir'}
               className="player-play flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105"

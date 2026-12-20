@@ -1,4 +1,4 @@
-import { DownloadCloud, FolderOpen, Info, LoaderCircle, RefreshCw, Trash2, Undo2 } from 'lucide-react'
+import { DownloadCloud, FolderOpen, Info, LoaderCircle, Pencil, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'react-toastify'
@@ -447,6 +447,31 @@ export default function LibraryPanel({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!isExternal && effectiveKey && effectiveKey !== ALL_KEY && effectiveKey !== ROOT_KEY && effectiveKey !== TEMP_KEY && (
+            <button
+              type="button"
+              onClick={async () => {
+                const oldName = labelForKey(effectiveKey)
+                const newName = prompt('Nuevo nombre:', oldName)
+                if (!newName || newName === oldName) return
+                try {
+                  await requestJson('/api/library/folder/rename', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ source: effectiveKey, name: newName }),
+                  })
+                  toast.success('Carpeta renombrada')
+                  fetchLibrary()
+                } catch (err) {
+                  toast.error('No se pudo renombrar: ' + (err.message || 'Error'))
+                }
+              }}
+              title="Renombrar carpeta"
+              className="btn-icon flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted hover:text-fg"
+            >
+              <Pencil size={14} />
+            </button>
+          )}
           {(
             <button
               type="button"
