@@ -10,6 +10,7 @@ import PlaylistPicker from './components/PlaylistPicker'
 import PlaylistSession from './components/PlaylistSession'
 import SavedFoldersPanel from './components/SavedFoldersPanel'
 import PlayerBar from './components/PlayerBar'
+import MixerPanel from './mixer/MixerPanel'
 import PlaylistTabBar from './components/PlaylistTabBar'
 import { usePlayerState } from './player/usePlayer'
 import SettingsPanel from './components/SettingsPanel'
@@ -718,6 +719,11 @@ function App() {
             fetchDiagnostics={fetchDiagnostics}
             storedFileStreamUrl={storedFileStreamUrl}
           />
+        </div>
+
+        {/* Queda montado: los decks siguen sonando aunque cambies de sección. */}
+        <div className={activeTab === 'mixer' ? '' : 'hidden'}>
+          <MixerPanel active={activeTab === 'mixer'} bpmByPath={bpmByPath} />
         </div>
 
         {activeTab === 'settings' && (

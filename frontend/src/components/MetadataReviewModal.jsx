@@ -12,6 +12,8 @@ const FIELDS = [
   ['date', 'Fecha'],
   ['genre', 'Género'],
   ['isrc', 'ISRC'],
+  ['label', 'Sello'],
+  ['remixer', 'Remixer'],
 ]
 
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()

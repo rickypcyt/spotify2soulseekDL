@@ -13,6 +13,7 @@ from backend.paths import is_frozen
 from backend.updater import (
     check_latest_release,
     launch_update_script,
+    PENDING,
     prepare_update,
     relaunch,
     stop_other_instances,
@@ -130,6 +131,11 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             })
         return jsonify(info)
 
+    @bp.get("/api/update/pending")
+    def api_update_pending():
+        """Estado de la actualización descargada en segundo plano."""
+        return jsonify(PENDING.snapshot())
+
     @bp.post("/api/update")
     def api_update_apply():
         if not is_frozen():
@@ -142,16 +148,31 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if not info["download_url"]:
             return jsonify({"error": "El release no incluye el zip de la aplicación."}), 502
 
-        script = prepare_update(info)
-        if script is None:
-            return jsonify({"error": "Falló la descarga de la actualización."}), 502
+        if not PENDING.start(info):
+            return jsonify({"error": "No se pudo iniciar la descarga."}), 502
 
-        def _install() -> None:
-            stop_other_instances("spotify2soulseek.exe")
-            launch_update_script(script)
+        state.logs.add(f"[update] Descargando v{info['latest']} en segundo plano...")
+        return jsonify({"ok": True, "downloading": True, "version": info["latest"]})
 
-        exit_soon(_install)
-        state.logs.add(f"[update] Instalando v{info['latest']} desde la web")
-        return jsonify({"ok": True, "updated": True, "version": info["latest"], "restarting": True})
+    @bp.post("/api/update/install")
+    def api_update_install():
+        """Instala la actualización descargada (al cerrar o reiniciar)."""
+        if not is_frozen():
+            return jsonify({"error": "Solo disponible en el ejecutable empaquetado."}), 400
+        relaunch = request.get_json(silent=True) and request.get_json().get("relaunch", False)
+        if not PENDING.install(relaunch_app=relaunch):
+            return jsonify({"error": "No hay actualización lista para instalar."}), 400
+
+        def _exit() -> None:
+            time.sleep(1.0)
+            try:
+                state.slskd.stop()
+            except Exception:
+                pass
+            os._exit(0)
+
+        threading.Thread(target=_exit, daemon=True).start()
+        state.logs.add(f"[update] Instalando v{PENDING.version} (relaunch={relaunch})...")
+        return jsonify({"ok": True, "installing": True, "version": PENDING.version, "restarting": relaunch})
 
     return bp

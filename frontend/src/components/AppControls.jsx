@@ -6,6 +6,7 @@ import { useConfirm } from './ConfirmDialog.jsx'
 
 const CHECK_EVERY_MS = 30 * 60 * 1000
 const RESTART_TIMEOUT_MS = 180 * 1000
+const PENDING_POLL_MS = 1000
 
 async function currentInstance() {
   try {
@@ -35,6 +36,7 @@ async function waitForNewInstance(previousInstance, expectedVersion) {
 export default function AppControls() {
   const confirm = useConfirm()
   const [info, setInfo] = useState(null) // respuesta de /api/update/check
+  const [pending, setPending] = useState(null) // respuesta de /api/update/pending
   const [menuOpen, setMenuOpen] = useState(false)
   const [busy, setBusy] = useState(null) // { title, detail } mientras reinicia/actualiza
   const [failed, setFailed] = useState('')
@@ -50,12 +52,28 @@ export default function AppControls() {
     }
   }, [])
 
+  const fetchPending = useCallback(async () => {
+    try {
+      const data = await requestJson('/api/update/pending')
+      setPending(data)
+    } catch {
+      // no importa: si falla, asumimos que no hay nada pendiente
+    }
+  }, [])
+
   // Buscar actualizaciones al cargar y cada media hora (el backend cachea a GitHub).
   useEffect(() => {
     fetchInfo()
     const timer = setInterval(() => fetchInfo(), CHECK_EVERY_MS)
     return () => clearInterval(timer)
   }, [fetchInfo])
+
+  // Consultar estado de actualización pendiente
+  useEffect(() => {
+    fetchPending()
+    const timer = setInterval(() => fetchPending(), PENDING_POLL_MS)
+    return () => clearInterval(timer)
+  }, [fetchPending])
 
   const check = async () => {
     setChecking(true)
@@ -72,13 +90,13 @@ export default function AppControls() {
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [menuOpen])
 
-  const runAndWait = async ({ endpoint, title, detail, expectedVersion }) => {
+  const runAndWait = async ({ endpoint, title, detail, expectedVersion, body }) => {
     setMenuOpen(false)
     setFailed('')
     const before = await currentInstance()
     setBusy({ title, detail })
     try {
-      await requestJson(endpoint, { method: 'POST' })
+      await requestJson(endpoint, { method: 'POST', body })
     } catch (err) {
       setBusy(null)
       toast.error(err.message)
@@ -93,15 +111,33 @@ export default function AppControls() {
 
   const update = async () => {
     const ok = await confirm(
-      `Se descargará la v${info.latest} (unos 25 MB) y el programa se reiniciará solo. Las descargas en curso se interrumpen.`,
-      { title: 'Actualizar spotify2soulseek', confirmLabel: 'Actualizar' },
+      `Se descargará la v${info.latest} (unos 25 MB) en segundo plano. La actualización se instalará al cerrar el programa.`,
+      { title: 'Actualizar spotify2soulseek', confirmLabel: 'Descargar' },
+    )
+    if (!ok) return
+    try {
+      await requestJson('/api/update', { method: 'POST' })
+      toast.success(`Descargando v${info.latest}... Se instalará al cerrar.`)
+      await fetchPending()
+    } catch (err) {
+      toast.error(err.message)
+    }
+  }
+
+  const restartForUpdate = async () => {
+    if (!pending?.version) return
+    const ok = await confirm(
+      `Se instalará la v${pending.version} y el programa se reiniciará. Las descargas en curso se interrumpen.`,
+      { title: 'Reiniciar para actualizar', confirmLabel: 'Reiniciar' },
     )
     if (!ok) return
     runAndWait({
-      endpoint: '/api/update',
-      title: `Actualizando a v${info.latest}…`,
-      detail: 'Descargando e instalando. La página se recargará sola cuando termine.',
-      expectedVersion: info.latest,
+      endpoint: '/api/update/install',
+      method: 'POST',
+      body: JSON.stringify({ relaunch: true }),
+      title: `Instalando v${pending.version}…`,
+      detail: 'El programa se reiniciará actualizado.',
+      expectedVersion: pending.version,
     })
   }
 
@@ -115,15 +151,23 @@ export default function AppControls() {
   }
 
   const quitApp = async () => {
-    const ok = await confirm('Se cerrará el programa y el motor de Soulseek. Las descargas en curso se interrumpen.', {
+    const message = isPendingReady
+      ? `Se cerrará el programa y se instalará la v${pendingVersion}. Las descargas en curso se interrumpen.`
+      : 'Se cerrará el programa y el motor de Soulseek. Las descargas en curso se interrumpen.'
+    const ok = await confirm(message, {
       title: 'Cerrar programa',
       confirmLabel: 'Cerrar',
     })
     if (!ok) return
     setMenuOpen(false)
     try {
-      await requestJson('/api/app/quit', { method: 'POST' })
-      toast.info('Programa cerrado')
+      if (isPendingReady) {
+        await requestJson('/api/update/install', { method: 'POST', body: JSON.stringify({ relaunch: false }) })
+        toast.info(`Programa cerrado. Se instalará v${pendingVersion} al salir.`)
+      } else {
+        await requestJson('/api/app/quit', { method: 'POST' })
+        toast.info('Programa cerrado')
+      }
     } catch (err) {
       toast.error(err.message)
     }
@@ -143,11 +187,14 @@ export default function AppControls() {
   }
 
   const hasUpdate = Boolean(info?.update_available)
+  const isPendingReady = pending?.state === 'ready'
+  const isPendingDownloading = pending?.state === 'downloading'
+  const pendingVersion = pending?.version || info?.latest
   const menuItem = 'btn-icon flex w-full items-center gap-2.5 rounded !px-2.5 !py-2 text-left text-sm text-fg disabled:opacity-50'
 
   return (
     <>
-      {hasUpdate && (
+      {hasUpdate && !isPendingReady && (
         <button
           type="button"
           onClick={update}
@@ -156,6 +203,17 @@ export default function AppControls() {
         >
           <ArrowUpCircle size={16} />
           <span className="hidden sm:inline">Actualizar a v{info.latest}</span>
+        </button>
+      )}
+      {isPendingReady && (
+        <button
+          type="button"
+          onClick={restartForUpdate}
+          title={`Reiniciar para instalar v${pendingVersion}`}
+          className="btn-icon flex shrink-0 items-center gap-2 rounded !bg-accent-2/15 !px-3 !py-1.5 text-sm font-medium text-accent-2 hover:!bg-accent-2/25"
+        >
+          <LoaderCircle size={16} className="animate-spin" />
+          <span className="hidden sm:inline">Reiniciar para v{pendingVersion}</span>
         </button>
       )}
 
@@ -177,7 +235,18 @@ export default function AppControls() {
               spotify2soulseek {info?.current ? `v${info.current}` : ''}
               {info && !hasUpdate && info.latest ? ' · al día' : ''}
             </p>
-            {hasUpdate && (
+            {isPendingDownloading && (
+              <div className="px-2.5 py-2 text-sm text-accent">
+                <LoaderCircle size={14} className="inline animate-spin mr-2" />
+                Descargando v{pendingVersion}... {pending.progress}%
+              </div>
+            )}
+            {isPendingReady && (
+              <button type="button" role="menuitem" onClick={restartForUpdate} className={`${menuItem} text-accent`}>
+                <LoaderCircle size={16} className="animate-spin" /> Reiniciar para v{pendingVersion}
+              </button>
+            )}
+            {hasUpdate && !isPendingDownloading && !isPendingReady && (
               <button type="button" role="menuitem" onClick={update} className={`${menuItem} text-accent`}>
                 <ArrowUpCircle size={16} /> Actualizar a v{info.latest}
               </button>

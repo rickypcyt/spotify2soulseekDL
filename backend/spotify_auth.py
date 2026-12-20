@@ -16,6 +16,7 @@ import spotipy
 from spotipy.cache_handler import MemoryCacheHandler
 from spotipy.oauth2 import SpotifyClientCredentials
 
+from backend.audio_tags import remixer_from_title
 from backend.paths import data_dir
 from backend.spotify_to_csv import LocalSpotifyOAuth, parse_spotify_id
 
@@ -137,6 +138,7 @@ class SpotifyAuthManager:
         self._app_client_cache: spotipy.Spotify | None = None
         self._track_cache: dict[str, dict] = {}
         self._genre_cache: dict[str, str] = {}
+        self._label_cache: dict[str, str] = {}
         self._client_lock = threading.Lock()
 
     def _app_client(self) -> spotipy.Spotify:
@@ -361,6 +363,18 @@ class SpotifyAuthManager:
             self._genre_cache[artist_id] = str(genres[0]).title() if genres else ""
         return self._genre_cache[artist_id]
 
+    def _album_label(self, spotify: spotipy.Spotify, album_id: str) -> str:
+        """Sello del álbum (solo viene en el álbum completo, no en el de la canción)."""
+        if not album_id:
+            return ""
+        if album_id not in self._label_cache:
+            try:
+                label = spotify.album(album_id).get("label") or ""
+            except Exception:
+                label = ""
+            self._label_cache[album_id] = str(label).strip()
+        return self._label_cache[album_id]
+
     def get_full_track_metadata(self, track_key: str) -> dict[str, object]:
         """Todos los datos de una canción de Spotify listos para escribir como tags.
 
@@ -393,6 +407,8 @@ class SpotifyAuthManager:
             "date": str(album.get("release_date") or ""),
             "isrc": str((track.get("external_ids") or {}).get("isrc") or ""),
             "genre": self._artist_genre(spotify, str(artists[0].get("id") or "")) if artists else "",
+            "label": self._album_label(spotify, str(album.get("id") or "")),
+            "remixer": remixer_from_title(str(track.get("name") or "")),
         }
         if len(self._track_cache) > 2000:
             self._track_cache.clear()

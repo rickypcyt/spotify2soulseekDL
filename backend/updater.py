@@ -8,7 +8,11 @@ Windows note: the running exe and its DLLs are locked while the app runs, so
 the files cannot be replaced from inside. The update is extracted next to the
 app and a small ``.cmd`` script waits for this process to exit, copies the new
 files over the old ones (``robocopy /E``: user data such as ``data/``, slskd,
-yt-dlp or deno is never deleted), relaunches the app and removes itself.
+yt-dlp or deno is never deleted), optionally relaunches the app and removes itself.
+
+From the interface the update is downloaded in the background (``PENDING``)
+while the app keeps working, and installed when the program is closed (or right
+away if the user chooses "Reiniciar para actualizar").
 """
 
 from __future__ import annotations
@@ -18,9 +22,11 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from pathlib import Path
+from typing import Callable
 
 import requests
 
@@ -102,8 +108,16 @@ def check_latest_release(timeout: float = 10.0) -> dict | None:
     }
 
 
-def download_exe(url: str, dest: Path, prefix: str = "[update] ") -> bool:
-    """Stream-download ``url`` to ``dest`` with console progress."""
+def download_exe(
+    url: str,
+    dest: Path,
+    prefix: str = "[update] ",
+    progress: Callable[[int], None] | None = None,
+) -> bool:
+    """Stream-download ``url`` to ``dest`` with console progress.
+
+    ``progress`` recibe el porcentaje (0-100) cada vez que cambia.
+    """
     try:
         resp = requests.get(
             url,
@@ -114,6 +128,7 @@ def download_exe(url: str, dest: Path, prefix: str = "[update] ") -> bool:
         resp.raise_for_status()
         total = int(resp.headers.get("content-length", 0))
         downloaded = 0
+        last_percent = -1
         with open(dest, "wb") as fh:
             for chunk in resp.iter_content(chunk_size=65536):
                 if not chunk:
@@ -121,7 +136,13 @@ def download_exe(url: str, dest: Path, prefix: str = "[update] ") -> bool:
                 fh.write(chunk)
                 downloaded += len(chunk)
                 if total:
-                    console_print(f"\r{prefix}Descargando... {downloaded * 100 // total}%")
+                    percent = downloaded * 100 // total
+                    if percent == last_percent:
+                        continue
+                    last_percent = percent
+                    console_print(f"\r{prefix}Descargando... {percent}%")
+                    if progress:
+                        progress(percent)
                 else:
                     console_print(f"\r{prefix}Descargando... {downloaded // 1024} KB")
         console_print("")
@@ -163,6 +184,13 @@ def cleanup_stale_files() -> None:
             pass
     # Restos de una actualización interrumpida.
     folder = target.parent
+    try:
+        # El script de una actualización «al cerrar» puede seguir copiando si el
+        # usuario reabre el programa enseguida: no borrarle los archivos.
+        if time.time() - (folder / _UPDATE_SCRIPT).stat().st_mtime < 120:
+            return
+    except OSError:
+        pass
     for name in (_UPDATE_ZIP, _UPDATE_SCRIPT):
         try:
             (folder / name).unlink(missing_ok=True)
@@ -322,22 +350,23 @@ def _extract_release(zip_path: Path, dest: Path) -> Path | None:
     return None
 
 
-def prepare_update(info: dict) -> Path | None:
-    """Descarga y descomprime el release junto a la app y escribe el script que
-    lo instala. Devuelve la ruta del script, o ``None`` si algo falló.
+def download_update(info: dict, progress: Callable[[int], None] | None = None) -> Path | None:
+    """Descarga y descomprime el release junto a la app. Devuelve la carpeta con
+    los archivos nuevos, o ``None`` si algo falló. No toca la app en marcha."""
+    console_print(f"[update] Descargando v{info['latest']} (actual: v{info['current']})...")
+    app_dir = target_exe_path().parent
+    zip_path = app_dir / _UPDATE_ZIP
+    if not download_exe(info["download_url"], zip_path, progress=progress):
+        return None
+    return _extract_release(zip_path, app_dir / _UPDATE_DIR)
 
-    El caller debe cerrar las demás instancias, lanzar ``launch_update_script``
-    y salir del proceso actual a continuación.
-    """
-    console_print(f"[update] Actualizando v{info['current']} -> v{info['latest']}...")
+
+def write_update_script(source: Path, relaunch_app: bool = True) -> Path:
+    """Escribe el ``.cmd`` que, cuando este proceso termine, copia ``source``
+    sobre la app y (si ``relaunch_app``) la vuelve a abrir."""
     target = target_exe_path()
     app_dir = target.parent
     zip_path = app_dir / _UPDATE_ZIP
-    if not download_exe(info["download_url"], zip_path):
-        return None
-    source = _extract_release(zip_path, app_dir / _UPDATE_DIR)
-    if source is None:
-        return None
     lines = [
         "@echo off",
         f"set PID={os.getpid()}",
@@ -350,8 +379,11 @@ def prepare_update(info: dict) -> Path | None:
         f'robocopy "{source}" "{app_dir}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >nul',
         f'rmdir /S /Q "{app_dir / _UPDATE_DIR}"',
         f'del /Q "{zip_path}"',
+    ]
+    if relaunch_app:
         # --from-web: la web (o el navegador ya abierto) sigue ahí; no abrir otra pestaña.
-        f'start "" "{target}" --from-web',
+        lines.append(f'start "" "{target}" --from-web')
+    lines += [
         # Borrarse a sí mismo sin el error "The batch file cannot be found".
         '(goto) 2>nul & del "%~f0"',
     ]
@@ -364,6 +396,17 @@ def prepare_update(info: dict) -> Path | None:
         newline="",
     )
     return script
+
+
+def prepare_update(info: dict) -> Path | None:
+    """Descarga el release y escribe el script que lo instala y reabre la app.
+    Devuelve la ruta del script, o ``None`` si algo falló.
+
+    El caller debe cerrar las demás instancias, lanzar ``launch_update_script``
+    y salir del proceso actual a continuación.
+    """
+    source = download_update(info)
+    return write_update_script(source) if source else None
 
 
 def launch_update_script(script: Path) -> None:
@@ -383,6 +426,82 @@ def launch_update_script(script: Path) -> None:
         creationflags=creationflags,
         close_fds=True,
     )
+
+
+class PendingUpdate:
+    """Actualización descargada en segundo plano mientras se usa el programa.
+
+    Estados: ``idle`` → ``downloading`` → ``ready`` (o ``error``). Cuando está
+    lista se instala al cerrar el programa (``install(relaunch_app=False)``) o
+    al reiniciar (``install(relaunch_app=True)``).
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.state = "idle"
+        self.version = ""
+        self.progress = 0
+        self.error = ""
+        self._source: Path | None = None
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return {
+                "state": self.state,
+                "version": self.version,
+                "progress": self.progress,
+                "error": self.error,
+            }
+
+    def is_ready(self) -> bool:
+        with self._lock:
+            return self.state == "ready" and self._source is not None
+
+    def start(self, info: dict) -> bool:
+        """Empieza a descargar ``info['latest']`` (si no se está ya). False si no hay zip."""
+        if not info.get("download_url"):
+            return False
+        with self._lock:
+            if self.state in ("downloading", "ready") and self.version == info["latest"]:
+                return True
+            self.state, self.version, self.progress, self.error = "downloading", info["latest"], 0, ""
+            self._source = None
+        threading.Thread(target=self._download, args=(info,), daemon=True).start()
+        return True
+
+    def _set_progress(self, percent: int) -> None:
+        with self._lock:
+            self.progress = percent
+
+    def _download(self, info: dict) -> None:
+        source = download_update(info, progress=self._set_progress)
+        with self._lock:
+            if source is None:
+                self.state, self.error = "error", "No se pudo descargar la actualización."
+            else:
+                self.state, self.progress, self._source = "ready", 100, source
+        if source is not None:
+            console_print(f"[update] v{info['latest']} lista: se instalará al cerrar el programa.")
+
+    def install(self, relaunch_app: bool) -> bool:
+        """Lanza el script de instalación (el caller debe salir justo después).
+        False si no hay nada listo o falló."""
+        with self._lock:
+            source = self._source if self.state == "ready" else None
+        if source is None or not source.is_dir():
+            return False
+        try:
+            script = write_update_script(source, relaunch_app=relaunch_app)
+            stop_other_instances(target_exe_path().name)
+            launch_update_script(script)
+        except OSError as exc:
+            console_print(f"[update] No se pudo lanzar la instalación: {exc}")
+            return False
+        console_print(f"[update] Instalando v{self.version} al cerrar...")
+        return True
+
+
+PENDING = PendingUpdate()
 
 
 def cli_check_update() -> int:

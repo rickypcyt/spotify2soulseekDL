@@ -146,12 +146,13 @@ def _youtube_options(ytdlp: str) -> list[str]:
 
 
 def _update_ytdlp(ytdlp: str) -> bool:
-    """Actualiza yt-dlp: pip cuando corre dentro del venv, self-update si es
-    un binario suelto. Devuelve True si alguna vía salió bien."""
-    commands = []
-    if not getattr(sys, "frozen", False):
-        commands.append([sys.executable, "-m", "pip", "install", "-U", "yt-dlp"])
-    commands.append([ytdlp, "-U"])
+    """Actualiza el yt-dlp que se está usando: self-update si es un binario
+    suelto (yt-dlp.exe), pip si es el del venv. Devuelve True si salió bien."""
+    is_binary = Path(ytdlp).suffix.lower() == ".exe" and Path(ytdlp).parent != Path(sys.executable).parent
+    if is_binary or getattr(sys, "frozen", False):
+        commands = [[ytdlp, "-U"]]
+    else:
+        commands = [[sys.executable, "-m", "pip", "install", "-U", "yt-dlp"], [ytdlp, "-U"]]
     for command in commands:
         try:
             result = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
@@ -165,7 +166,7 @@ def _update_ytdlp(ytdlp: str) -> bool:
 def _download_error(result: subprocess.CompletedProcess[str]) -> str:
     details = (result.stderr or result.stdout).strip()
     if "HTTP Error 403" in details:
-        details += "\nActualizá yt-dlp con: python -m pip install -U yt-dlp"
+        details += "\nYouTube rechazó la descarga (403). Probá actualizar yt-dlp con: yt-dlp -U"
     return details or "Error desconocido al descargar YouTube"
 
 

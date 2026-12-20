@@ -17,6 +17,7 @@ from backend.fs_utils import move_file_with_retry, remove_file_with_retry, safe_
 from backend.audio_tags import is_audio_path, read_tag_details, read_tags
 from backend.database import list_track_sources, source_folders, source_for_path
 from backend.library_service import embed_cover, extract_embedded_cover, write_audio_metadata, write_bpm
+from backend.rekordbox_export import export_rekordbox_xml
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
@@ -99,6 +100,22 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             return jsonify({"library_index": state.library.index()})
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
+
+    @bp.route("/api/library/rekordbox/export", methods=["POST"])
+    def api_export_rekordbox():
+        """Escribe rekordbox.xml en la raíz de la biblioteca (siempre el mismo archivo,
+        así en rekordbox se elige una vez y basta con volver a exportar)."""
+        try:
+            result = export_rekordbox_xml(state.current_downloads_dir)
+        except FileNotFoundError as exc:
+            return jsonify({"error": str(exc)}), 404
+        except OSError as exc:
+            state.logs.add(f"[rekordbox] error exportando XML: {exc}")
+            return jsonify({"error": f"No se pudo escribir el XML: {exc}"}), 500
+        state.logs.add(
+            f"[rekordbox] XML exportado: {result['tracks']} canciones, {result['playlists']} playlists → {result['path']}"
+        )
+        return jsonify({"ok": True, **result})
 
     @bp.route("/api/library/convert-flac", methods=["POST"])
     def api_library_convert_flac():
@@ -345,6 +362,8 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 "date": proposed.get("date", ""),
                 "genre": proposed.get("genre", ""),
                 "isrc": proposed.get("isrc", ""),
+                "label": proposed.get("label", ""),
+                "remixer": proposed.get("remixer", ""),
             }
             return jsonify({
                 "ok": True,

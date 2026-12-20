@@ -27,6 +27,7 @@ from backend.updater import (
     cli_self_update,
     console_print,
     launch_update_script,
+    PENDING,
     prepare_update,
     show_update_dialog,
     stop_other_instances,
@@ -301,6 +302,11 @@ def _run_desktop(host: str, port: int, url: str) -> None:
         threading.Event().wait()
 
     print("[salida] Ventana cerrada: cerrando spotify2soulseek...")
+    # Si hay una actualización pendiente lista, instalarla al cerrar.
+    if PENDING.is_ready():
+        print(f"[salida] Instalando actualización v{PENDING.version} al cerrar...")
+        if PENDING.install(relaunch_app=False):
+            print(f"[salida] Actualización v{PENDING.version} iniciada.")
     try:
         state.slskd.stop()
     finally:

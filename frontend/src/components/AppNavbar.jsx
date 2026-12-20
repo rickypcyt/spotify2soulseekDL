@@ -2,7 +2,7 @@ import AppControls from './AppControls'
 import StatusMenu from './StatusMenu'
 import ActivityMenu from './ActivityMenu'
 import HScroll from './HScroll'
-import { AudioLines, Bookmark, Cloud, Library, ListMusic, ScrollText, Search, Settings, Youtube } from 'lucide-react'
+import { AudioLines, Bookmark, Cloud, Disc3, Library, ListMusic, ScrollText, Search, Settings, Youtube } from 'lucide-react'
 
 import { TAB_PATHS } from '../utils/tabs'
 
@@ -13,6 +13,7 @@ const TAB_ICONS = {
   soundcloud: Cloud,
   library: Library,
   folders: Bookmark,
+  mixer: Disc3,
   settings: Settings,
   logs: ScrollText,
 }
@@ -59,6 +60,7 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, queuedDow
           <span className="mx-1 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
           {tabButton('library', 'Biblioteca')}
           {tabButton('folders', 'Carpetas')}
+          {tabButton('mixer', 'Mixer')}
           {tabButton('logs', 'Logs')}
         </HScroll>
 

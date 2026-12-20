@@ -28,6 +28,7 @@ from backend.audio_tags import (
     read_bpm,
     read_isrc,
     read_tags,
+    remixer_from_title,
     write_bpm,
     write_tags,
 )
@@ -133,6 +134,7 @@ class MetadataService:
                 "title": fallback.get("track_name", ""),
                 "artist": fallback.get("artists", ""),
                 "album": fallback.get("album", ""),
+                "remixer": remixer_from_title(fallback.get("track_name", "")),
             }
         tags = {field: metadata[field] for field in TAG_FIELDS if metadata.get(field)}
         if not tags.get("title"):

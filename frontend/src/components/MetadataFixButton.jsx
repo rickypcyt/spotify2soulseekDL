@@ -73,7 +73,7 @@ export default function MetadataFixButton({ onFinished }) {
   const start = async () => {
     const ok = await confirm(
       'Se revisarán todas las canciones de la biblioteca. A las que les falte título, artista, álbum o portada se les ' +
-        'escribirán los datos de Spotify (también número de pista, año, ISRC y género). Las que no tengan una ' +
+        'escribirán los datos de Spotify (también número de pista, año, ISRC, género, sello y remixer). Las que no tengan una ' +
         'coincidencia clara se dejan como están.',
       { title: 'Arreglar metadatos', confirmLabel: 'Empezar', danger: false },
     )

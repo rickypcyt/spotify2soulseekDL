@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -16,6 +17,7 @@ from mutagen.aiff import AIFF
 from mutagen.flac import FLAC, Picture
 from mutagen.id3 import (
     APIC,
+    COMM,
     ID3,
     TALB,
     TBPM,
@@ -24,7 +26,9 @@ from mutagen.id3 import (
     TIT2,
     TPE1,
     TPE2,
+    TPE4,
     TPOS,
+    TPUB,
     TRCK,
     TSRC,
     ID3NoHeaderError,
@@ -51,7 +55,33 @@ TAG_FIELDS = (
     "isrc",
     "genre",
     "bpm",
+    "label",
+    "remixer",
+    "comment",
 )
+
+# «(Fulano Remix)», «- Mengano Edit»… → remixer. No cuentan las versiones sin
+# autor («Extended Mix», «Radio Edit», «Original Mix»…).
+_REMIX_RE = re.compile(
+    r"[(\[\-–—]\s*([^()\[\]]+?)\s+(?:re-?mix|re-?edit|edit|rework|bootleg|flip|refix|remake|dub|vip|mix)\s*[)\]]?\s*$",
+    re.IGNORECASE,
+)
+_NOT_REMIXERS = {
+    "original", "extended", "radio", "club", "dub", "vocal", "instrumental", "short", "long", "album",
+    "single", "main", "clean", "explicit", "edit", "full", "the", "mixed", "12\"", "7\"",
+}
+
+
+def remixer_from_title(title: str) -> str:
+    """Remixer que aparece en el título: «Track (Fulano Remix)» → «Fulano»."""
+    match = _REMIX_RE.search(str(title or "").strip())
+    if not match:
+        return ""
+    name = match.group(1).strip(" -–—")
+    words = name.lower().split()
+    if not words or all(word in _NOT_REMIXERS for word in words):
+        return ""
+    return name
 
 
 def _suffix(path: str) -> str:
@@ -159,6 +189,8 @@ def write_tags(path: str, tags: dict[str, Any]) -> None:
             "isrc": lambda v: TSRC(encoding=3, text=str(v)),
             "genre": lambda v: TCON(encoding=3, text=str(v)),
             "bpm": lambda v: TBPM(encoding=3, text=_bpm_text(v)),
+            "label": lambda v: TPUB(encoding=3, text=str(v)),
+            "remixer": lambda v: TPE4(encoding=3, text=str(v)),
         }
         with _id3_tags(path) as id3:
             for field, build in frames.items():
@@ -166,6 +198,13 @@ def write_tags(path: str, tags: dict[str, Any]) -> None:
                     frame = build(tags[field])
                     id3.delall(frame.FrameID)
                     id3.add(frame)
+            if "comment" in tags:
+                # Solo el comentario «normal» (sin descripción), el que muestran rekordbox
+                # y compañía; los internos con descripción (iTunNORM…) se respetan.
+                for frame in list(id3.getall("COMM")):
+                    if not frame.desc:
+                        del id3[frame.HashKey]
+                id3.add(COMM(encoding=3, lang="eng", desc="", text=str(tags["comment"])))
             if "track_number" in tags:
                 id3.delall("TRCK")
                 id3.add(TRCK(encoding=3, text=_pair(tags["track_number"], tags.get("track_total"))))
@@ -188,6 +227,9 @@ def write_tags(path: str, tags: dict[str, Any]) -> None:
             "isrc": "ISRC",
             "genre": "GENRE",
             "bpm": "BPM",
+            "label": "LABEL",
+            "remixer": "REMIXER",
+            "comment": "COMMENT",
         }
         with _vorbis(path) as audio:
             for field, key in keys.items():
@@ -204,6 +246,7 @@ def write_tags(path: str, tags: dict[str, Any]) -> None:
             "album_artist": "aART",
             "date": "\xa9day",
             "genre": "\xa9gen",
+            "comment": "\xa9cmt",
         }
         with _mp4(path) as audio:
             for field, key in keys.items():
@@ -215,6 +258,9 @@ def write_tags(path: str, tags: dict[str, Any]) -> None:
                 audio["disk"] = [(_int(tags["disc_number"]), _int(tags.get("disc_total")))]
             if "isrc" in tags:
                 audio["----:com.apple.iTunes:ISRC"] = [MP4FreeForm(str(tags["isrc"]).encode("utf-8"))]
+            for field, name in (("label", "LABEL"), ("remixer", "REMIXER")):
+                if field in tags:
+                    audio[f"----:com.apple.iTunes:{name}"] = [MP4FreeForm(str(tags[field]).encode("utf-8"))]
             if "bpm" in tags:
                 audio["tmpo"] = [int(round(float(tags["bpm"])))]
         return
@@ -398,6 +444,8 @@ def read_tag_details(path: str) -> dict[str, Any]:
         "date": tag_field(audio, "TDRC", "DATE", "date", "©day"),
         "genre": tag_field(audio, "TCON", "GENRE", "genre", "©gen"),
         "isrc": tag_field(audio, *_ISRC_TAGS),
+        "label": tag_field(audio, "TPUB", "LABEL", "label", "ORGANIZATION", "----:com.apple.iTunes:LABEL"),
+        "remixer": tag_field(audio, "TPE4", "REMIXER", "remixer", "MIXARTIST", "----:com.apple.iTunes:REMIXER"),
         "has_cover": extract_embedded_cover(path) is not None,
     }
 

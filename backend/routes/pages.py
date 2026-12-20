@@ -25,6 +25,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
     @bp.route("/logs")
     @bp.route("/library")
     @bp.route("/folders")
+    @bp.route("/mixer")
     @bp.route("/soulseek")
     @bp.route("/youtube")
     @bp.route("/soundcloud")

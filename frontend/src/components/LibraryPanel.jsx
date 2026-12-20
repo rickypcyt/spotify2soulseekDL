@@ -7,6 +7,7 @@ import { useConfirm } from './ConfirmDialog.jsx'
 import LibrarySidebar from './LibrarySidebar'
 import BpmScanButton from './BpmScanButton'
 import MetadataFixButton from './MetadataFixButton'
+import RekordboxExportButton from './RekordboxExportButton'
 import LibraryTrackInfo from './LibraryTrackInfo'
 import LibraryTrackList from './LibraryTrackList'
 import PlaylistSelectModal from './PlaylistSelectModal'
@@ -504,6 +505,7 @@ export default function LibraryPanel({
             <>
               <MetadataFixButton onFinished={onRefresh} />
               <BpmScanButton onFinished={onRefresh} />
+              <RekordboxExportButton />
             </>
           )}
           {!isExternal && (
