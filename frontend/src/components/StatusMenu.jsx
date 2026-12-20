@@ -122,17 +122,17 @@ export default function StatusMenu({ config, diagnostics, backendOnline, spotify
         aria-expanded={open}
         aria-haspopup="dialog"
         title="Estado de la configuración"
-        className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm transition-colors ${
+        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
           open ? 'border-line-strong bg-line text-fg' : 'border-line text-muted hover:bg-surface-2 hover:text-fg'
         }`}
       >
-        <span className="flex items-center gap-1.5" aria-hidden="true">
+        <span className="flex items-center gap-1" aria-hidden="true">
           {items.map((item, index) => (
-            <span key={index} className={`h-2.5 w-2.5 rounded-full ${LEVEL_STYLES[item.level].dot}`} />
+            <span key={index} className={`h-2 w-2 rounded-full ${LEVEL_STYLES[item.level].dot}`} />
           ))}
         </span>
-        <span>{overallText}</span>
-        <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        <span className="hidden sm:inline">{overallText}</span>
+        <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (

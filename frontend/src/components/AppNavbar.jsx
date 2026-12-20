@@ -39,17 +39,20 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, queuedDow
   return (
     <header className="border-b border-line bg-surface px-4 py-2 sm:px-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        {/* Izquierda: título */}
-        <button
-          type="button"
-          onClick={() => navigate(TAB_PATHS.spotify)}
-          className="btn-icon flex min-w-0 items-center gap-2.5 !p-0 text-left hover:!bg-transparent"
-        >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-accent text-sunken" aria-hidden="true">
-            <AudioLines size={18} strokeWidth={2.2} />
-          </span>
-          <span className="truncate text-base font-semibold tracking-tight text-fg">Spotify → Soulseek</span>
-        </button>
+        {/* Izquierda: título + estado */}
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate(TAB_PATHS.spotify)}
+            className="btn-icon flex min-w-0 items-center gap-2.5 !p-0 text-left hover:!bg-transparent"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-accent text-sunken" aria-hidden="true">
+              <AudioLines size={18} strokeWidth={2.2} />
+            </span>
+            <span className="truncate text-base font-semibold tracking-tight text-fg">Spotify → Soulseek</span>
+          </button>
+          {statusProps && <StatusMenu {...statusProps} />}
+        </div>
 
         {/* Centro: secciones */}
         <HScroll as="nav" outerClassName="seg order-3 mx-auto max-w-full 2xl:order-none" className="flex items-center" aria-label="Secciones">
@@ -64,9 +67,8 @@ export default function AppNavbar({ activeTab, navigate, libraryCount, queuedDow
           {tabButton('logs', 'Logs')}
         </HScroll>
 
-        {/* Derecha: estado, contadores y configuración */}
+        {/* Derecha: contadores y configuración */}
         <div className="ml-auto flex min-w-0 items-center justify-end gap-3">
-          {statusProps && <StatusMenu {...statusProps} />}
           <ActivityMenu
             transfers={activeTransfers}
             queuedCount={queuedDownloadCount}

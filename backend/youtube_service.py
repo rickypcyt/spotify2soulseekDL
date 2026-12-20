@@ -139,7 +139,9 @@ def _youtube_options(ytdlp: str) -> list[str]:
     if found:
         runtime, path = found
         if "--js-runtimes" in help_text:
-            options.extend(["--js-runtimes", f"{runtime}:{path}"])
+            # Convert Windows backslashes to forward slashes for yt-dlp compatibility
+            normalized_path = path.replace("\\", "/")
+            options.extend(["--js-runtimes", f"{runtime}:{normalized_path}"])
     if "--remote-components" in help_text:
         options.extend(["--remote-components", "ejs:github"])
     return options
