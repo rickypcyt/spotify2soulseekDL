@@ -148,7 +148,7 @@ export default function TrackList(props) {
   const renderCard = (item, position) => {
     const { track: t, index: i } = item
     return (
-      <div key={i} data-track-index={i} className="min-w-0">
+      <div key={i} data-track-index={i} data-downloaded={item.downloaded ? 'true' : undefined} className="min-w-0">
       <LazyMount eager={position < EAGER_CARDS}>
       <TrackCard
         track={t}

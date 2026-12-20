@@ -35,18 +35,21 @@ export default function TrackScrubber({ containerRef, tracks }) {
     let last = null
     elements.forEach((element) => {
       const top = element.offsetTop
+      const downloaded = element.dataset.downloaded === 'true'
       if (last && last.parent === element.parentElement && Math.abs(last.top - top) < 4) {
         last.indices.push(Number(element.dataset.trackIndex))
+        last.downloaded = last.downloaded && downloaded
       } else {
-        last = { parent: element.parentElement, top, element, indices: [Number(element.dataset.trackIndex)] }
+        last = { parent: element.parentElement, top, element, downloaded, indices: [Number(element.dataset.trackIndex)] }
         rows.push(last)
       }
     })
-    const key = (row) => row.indices.join(',')
+    // Una fila es «descargada» si todas sus pistas lo están.
+    const key = (row) => `${row.indices.join(',')}|${row.downloaded ? 1 : 0}`
     setItems((previous) => (
       previous.length === rows.length && previous.every((item, i) => item.element === rows[i].element && key(item) === key(rows[i]))
         ? previous
-        : rows.map(({ element, indices }) => ({ element, indices }))
+        : rows.map(({ element, indices, downloaded }) => ({ element, indices, downloaded }))
     ))
   }, [containerRef])
 
@@ -62,7 +65,7 @@ export default function TrackScrubber({ containerRef, tracks }) {
     collect()
     root.addEventListener('toggle', schedule, true)
     const observer = new MutationObserver(schedule)
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-downloaded'] })
     // También al mostrarse la pestaña (pasa de oculta a visible: cambia de tamaño).
     const resize = new ResizeObserver(schedule)
     resize.observe(root)
@@ -183,7 +186,13 @@ export default function TrackScrubber({ containerRef, tracks }) {
               <span key={item.indices[0]} className="flex min-h-0 flex-1 items-center justify-center">
                 <span
                   className={`block h-[2px] shrink-0 rounded-full transition-all duration-100 ${
-                    active ? 'relative z-10 w-5 bg-accent' : hovered ? 'relative z-10 w-4 bg-fg' : 'w-2.5 bg-dim/60 group-hover:w-3.5 group-hover:bg-muted'
+                    active
+                      ? `relative z-10 w-5 ${item.downloaded ? 'bg-emerald-400' : 'bg-accent'}`
+                      : hovered
+                        ? `relative z-10 w-4 ${item.downloaded ? 'bg-emerald-300' : 'bg-fg'}`
+                        : item.downloaded
+                          ? 'w-2.5 bg-emerald-400/80 group-hover:w-3.5 group-hover:bg-emerald-400'
+                          : 'w-2.5 bg-dim/60 group-hover:w-3.5 group-hover:bg-muted'
                   }`}
                 />
               </span>

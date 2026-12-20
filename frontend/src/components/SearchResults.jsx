@@ -3,7 +3,7 @@ import PreviewButton from './PreviewButton'
 import { SpotifyLookupButton, SpotifyLookupPanel, useSpotifyLookups } from './SpotifyLookup'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckCircle2, ChevronDown, Copy, FolderOpen, Gem, RefreshCw, Search, X, Zap } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Copy, Download, FolderOpen, Gem, RefreshCw, Search, X, Zap } from 'lucide-react'
 import { apiUrl, requestJson } from '../api/client'
 import { toast } from 'react-toastify'
 import { Checkbox, Chip } from './ui'
@@ -542,8 +542,11 @@ export default function SearchResults({
                       href={activePreview.savedPath
                         ? storedFileUrl('downloads', activePreview.savedPath)
                         : storedFileUrl('previews', activePreview.path)}
-                      className="inline-flex rounded border border-line px-2 py-1 text-[11px] text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
+                      download={(activePreview.savedPath || activePreview.path).split(/[\\/]/).pop()}
+                      title={`Guardar una copia en tu equipo: ${(activePreview.savedPath || activePreview.path).split(/[\\/]/).pop()}`}
+                      className="inline-flex items-center gap-1.5 rounded border border-accent/50 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent transition-colors hover:border-accent hover:bg-accent/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                     >
+                      <Download size={12} strokeWidth={2.2} aria-hidden="true" />
                       Descargar archivo
                     </a>
                   </div>
