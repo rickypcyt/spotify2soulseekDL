@@ -1,19 +1,20 @@
-import { Cloud, Download, Play, Search, X, Youtube } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, Cloud, Download, Folder, LoaderCircle, Play, Search, X, Youtube } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirm } from './ConfirmDialog.jsx'
 import { apiUrl, request } from '../api/client'
 import { FONT_MONO, formatSize } from '../constants'
+import { externalJobs, isExternalJobActive, useExternalJobs } from '../utils/externalJobs'
 import LibraryAudioCard from './LibraryAudioCard'
+import PlaylistSelectModal from './PlaylistSelectModal'
 import PlaylistTabBar from './PlaylistTabBar'
 
-// Cada origen: endpoint del backend, textos y carpeta de la biblioteca donde se guarda por defecto.
+// Cada origen: textos, búsqueda y carpeta de la biblioteca donde se guarda por defecto.
 const SOURCES = {
   youtube: {
     icon: Youtube,
     title: 'YouTube · AIFF',
     description: 'Mejor audio del video en AIFF 16 bits · 44,1 kHz, listo para mixers. Se guarda por defecto en la carpeta «YouTube».',
     placeholder: 'Pega un enlace de YouTube',
-    endpoint: '/api/youtube/download',
     folder: 'YouTube',
     searchEndpoint: '/api/youtube/search',
     viewsLabel: 'vistas',
@@ -26,7 +27,6 @@ const SOURCES = {
     title: 'SoundCloud · AIFF',
     description: 'Tracks y playlists públicas en AIFF 16 bits · 44,1 kHz, listo para mixers. Se guardan por defecto en la carpeta «SoundCloud».',
     placeholder: 'Pega un enlace de SoundCloud',
-    endpoint: '/api/soundcloud/download',
     folder: 'SoundCloud',
     searchEndpoint: '/api/soundcloud/search',
     viewsLabel: 'reproducciones',
@@ -54,6 +54,59 @@ function formatViews(views, label) {
   return `${views} ${label}`
 }
 
+const STAGE_LABELS = {
+  queued: 'en cola',
+  download: 'descargando',
+  convert: 'convirtiendo a AIFF',
+  save: 'guardando',
+}
+
+function externalJobStage(job) {
+  return STAGE_LABELS[job.status === 'queued' ? 'queued' : job.stage] || job.stage
+}
+
+function loadDestination(source) {
+  try {
+    return localStorage.getItem(`external_destination_${source}`) || ''
+  } catch {
+    return ''
+  }
+}
+
+function JobProgress({ job }) {
+  const percent = Math.round(Number(job.percent) || 0)
+  const queued = job.status === 'queued'
+  return (
+    <li className="group rounded-lg border border-line bg-sunken px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <LoaderCircle size={14} className={`shrink-0 text-accent ${queued ? '' : 'animate-spin'}`} />
+        <span className="min-w-0 flex-1 truncate text-sm text-fg" title={job.title}>{job.title}</span>
+        <span className="shrink-0 text-xs tabular-nums text-accent" style={{ fontFamily: FONT_MONO }}>
+          {queued ? 'en cola' : `${percent}%`}
+        </span>
+        <button
+          type="button"
+          onClick={() => externalJobs.cancel(job.id)}
+          title="Cancelar"
+          aria-label={`Cancelar ${job.title}`}
+          className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim transition-colors hover:text-red-300"
+        >
+          <X size={13} />
+        </button>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+        <div
+          className={`h-full rounded-full transition-[width] duration-500 ${queued ? 'w-1/4 animate-pulse bg-amber-400/60' : 'bg-accent'}`}
+          style={queued ? undefined : { width: `${Math.max(2, Math.min(100, percent))}%` }}
+        />
+      </div>
+      <p className="mt-1 truncate text-[11px] text-dim" style={{ fontFamily: FONT_MONO }}>
+        {externalJobStage(job)}{job.folder ? ` · → ${job.folder}` : ' · → temporales'}
+      </p>
+    </li>
+  )
+}
+
 function loadSearchTabs(source) {
   try {
     const saved = JSON.parse(localStorage.getItem(`external_search_tabs_${source}`) || 'null')
@@ -78,9 +131,18 @@ export default function ExternalDownloadPanel({
   const confirm = useConfirm()
   const config = SOURCES[source]
   const [url, setUrl] = useState('')
-  const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
-  const [downloaded, setDownloaded] = useState(null) // { path, name }
+  const [downloaded, setDownloaded] = useState([]) // [{ path, name }] en temporales
+  // Carpeta de la biblioteca donde se guarda al terminar ('' = temporales, decidir después).
+  const [destination, setDestination] = useState(() => loadDestination(source))
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const allJobs = useExternalJobs()
+  const jobs = useMemo(() => allJobs.filter((job) => job.source === source && isExternalJobActive(job)), [allJobs, source])
+  const jobByUrl = useMemo(() => new Map(jobs.map((job) => [job.url, job])), [jobs])
+  const destinationOptions = useMemo(
+    () => [config.folder, ...localPlaylists.filter((name) => name !== config.folder)],
+    [config.folder, localPlaylists],
+  )
   const [query, setQuery] = useState('')
   const [initialTabs] = useState(() => loadSearchTabs(source))
   // Pestañas de búsqueda, como en Soulseek: { key, query, results, error }.
@@ -88,7 +150,6 @@ export default function ExternalDownloadPanel({
   const [activeKey, setActiveKey] = useState(initialTabs.activeKey)
   const [searchingKeys, setSearchingKeys] = useState(() => new Set())
   const [playingId, setPlayingId] = useState(null)
-  const [downloadingUrl, setDownloadingUrl] = useState(null)
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
   const searchInputRef = useRef(null)
@@ -108,6 +169,34 @@ export default function ExternalDownloadPanel({
       localStorage.setItem(`external_search_tabs_${source}`, JSON.stringify({ tabs, activeKey }))
     } catch {}
   }, [source, tabs, activeKey])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(`external_destination_${source}`, destination)
+    } catch {}
+  }, [source, destination])
+
+  // Al terminar un trabajo de este origen: refrescar la biblioteca y, si quedó en
+  // temporales, mostrar su tarjeta para escucharlo y decidir dónde guardarlo.
+  const onCompletedRef = useRef(onDownloadCompleted)
+  onCompletedRef.current = onDownloadCompleted
+  useEffect(() => externalJobs.onFinished((job) => {
+    if (job.source !== source) return
+    if (job.status === 'done') {
+      onCompletedRef.current?.()
+      if (job.rel) {
+        setDownloaded((current) => [
+          { path: job.rel, name: job.rel.split('/').pop() },
+          ...current.filter((item) => item.path !== job.rel),
+        ])
+      }
+      setMessage(job.folder
+        ? `Guardado en «${job.folder}»: ${job.title}`
+        : job.rel ? `Descargado en temporales: ${job.rel}` : `Descargado en temporales: ${job.title}`)
+    } else if (job.status === 'error') {
+      setMessage(`Error: ${job.error}`)
+    }
+  }), [source])
 
   function updateTab(key, patch) {
     setTabs((current) => current.map((tab) => (tab.key === key ? { ...tab, ...patch } : tab)))
@@ -198,34 +287,24 @@ export default function ExternalDownloadPanel({
 
   function handleSubmit(event) {
     event.preventDefault()
-    if (url.trim()) downloadUrl(url.trim())
+    if (!url.trim()) return
+    downloadUrl(url.trim())
+    setUrl('')
   }
 
-  async function downloadUrl(targetUrl) {
-    if (loading) return
-    setLoading(true)
-    setDownloadingUrl(targetUrl)
+  // Lanza la descarga en segundo plano: sigue aunque cambies de pestaña.
+  async function downloadUrl(targetUrl, title = '') {
+    if (jobByUrl.has(targetUrl)) return
     setMessage('')
     try {
-      const res = await request(config.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: targetUrl }),
-      })
-      const data = await res.json()
-      if (data.ok) {
-        if (data.rel) setDownloaded({ path: data.rel, name: data.rel.split('/').pop() })
-        setMessage(`Preview descargado: ${data.rel || data.file}`)
-        onDownloadCompleted?.()
-      } else {
-        setMessage(`Error: ${data.error}`)
-      }
-    } catch {
-      setMessage('Error de red')
-    } finally {
-      setLoading(false)
-      setDownloadingUrl(null)
+      await externalJobs.start(source, targetUrl, { folder: destination, title })
+    } catch (err) {
+      setMessage(`Error: ${err.message || 'no se pudo iniciar la descarga'}`)
     }
+  }
+
+  function removeDownloaded(path) {
+    setDownloaded((current) => current.filter((item) => item.path !== path))
   }
 
   return (
@@ -238,6 +317,28 @@ export default function ExternalDownloadPanel({
             <p className="text-sm text-muted">{config.description}</p>
           </div>
         </div>
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted">Guardar en</span>
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="flex max-w-full items-center gap-2 rounded-lg border border-line bg-sunken px-3 py-1.5 text-fg transition-colors hover:border-accent/70"
+            title="Elegir carpeta o playlist de destino"
+          >
+            <Folder size={14} className="shrink-0 text-accent" />
+            <span className="truncate">{destination || 'Temporales (decidir después)'}</span>
+            <ChevronDown size={13} className="shrink-0 opacity-60" />
+          </button>
+          {destination && (
+            <button
+              type="button"
+              onClick={() => setDestination('')}
+              className="btn-icon !px-2 !py-1 text-xs text-dim hover:text-fg"
+            >
+              usar temporales
+            </button>
+          )}
+        </div>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
           <input
             type="text"
@@ -249,14 +350,33 @@ export default function ExternalDownloadPanel({
           />
           <button
             type="submit"
-            disabled={loading}
+            disabled={!url.trim()}
             className="whitespace-nowrap rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? 'Descargando…' : 'Descargar AIFF'}
+            Descargar AIFF
           </button>
         </form>
         {message && <p className="mt-3 text-sm text-muted">{message}</p>}
+        {jobs.length > 0 && (
+          <ul className="mt-3 flex flex-col gap-2">
+            {jobs.map((job) => <JobProgress key={job.id} job={job} />)}
+          </ul>
+        )}
       </section>
+
+      <PlaylistSelectModal
+        open={pickerOpen}
+        playlists={destinationOptions}
+        title="¿Dónde guardar las descargas?"
+        subtitle={`${config.title} · se mueve a esta carpeta al terminar`}
+        allowCreate
+        emptyLabel="Temporales (decidir después)"
+        onClose={() => setPickerOpen(false)}
+        onSelect={(folder) => {
+          setDestination(folder || '')
+          setPickerOpen(false)
+        }}
+      />
 
       {config.searchEndpoint && (
         <section className="mb-3 rounded-xl border border-line bg-surface p-4">
@@ -307,7 +427,7 @@ export default function ExternalDownloadPanel({
             <ul className="mt-4 flex flex-col gap-2">
               {results.map((video) => {
                 const playing = playingId === video.id
-                const isDownloading = downloadingUrl === video.url
+                const job = jobByUrl.get(video.url)
                 return (
                   <li key={video.id} className="rounded-lg border border-line bg-sunken p-2">
                     <div className="flex items-center gap-3">
@@ -339,14 +459,33 @@ export default function ExternalDownloadPanel({
                       </div>
                       <button
                         type="button"
-                        onClick={() => downloadUrl(video.url)}
-                        disabled={loading}
-                        className="flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={() => downloadUrl(video.url, video.title)}
+                        disabled={Boolean(job)}
+                        title={destination ? `Descargar AIFF en «${destination}»` : 'Descargar AIFF en temporales'}
+                        className="flex min-w-[4.5rem] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-60"
+                        style={job ? { fontFamily: FONT_MONO } : undefined}
                       >
-                        <Download size={14} />
-                        {isDownloading ? 'Descargando…' : 'AIFF'}
+                        {job ? (
+                          <>
+                            <LoaderCircle size={14} className="animate-spin" />
+                            {job.status === 'queued' ? 'cola' : `${Math.round(job.percent || 0)}%`}
+                          </>
+                        ) : (
+                          <>
+                            <Download size={14} />
+                            AIFF
+                          </>
+                        )}
                       </button>
                     </div>
+                    {job && job.status === 'running' && (
+                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-line" title={externalJobStage(job)}>
+                        <div
+                          className="h-full rounded-full bg-accent transition-[width] duration-500"
+                          style={{ width: `${Math.max(2, Math.min(100, job.percent || 0))}%` }}
+                        />
+                      </div>
+                    )}
                     {playing && (
                       <div className={`mt-2 ${config.playerClass} w-full overflow-hidden rounded-md bg-black`}>
                         <iframe
@@ -367,36 +506,39 @@ export default function ExternalDownloadPanel({
         </section>
       )}
 
-      {downloaded && (
-        <div className="mt-5 w-full">
-          <p className="mb-2 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
+      {downloaded.length > 0 && (
+        <div className="mt-5 flex w-full flex-col gap-4">
+          <p className="text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
             descargado · temporal · se guardará en «{config.folder}»
           </p>
-          <LibraryAudioCard
-            file={downloaded}
-            streamUrl={storedFileStreamUrl?.('previews', downloaded.path)}
-            coverUrl={apiUrl(`/api/library/cover?dir=previews&path=${encodeURIComponent(downloaded.path)}`)}
-            onDownload={async (path, playlist) => {
-              const ok = await onSaveTemp?.(path, playlist)
-              if (ok !== false) setDownloaded(null)
-            }}
-            quickSaveLabel={config.folder}
-            onQuickSave={async (path) => {
-              const ok = await onSaveTemp?.(path, config.folder)
-              if (ok !== false) setDownloaded(null)
-            }}
-            downloadPlaylists={localPlaylists}
-            downloadLabel="guardar en otra carpeta"
-            downloadUrl={storedFileUrl?.('previews', downloaded.path)}
-            onRevealFile={onRevealFile ? (path) => onRevealFile(path, 'previews') : undefined}
-            formatSize={formatSize}
-            onDelete={async (path) => {
-              if (await confirm(`¿Borrar ${path}?`, { title: 'Borrar archivo', confirmLabel: 'Borrar' })) {
-                onDeleteTemp?.(path)
-                setDownloaded(null)
-              }
-            }}
-          />
+          {downloaded.map((file) => (
+            <LibraryAudioCard
+              key={file.path}
+              file={file}
+              streamUrl={storedFileStreamUrl?.('previews', file.path)}
+              coverUrl={apiUrl(`/api/library/cover?dir=previews&path=${encodeURIComponent(file.path)}`)}
+              onDownload={async (path, playlist) => {
+                const ok = await onSaveTemp?.(path, playlist)
+                if (ok !== false) removeDownloaded(path)
+              }}
+              quickSaveLabel={config.folder}
+              onQuickSave={async (path) => {
+                const ok = await onSaveTemp?.(path, config.folder)
+                if (ok !== false) removeDownloaded(path)
+              }}
+              downloadPlaylists={localPlaylists}
+              downloadLabel="guardar en otra carpeta"
+              downloadUrl={storedFileUrl?.('previews', file.path)}
+              onRevealFile={onRevealFile ? (path) => onRevealFile(path, 'previews') : undefined}
+              formatSize={formatSize}
+              onDelete={async (path) => {
+                if (await confirm(`¿Borrar ${path}?`, { title: 'Borrar archivo', confirmLabel: 'Borrar' })) {
+                  onDeleteTemp?.(path)
+                  removeDownloaded(path)
+                }
+              }}
+            />
+          ))}
         </div>
       )}
     </>

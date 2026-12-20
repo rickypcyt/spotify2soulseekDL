@@ -11,15 +11,8 @@ import requests
 from flask import Blueprint, abort, jsonify, request
 
 from backend.audio_conversion import AudioConversionError, playable_path
-from backend.database import record_completed_download
-from backend.fs_utils import (
-    audio_mimetype,
-    move_file_with_retry,
-    remove_file_with_retry,
-    safe_dirname,
-    safe_join,
-    serve_file_range,
-)
+from backend.fs_utils import audio_mimetype, safe_dirname, safe_join, serve_file_range
+from backend.library_save import save_preview_file
 from backend.spotify_service import read_tracks, run_conversion
 from backend.spotify_to_csv import parse_spotify_id
 
@@ -191,32 +184,18 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if not os.path.isfile(preview_file):
             return jsonify({"error": "El preview ya no existe"}), 404
 
-        target_dir = os.path.join(state.current_downloads_dir, safe_dirname(folder_name))
-        os.makedirs(target_dir, exist_ok=True)
-        destination = os.path.join(target_dir, os.path.basename(preview_file))
         try:
-            if os.path.abspath(preview_file) != os.path.abspath(destination):
-                if os.path.exists(destination):
-                    remove_file_with_retry(preview_file)
-                else:
-                    move_file_with_retry(preview_file, destination)
-            saved_path = os.path.relpath(destination, state.current_downloads_dir).replace("\\", "/")
-            record_completed_download(
-                saved_path,
-                track_key=track_key or "",
+            saved_path = save_preview_file(
+                state,
+                preview_file,
+                folder_name,
+                track_key=track_key,
                 track_name=track_name,
                 artists=artists,
                 cover_url=cover_url,
-                playlist_key=playlist_key or "",
+                playlist_key=playlist_key,
                 source=source,
             )
-            state.metadata.tag_download_async(
-                destination,
-                saved_path,
-                track_key or "",
-                {"track_name": track_name, "artists": artists, "cover_url": cover_url},
-            )
-            state.logs.add(f"[library] preview guardado en {saved_path}")
             return jsonify({"ok": True, "path": saved_path, "folder": safe_dirname(folder_name)})
         except Exception as exc:
             state.logs.add(f"[library] error al guardar preview: {exc}")

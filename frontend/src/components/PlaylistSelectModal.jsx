@@ -12,6 +12,7 @@ export default function PlaylistSelectModal({
   onClose,
   onSelect,
   allowEmpty = true,
+  emptyLabel = 'Guardar sin carpeta',
   allowCreate = false,
 }) {
   const [search, setSearch] = useState('')
@@ -148,7 +149,7 @@ export default function PlaylistSelectModal({
               onClick={() => onSelect(null)}
               className="text-sm text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
             >
-              Guardar sin carpeta
+              {emptyLabel}
             </button>
           ) : <span className="text-xs text-dim">{playlists.length} carpeta{playlists.length === 1 ? '' : 's'}</span>}
           <button

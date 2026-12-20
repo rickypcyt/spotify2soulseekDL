@@ -1,10 +1,14 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, Clock3, Download, Info, Library, LoaderCircle, Music, Search, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, Clock3, Cloud, Download, Info, Library, LoaderCircle, Music, Search, X, Youtube } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FONT_MONO } from '../constants'
 import { activity, useActivity } from '../utils/activity'
+import { externalJobs, isExternalJobActive, useExternalJobs } from '../utils/externalJobs'
 import { splitPath } from '../utils/resultFormat'
 
 const isDownloading = (transfer) => String(transfer.state || '').toLowerCase().includes('inprogress')
+
+const SOURCE_ICONS = { youtube: Youtube, soundcloud: Cloud }
+const STAGE_LABELS = { download: 'descargando', convert: 'convirtiendo a AIFF', save: 'guardando' }
 
 const KIND_ICONS = { download: Download, preview: Music, search: Search }
 const STATUS_ICONS = {
@@ -62,6 +66,7 @@ export default function ActivityMenu({
   const [seenAt, setSeenAt] = useState(() => Date.now())
   const rootRef = useRef(null)
   const items = useActivity()
+  const externalActive = useExternalJobs().filter(isExternalJobActive)
 
   useEffect(() => {
     if (!open) return undefined
@@ -81,19 +86,25 @@ export default function ActivityMenu({
 
   const downloading = transfers.filter(isDownloading)
   const waiting = transfers.filter((transfer) => !isDownloading(transfer))
+  const externalRunning = externalActive.filter((job) => job.status === 'running')
+  const externalQueued = externalActive.length - externalRunning.length
   const running = items.filter((item) => item.status === 'running')
   const recent = items.filter((item) => item.status !== 'running')
   const unseenProblems = recent.filter((item) => (item.status === 'error' || item.status === 'warning') && item.at > seenAt).length
   const unseenDone = recent.filter((item) => item.status === 'success' && item.at > seenAt).length
-  const averagePercent = downloading.length
-    ? Math.round(downloading.reduce((sum, transfer) => sum + (Number(transfer.percentComplete) || 0), 0) / downloading.length)
+  const downloadingCount = downloading.length + externalRunning.length
+  const averagePercent = downloadingCount
+    ? Math.round((
+      downloading.reduce((sum, transfer) => sum + (Number(transfer.percentComplete) || 0), 0)
+      + externalRunning.reduce((sum, job) => sum + (Number(job.percent) || 0), 0)
+    ) / downloadingCount)
     : 0
-  const waitingTotal = waiting.length + queuedCount
+  const waitingTotal = waiting.length + queuedCount + externalQueued
   const runningPreviews = running.filter((item) => item.kind === 'preview').length
 
   // Resumen de la cápsula, por prioridad.
-  const summary = downloading.length
-    ? { tone: 'accent', Icon: LoaderCircle, spin: true, label: `Descargando ${downloading.length}`, meta: `${averagePercent}%` }
+  const summary = downloadingCount
+    ? { tone: 'accent', Icon: LoaderCircle, spin: true, label: `Descargando ${downloadingCount}`, meta: `${averagePercent}%` }
     : waitingTotal
       ? { tone: 'amber', Icon: Clock3, label: 'En espera', meta: String(waitingTotal) }
       : searchCount
@@ -146,7 +157,7 @@ export default function ActivityMenu({
             <div>
               <h3 className="text-sm font-semibold text-fg">Actividad</h3>
               <p className="text-xs text-muted">
-                {downloading.length} descargando · {waitingTotal} en espera · {searchCount} búsqueda(s)
+                {downloadingCount} descargando · {waitingTotal} en espera · {searchCount} búsqueda(s)
               </p>
             </div>
             <span className="flex items-center gap-1.5 text-xs text-muted" title="Canciones en la biblioteca" style={{ fontFamily: FONT_MONO }}>
@@ -155,7 +166,7 @@ export default function ActivityMenu({
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {downloading.length === 0 && waiting.length === 0 && running.length === 0 && recent.length === 0 && !queuedCount && !searchCount && (
+            {downloading.length === 0 && waiting.length === 0 && externalActive.length === 0 && running.length === 0 && recent.length === 0 && !queuedCount && !searchCount && (
               <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-sm text-muted">
                 <CheckCircle2 size={26} className="text-dim" />
                 Nada en marcha. Las descargas y búsquedas aparecerán aquí.
@@ -192,6 +203,42 @@ export default function ActivityMenu({
                         <ProgressBar percent={percent} queued={!active} />
                         <p className="mt-1 truncate text-[11px] text-dim" style={{ fontFamily: FONT_MONO }}>
                           @{transfer.username} · {transfer.state}
+                        </p>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </Section>
+            )}
+
+            {externalActive.length > 0 && (
+              <Section title="YouTube · SoundCloud" count={externalActive.length}>
+                <ul className="space-y-2.5">
+                  {externalActive.map((job) => {
+                    const queued = job.status === 'queued'
+                    const percent = Math.round(Number(job.percent) || 0)
+                    const SourceIcon = SOURCE_ICONS[job.source] || Download
+                    return (
+                      <li key={job.id} className="group">
+                        <div className="flex items-center gap-2">
+                          <SourceIcon size={13} className="shrink-0 text-dim" />
+                          <span className="min-w-0 flex-1 truncate text-sm text-fg" title={job.title}>{job.title}</span>
+                          <span className={`shrink-0 text-xs tabular-nums ${queued ? 'text-amber-200' : 'text-accent'}`} style={{ fontFamily: FONT_MONO }}>
+                            {queued ? 'en cola' : `${percent}%`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => externalJobs.cancel(job.id)}
+                            title="Cancelar"
+                            aria-label={`Cancelar ${job.title}`}
+                            className="btn-icon flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-dim opacity-60 transition-opacity hover:text-red-300 group-hover:opacity-100"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                        <ProgressBar percent={percent} queued={queued} />
+                        <p className="mt-1 truncate text-[11px] text-dim" style={{ fontFamily: FONT_MONO }}>
+                          {queued ? 'esperando turno' : STAGE_LABELS[job.stage] || job.stage} · → {job.folder || 'temporales'}
                         </p>
                       </li>
                     )

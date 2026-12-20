@@ -5,14 +5,14 @@ from __future__ import annotations
 import csv
 import os
 import uuid
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flask import Blueprint, abort, jsonify, request, send_file
 
 from backend.database import register_download
-from backend.soundcloud_service import SoundCloudServiceError, download_soundcloud, search_soundcloud
-from backend.youtube_service import YouTubeServiceError, download_youtube_audio, search_youtube
+from backend.external_jobs import ExternalJobManager
+from backend.soundcloud_service import SoundCloudServiceError, search_soundcloud
+from backend.youtube_service import YouTubeServiceError, search_youtube
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 def create_blueprint(state: RuntimeState) -> Blueprint:
     bp = Blueprint("download", __name__)
+    external_jobs = ExternalJobManager(state)
 
     @bp.route("/api/download", methods=["POST"])
     def api_download():
@@ -109,19 +110,6 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         except YouTubeServiceError as e:
             return jsonify({"ok": False, "error": str(e)}), 500
 
-    @bp.route("/api/youtube/download", methods=["POST"])
-    def api_youtube_download():
-        data = request.get_json() or {}
-        url = str(data.get("url", "")).strip()
-        if not url:
-            return jsonify({"error": "falta url"}), 400
-        try:
-            output_path = download_youtube_audio(url, Path(state.previews_dir))
-            rel = os.path.relpath(str(output_path), state.previews_dir).replace("\\", "/")
-            return jsonify({"ok": True, "file": str(output_path), "rel": rel})
-        except YouTubeServiceError as e:
-            return jsonify({"ok": False, "error": str(e)}), 500
-
     @bp.route("/api/soundcloud/search")
     def api_soundcloud_search():
         query = request.args.get("q", "").strip()
@@ -132,21 +120,33 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         except SoundCloudServiceError as e:
             return jsonify({"ok": False, "error": str(e)}), 500
 
-    @bp.route("/api/soundcloud/download", methods=["POST"])
-    def api_soundcloud_download():
+    # Descargas de YouTube/SoundCloud: se lanzan en segundo plano y la interfaz
+    # consulta el progreso con /api/external/jobs.
+    @bp.route("/api/<source>/download", methods=["POST"])
+    def api_external_download(source: str):
+        if source not in ("youtube", "soundcloud"):
+            abort(404)
         data = request.get_json() or {}
         url = str(data.get("url", "")).strip()
         if not url:
             return jsonify({"error": "falta url"}), 400
-        try:
-            output = download_soundcloud(url, Path(state.previews_dir))
-            rel = (
-                os.path.relpath(output, state.previews_dir).replace("\\", "/")
-                if os.path.isfile(output)
-                else None
-            )
-            return jsonify({"ok": True, "file": output, "rel": rel})
-        except SoundCloudServiceError as e:
-            return jsonify({"ok": False, "error": str(e)}), 500
+        folder = str(data.get("folder", "")).strip()
+        if folder.replace("\\", "/").split("/")[0].lower() in ("temp", ".incomplete") or ".." in folder:
+            return jsonify({"error": "Carpeta de destino no válida"}), 400
+        job = external_jobs.start(source, url, folder=folder, title=str(data.get("title", "")).strip())
+        return jsonify({"ok": True, "job": job})
+
+    @bp.route("/api/external/jobs")
+    def api_external_jobs():
+        return jsonify({"ok": True, "jobs": external_jobs.list()})
+
+    @bp.route("/api/external/jobs/<job_id>/cancel", methods=["POST"])
+    def api_external_job_cancel(job_id: str):
+        return jsonify({"ok": external_jobs.cancel(job_id)})
+
+    @bp.route("/api/external/jobs/<job_id>", methods=["DELETE"])
+    def api_external_job_dismiss(job_id: str):
+        external_jobs.dismiss(job_id)
+        return jsonify({"ok": True})
 
     return bp

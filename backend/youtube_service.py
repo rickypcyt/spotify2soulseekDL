@@ -3,7 +3,9 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import requests
@@ -167,6 +169,101 @@ def _download_error(result: subprocess.CompletedProcess[str]) -> str:
     return details or "Error desconocido al descargar YouTube"
 
 
+class DownloadCancelled(RuntimeError):
+    """La descarga se canceló desde la interfaz."""
+
+
+# Progreso por línea: «[dl]bajados|total|índice en la lista|total de la lista».
+PROGRESS_PREFIX = "[dl]"
+PROGRESS_OPTIONS = [
+    "--progress",
+    "--newline",
+    "--progress-template",
+    "download:" + PROGRESS_PREFIX
+    + "%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s"
+    + "|%(info.playlist_index)s|%(info.n_entries)s",
+]
+
+# progress(stage, fraction): stage «download» o «convert»; fraction 0..1 o None.
+ProgressCallback = Callable[[str, float | None], None]
+
+
+def _as_number(raw: str) -> float | None:
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_progress(line: str) -> float | None:
+    """Fracción total (0..1) de una línea de progreso; en listas, cuenta los temas ya bajados."""
+    parts = line[len(PROGRESS_PREFIX):].split("|")
+    if len(parts) < 2:
+        return None
+    done, total = _as_number(parts[0]), _as_number(parts[1])
+    if done is None or not total:
+        return None
+    fraction = max(0.0, min(1.0, done / total))
+    index = _as_number(parts[2]) if len(parts) > 2 else None
+    count = _as_number(parts[3]) if len(parts) > 3 else None
+    if index and count and count > 1:
+        fraction = (index - 1 + fraction) / count
+    return fraction
+
+
+def run_ytdlp_streaming(
+    command: list[str],
+    timeout: float,
+    progress: ProgressCallback | None = None,
+    cancel: threading.Event | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Corre yt-dlp leyendo su salida línea a línea para informar el progreso.
+
+    Las líneas de progreso no se devuelven; el resto queda en ``stdout``
+    (rutas impresas con ``--print`` y mensajes de error)."""
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=creationflags,
+    )
+    deadline = time.monotonic() + timeout
+    timed_out = threading.Event()
+
+    def watchdog() -> None:
+        while process.poll() is None:
+            if cancel is not None and cancel.is_set():
+                process.kill()
+                return
+            if time.monotonic() > deadline:
+                timed_out.set()
+                process.kill()
+                return
+            time.sleep(0.3)
+
+    threading.Thread(target=watchdog, daemon=True).start()
+    output: list[str] = []
+    assert process.stdout is not None
+    for raw in process.stdout:
+        line = raw.rstrip("\r\n")
+        if line.startswith(PROGRESS_PREFIX):
+            fraction = _parse_progress(line)
+            if progress is not None and fraction is not None:
+                progress("download", fraction)
+            continue
+        output.append(line)
+    returncode = process.wait()
+    if cancel is not None and cancel.is_set():
+        raise DownloadCancelled("Descarga cancelada")
+    if timed_out.is_set():
+        raise subprocess.TimeoutExpired(command, timeout)
+    return subprocess.CompletedProcess(command, returncode, "\n".join(output), "")
+
+
 def ytdlp_flat_search(search_key: str, query: str, limit: int = 12) -> list[dict]:
     """Busca con yt-dlp (``ytsearchN:``, ``scsearchN:``…) sin API key y devuelve
     las entradas crudas. ``--flat-playlist`` evita resolver cada resultado:
@@ -231,7 +328,12 @@ def _finalize_aiff(path: Path) -> Path:
         raise YouTubeServiceError(f"No se pudo convertir a AIFF: {exc}") from exc
 
 
-def download_youtube_audio(url: str, output_dir: Path) -> Path:
+def download_youtube_audio(
+    url: str,
+    output_dir: Path,
+    progress: ProgressCallback | None = None,
+    cancel: threading.Event | None = None,
+) -> Path:
     """Descarga el mejor audio del video y lo deja en AIFF 16 bits / 44,1 kHz
     (compatible con cualquier mixer o CDJ), con metadatos y portada."""
     if not _is_youtube_url(url):
@@ -257,7 +359,7 @@ def download_youtube_audio(url: str, output_dir: Path) -> Path:
             "-f",
             "bestaudio/best",
             "--no-playlist",
-            "--no-progress",
+            *PROGRESS_OPTIONS,
             "-x",
             "--embed-metadata",
             "--write-thumbnail",
@@ -273,9 +375,7 @@ def download_youtube_audio(url: str, output_dir: Path) -> Path:
 
     def run(command: list[str]) -> subprocess.CompletedProcess[str]:
         try:
-            return subprocess.run(
-                command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600, check=False
-            )
+            return run_ytdlp_streaming(command, 600, progress, cancel)
         except subprocess.TimeoutExpired as exc:
             raise YouTubeServiceError("La descarga de YouTube tardó demasiado.") from exc
 
@@ -288,6 +388,8 @@ def download_youtube_audio(url: str, output_dir: Path) -> Path:
     if result.returncode != 0:
         raise YouTubeServiceError(_download_error(result))
 
+    if progress is not None:
+        progress("convert", None)
     printed_paths = [Path(line.strip()) for line in result.stdout.splitlines() if line.strip()]
     for target_path in reversed(printed_paths):
         if target_path.is_file():
