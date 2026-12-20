@@ -684,9 +684,12 @@ function App() {
           playlists={spotifyPlaylists}
           loading={playlistsLoading}
           onClose={() => setPlaylistPickerOpen(false)}
-          onSelect={(playlist) => {
+          onSelect={(chosen) => {
             setPlaylistPickerOpen(false)
-            openPlaylist(playlist.url, 'spotify', { autoSearch: true, name: playlist.name })
+            // Se abre una pestaña por playlist; la última elegida queda activa.
+            chosen.forEach((playlist) => {
+              openPlaylist(playlist.url, 'spotify', { autoSearch: true, name: playlist.name })
+            })
           }}
         />
 

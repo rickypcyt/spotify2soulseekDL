@@ -1,4 +1,4 @@
-import { ListMusic, LoaderCircle, Search, Users, X } from 'lucide-react'
+import { Check, ListMusic, LoaderCircle, Search, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import HScroll from './HScroll'
@@ -74,6 +74,25 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
   // Portadas que no cargaron: se muestra el icono en su lugar.
   const [brokenImages, setBrokenImages] = useState(() => new Set())
   const [group, setGroupState] = useState(readStoredGroup)
+  // Selección múltiple: ids en el orden en que se marcaron.
+  const [selected, setSelected] = useState([])
+  const selecting = selected.length > 0
+
+  useEffect(() => {
+    if (open) setSelected([])
+  }, [open])
+
+  const toggleSelected = (playlist) => {
+    setSelected((current) => (current.includes(playlist.id)
+      ? current.filter((id) => id !== playlist.id)
+      : [...current, playlist.id]))
+  }
+
+  const openSelected = () => {
+    const byId = new Map(playlists.map((playlist) => [playlist.id, playlist]))
+    const chosen = selected.map((id) => byId.get(id)).filter(Boolean)
+    if (chosen.length) onSelect(chosen)
+  }
 
   const setGroup = (value) => {
     setGroupState(value)
@@ -98,11 +117,14 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
   useEffect(() => {
     if (!open) return undefined
     const onKey = (event) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      // Escape primero quita la selección; con nada marcado, cierra.
+      if (selecting) setSelected([])
+      else onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, onClose, selecting])
 
   const counts = useMemo(() => {
     const result = { all: playlists.length, mine: 0, collaborative: 0, followed: 0 }
@@ -138,7 +160,7 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
         <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-5 md:px-6 lg:px-8 lg:pb-5 lg:pt-6">
           <div>
             <h2 className="text-lg font-semibold text-fg md:text-xl">Tus playlists de Spotify</h2>
-            <p className="mt-1 text-sm text-muted">Elige una para cargarla y buscar sus canciones en Soulseek.</p>
+            <p className="mt-1 text-sm text-muted">Elige una para cargarla y buscar sus canciones en Soulseek, o marca varias para abrirlas a la vez.</p>
           </div>
           <button
             type="button"
@@ -237,12 +259,19 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
             </div>
           )}
           <div className={GRID_CLASSES}>
-            {filtered.map((playlist) => (
+            {filtered.map((playlist) => {
+              const isSelected = selected.includes(playlist.id)
+              return (
+              <div key={playlist.id} className="group relative min-w-0">
               <button
-                key={playlist.id}
                 type="button"
-                onClick={() => onSelect(playlist)}
-                className="group min-w-0 rounded-xl p-1.5 text-left md:p-2 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2"
+                aria-pressed={selecting ? isSelected : undefined}
+                onClick={(event) => {
+                  // Con algo marcado (o Ctrl/⌘‑clic) el clic marca; si no, abre esa playlist.
+                  if (selecting || event.ctrlKey || event.metaKey) toggleSelected(playlist)
+                  else onSelect([playlist])
+                }}
+                className={`w-full min-w-0 rounded-xl p-1.5 text-left md:p-2 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 ${isSelected ? 'bg-accent/10 ring-2 ring-accent/70' : ''}`}
               >
                 <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-line shadow-[0_8px_20px_rgba(0,0,0,0.35)]">
                   {playlist.image && !brokenImages.has(playlist.id) ? (
@@ -277,7 +306,24 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
                     .join(' · ')}
                 </p>
               </button>
-            ))}
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={isSelected}
+                aria-label={`${isSelected ? 'Desmarcar' : 'Marcar'} ${playlist.name}`}
+                title={isSelected ? 'Desmarcar' : 'Marcar para abrir varias'}
+                onClick={() => toggleSelected(playlist)}
+                className={`btn-icon absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full border-2 !p-0 shadow-[0_2px_8px_rgba(0,0,0,0.5)] transition-opacity md:right-4 md:top-4 ${
+                  isSelected
+                    ? 'border-accent bg-accent text-bg opacity-100'
+                    : `border-fg/80 bg-bg/60 text-transparent hover:border-accent focus-visible:opacity-100 ${selecting ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'}`
+                }`}
+              >
+                <Check size={16} strokeWidth={3} />
+              </button>
+              </div>
+              )
+            })}
           </div>
           {filtered.length === 0 && !loading && (
             <p className="py-12 text-center text-sm text-muted">
@@ -285,6 +331,30 @@ export default function PlaylistPicker({ open, playlists = [], loading = false, 
             </p>
           )}
         </div>
+
+        {selecting && (
+          <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3 md:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3 text-sm">
+              <span className="font-medium text-fg tabular-nums">
+                {selected.length} seleccionada{selected.length === 1 ? '' : 's'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelected([])}
+                className="text-muted underline-offset-2 transition-colors hover:text-fg hover:underline"
+              >
+                Quitar selección
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={openSelected}
+              className="shrink-0 rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-bg transition-opacity hover:opacity-90"
+            >
+              Abrir {selected.length === 1 ? 'playlist' : `${selected.length} playlists`}
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body,
