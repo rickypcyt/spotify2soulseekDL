@@ -181,6 +181,12 @@ export default function TrackList(props) {
     (preview) => ['encolando', 'descargando'].includes(preview.state),
   )
 
+  // Búsqueda terminada sin resultados (la tarjeta se pliega sola; marca roja en el riel).
+  const hasNoResults = (i) => {
+    const raw = getTrackSearch(i)?.raw
+    return Boolean(raw?.isComplete && (raw.results || []).length === 0)
+  }
+
   const indexed = tracks.map((t, i) => {
     const downloaded = isDownloaded(t, i)
     const justDownloaded = downloaded && justDone.has(trackIdentity(t))
@@ -189,6 +195,7 @@ export default function TrackList(props) {
       index: i,
       downloaded,
       justDownloaded,
+      noResults: !downloaded && hasNoResults(i),
       ignored: isIgnored(t),
       pinned: downloaded && (justDownloaded || hasActivePreview(t)),
     }
@@ -213,7 +220,10 @@ export default function TrackList(props) {
         data-track-index={i}
         data-pending={(!item.downloaded || item.pinned) && !item.ignored ? 'true' : undefined}
         data-just-downloaded={item.justDownloaded ? 'true' : undefined}
-        className="min-w-0"
+        data-no-results={item.noResults ? 'true' : undefined}
+        // Sin resultados va plegada: a todo el ancho es una fila fina y no deja un hueco
+        // al lado de una tarjeta alta en el grid de dos columnas.
+        className={`min-w-0 ${item.noResults && layout !== 'search' ? 'xl:col-span-2' : ''}`}
       >
       <LazyMount eager={position < EAGER_CARDS}>
       <TrackCard
