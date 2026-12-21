@@ -40,7 +40,7 @@ def test_soundcloud_set_returns_folder(tmp_path, monkeypatch):
 
     monkeypatch.setattr(soundcloud_service, "ensure_ytdlp", lambda: "yt-dlp")
     monkeypatch.setattr(soundcloud_service, "_ffmpeg_location", lambda: None)
-    monkeypatch.setattr(soundcloud_service.subprocess, "run", lambda *a, **k: Result())
+    monkeypatch.setattr(soundcloud_service, "run_ytdlp_streaming", lambda *a, **k: Result())
     monkeypatch.setattr(soundcloud_service, "convert_to_dj_aiff", fake_convert)
     assert soundcloud_service.download_soundcloud("https://soundcloud.com/a/sets/b", tmp_path) == str(folder)
     assert converted == [song]
