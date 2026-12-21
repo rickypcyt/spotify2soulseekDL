@@ -26,7 +26,6 @@ export default function PlaylistSession({
   session,           // { key, url, provider, name }
   active,
   refreshTick,       // al cambiar, recarga la playlist desde el origen
-  autoSearchTick = 0, // al cambiar (o >0 al montar), busca todas las canciones en Soulseek
   initialSnapshot,   // snapshot precargado (opcional)
   onMeta,            // (key, meta) => reporta nombre/stats para la barra de tabs
   onRegister,        // (key, handlers) => registra quickSave para SourceInput
@@ -74,10 +73,6 @@ export default function PlaylistSession({
   const [deferredTasks, setDeferredTasks] = useState(() => [])
   const snapshotPromiseRef = useRef(null)
   const prevRefreshTickRef = useRef(refreshTick)
-  const prevAutoSearchTickRef = useRef(autoSearchTick)
-  // Búsqueda automática pendiente hasta que las canciones (y su caché) estén cargadas.
-  const pendingAutoSearchRef = useRef(autoSearchTick > 0)
-  const trackListRef = useRef(null)
 
   const {
     searches, setSearches, searchTrack, autoSearchAll, refreshSearch, cancelSearch,
@@ -388,27 +383,6 @@ export default function PlaylistSession({
     return manualDownloadedTracks.has(key) || ignoredTracks.has(key) || isTrackDownloaded(track)
   }
 
-  // ---- playlist elegida en el selector: ir a las canciones y buscarlas todas ----
-  const scrollToTracks = () => {
-    requestAnimationFrame(() => trackListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  }
-
-  useEffect(() => {
-    if (prevAutoSearchTickRef.current === autoSearchTick) {
-      if (autoSearchTick > 0) scrollToTracks() // pestaña nueva abierta desde el selector
-      return
-    }
-    prevAutoSearchTickRef.current = autoSearchTick
-    pendingAutoSearchRef.current = true
-    scrollToTracks()
-  }, [autoSearchTick])
-
-  useEffect(() => {
-    if (!pendingAutoSearchRef.current || loading || tracks.length === 0) return
-    pendingAutoSearchRef.current = false
-    autoSearchAll(isTrackDone)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracks, loading, autoSearchTick])
 
   // Descarga masiva: todas a la vez (la cola respeta el límite de simultáneas),
   // con alternativas por si una fuente no responde, y a la carpeta de la playlist.
@@ -655,7 +629,6 @@ export default function PlaylistSession({
           onLater={deferReviewed}
         />
       )}
-      <div ref={trackListRef} className="scroll-mt-28" aria-hidden="true" />
       <TrackList
         header={
           <>

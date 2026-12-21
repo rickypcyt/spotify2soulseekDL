@@ -120,8 +120,6 @@ function App() {
     setActiveKeys((prev) => (prev[provider] === key ? prev : { ...prev, [provider]: key }))
   }, [])
   const [tabRefreshTicks, setTabRefreshTicks] = useState({})
-  // Al cambiar, la pestaña busca todas sus canciones en Soulseek (playlist elegida en el selector).
-  const [tabAutoSearchTicks, setTabAutoSearchTicks] = useState({})
   const [sessionMeta, setSessionMeta] = useState({})
   const [seededSnapshots] = useState({})
   const sessionHandlers = useRef({})
@@ -197,7 +195,7 @@ function App() {
   } = useLibraryOps({ fetchDiagnostics, patchDiagnostics })
 
   // ---- playlist tabs ----
-  const openPlaylist = useCallback((rawUrl, provider, { autoSearch = false, name = '' } = {}) => {
+  const openPlaylist = useCallback((rawUrl, provider, { name = '' } = {}) => {
     const target = (rawUrl || '').trim()
     if (!target) return
     const identity = tabIdentity(provider, target)
@@ -215,9 +213,6 @@ function App() {
     // identifica por su texto) pero se vuelve a lanzar, para que "buscar" siempre haga algo.
     if (provider === 'soulseek') {
       setTabRefreshTicks((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
-    }
-    if (autoSearch) {
-      setTabAutoSearchTicks((prev) => ({ ...prev, [key]: (prev[key] || 0) + 1 }))
     }
     setActiveKeyFor(section, key)
     setInputFor(section, existing ? existing.url : target)
@@ -272,12 +267,6 @@ function App() {
       return nextMeta
     })
     deletePlaylistSnapshot(key)
-    // Si se reabre a mano (sin el selector), no debe volver a buscar sola.
-    setTabAutoSearchTicks((prev) => {
-      const nextTicks = { ...prev }
-      delete nextTicks[key]
-      return nextTicks
-    })
   }, [playlistTabs, activeKeys, setActiveKeyFor, setInputFor])
 
   // «Cerrar todas» cierra solo las pestañas de la sección actual.
@@ -293,7 +282,6 @@ function App() {
     setActiveKeyFor(sessionProvider, null)
     setInputFor(sessionProvider, '')
     setSessionMeta(without)
-    setTabAutoSearchTicks(without)
   }, [playlistTabs, sessionProvider, setActiveKeyFor, setInputFor])
 
   // "+" de la barra de pestañas: deja la actual abierta y vuelve al buscador vacío;
@@ -721,8 +709,9 @@ function App() {
           onSelect={(chosen) => {
             setPlaylistPickerOpen(false)
             // Se abre una pestaña por playlist; la última elegida queda activa.
+            // No busca en Soulseek: eso solo pasa cuando pulsas «buscar».
             chosen.forEach((playlist) => {
-              openPlaylist(playlist.url, 'spotify', { autoSearch: true, name: playlist.name })
+              openPlaylist(playlist.url, 'spotify', { name: playlist.name })
             })
           }}
         />
@@ -801,7 +790,6 @@ function App() {
                 session={tab}
                 active={tabProvider(tab) === sessionProvider && tab.key === activePlaylistKey}
                 refreshTick={tabRefreshTicks[tab.key] || 0}
-                autoSearchTick={tabAutoSearchTicks[tab.key] || 0}
                 initialSnapshot={seededSnapshots[tab.key]}
                 onMeta={handleSessionMeta}
                 onRegister={handleSessionRegister}
