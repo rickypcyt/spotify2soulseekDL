@@ -550,6 +550,20 @@ function App() {
 
   const refreshLibrary = () => fetchDiagnostics()
 
+  // Nueva biblioteca / cambiar de biblioteca: otra carpeta pasa a ser la raíz.
+  // Se guarda como carpeta de descargas, así todo (descargas incluidas) va a ella.
+  const switchLibrary = useCallback(async (root) => {
+    const saved = await requestJson('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ downloads_dir: root }),
+    })
+    setConfig((current) => ({ ...current, ...saved }))
+    await Promise.all([fetchDiagnostics(), fetchLibraryIndex()])
+    toast.success(`Biblioteca: ${saved.downloads_dir || root}`)
+    return saved.downloads_dir || root
+  }, [setConfig, fetchDiagnostics, fetchLibraryIndex])
+
   const validateSoulseek = useCallback(async (username, password) => {
     const data = await requestJson('/api/config/validate-soulseek', {
       method: 'POST',
@@ -826,6 +840,7 @@ function App() {
                 onDeleteFolder={deleteLibraryFolder}
                 config={config}
                 onRefresh={refreshLibrary}
+                onSwitchLibrary={switchLibrary}
                 diagnostics={diagnostics}
                 libraryFiles={libraryFiles}
                 libraryFolders={libraryFolders}
