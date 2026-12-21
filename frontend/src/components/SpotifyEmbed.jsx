@@ -1,6 +1,6 @@
 import AudioPlayer from './AudioPlayer'
 import { useEffect, useRef, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { LogIn, RefreshCw } from 'lucide-react'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import { DEMO_MODE } from '../api/client'
 
@@ -21,6 +21,21 @@ const LOAD_TIMEOUT_MS = 10000
 const MAX_RETRIES = 2
 
 const loadQueue = { active: 0, waiting: [] }
+
+// Sin sesión de Spotify en la ventana de la app, el embed solo deja oír ~30 s. El login
+// del propio embed se abriría en el navegador del sistema (otra sesión): se hace en una
+// ventana de la app, que comparte cookies, y luego se recargan todos los embeds.
+const LOGIN_EVENT = 'spotify-embed-login'
+
+function spotifyLoginApi() {
+  return typeof window !== 'undefined' ? window.pywebview?.api?.open_spotify_login : undefined
+}
+
+async function loginToSpotify() {
+  const open = spotifyLoginApi()
+  if (!open) return
+  if (await open()) window.dispatchEvent(new Event(LOGIN_EVENT))
+}
 
 function pumpQueue() {
   while (loadQueue.active < MAX_CONCURRENT_LOADS && loadQueue.waiting.length > 0) {
@@ -140,6 +155,12 @@ export default function SpotifyEmbed({
   const [saveMenuOpen, setSaveMenuOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const { boxRef, frameRef, show, frameKey, onLoad } = useEmbedVisibility(reloadKey)
+  // Tras iniciar sesión, todos los embeds se recargan para mostrar la canción entera.
+  useEffect(() => {
+    const reload = () => setReloadKey((key) => key + 1)
+    window.addEventListener(LOGIN_EVENT, reload)
+    return () => window.removeEventListener(LOGIN_EVENT, reload)
+  }, [])
   // En la demo las canciones son inventadas: el reproductor de Spotify no las encuentra.
   if (DEMO_MODE || (!trackId && !previewUrl)) return null
 
@@ -174,15 +195,28 @@ export default function SpotifyEmbed({
       )}
       </div>
       {/* Fuera del iframe: dentro taparía el logo de Spotify de la esquina. */}
-      <button
-        type="button"
-        onClick={reloadPlayer}
-        title="Recargar reproductor"
-        aria-label="Recargar reproductor"
-        className="shrink-0 rounded border border-line p-1.5 text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
-      >
-        <RefreshCw size={11} />
-      </button>
+      <div className="flex shrink-0 flex-col gap-1.5">
+        <button
+          type="button"
+          onClick={reloadPlayer}
+          title="Recargar reproductor"
+          aria-label="Recargar reproductor"
+          className="rounded border border-line p-1.5 text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
+        >
+          <RefreshCw size={11} />
+        </button>
+        {spotifyLoginApi() && (
+          <button
+            type="button"
+            onClick={loginToSpotify}
+            title="Iniciar sesión en Spotify para escuchar la canción entera (no solo 30 s)"
+            aria-label="Iniciar sesión en Spotify"
+            className="rounded border border-line p-1.5 text-muted transition-colors hover:border-[#1DB954]/60 hover:text-[#1DB954]"
+          >
+            <LogIn size={11} />
+          </button>
+        )}
+      </div>
     </div>
   )
 
