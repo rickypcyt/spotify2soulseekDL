@@ -9,6 +9,10 @@ import App from './App.jsx'
 import Landing from './components/Landing.jsx'
 import PlayerProvider from './player/PlayerProvider.jsx'
 import { APP_BASE, isAppPath } from './utils/tabs'
+import { installExclusivePlayback } from './player/exclusivePlayback'
+
+// Solo suena una cosa a la vez (reproductor, previews y embeds de Spotify).
+installExclusivePlayback()
 
 // Enlaces de emparejamiento de versiones anteriores del programa llegaban a la raíz.
 if (!isAppPath(window.location.pathname) && window.location.hash.includes('pair=')) {

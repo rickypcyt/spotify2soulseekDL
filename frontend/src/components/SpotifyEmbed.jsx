@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { LogIn, RefreshCw } from 'lucide-react'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import { DEMO_MODE } from '../api/client'
+import { loadSpotifyIframeApi, registerSpotifyController } from '../player/exclusivePlayback'
 
 // Cada embed de Spotify es una app web entera (JS, audio, animaciones). Con uno
 // por tarjeta y sin desmontarlos nunca, tras recorrer la playlist quedaban
@@ -74,6 +75,7 @@ function useEmbedVisibility(reloadKey) {
   const [allowed, setAllowed] = useState(false)  // tiene turno o ya cargó
   const [retry, setRetry] = useState(0)
   const releaseRef = useRef(null)
+  const loadedRef = useRef(false)
 
   useEffect(() => {
     if (!box) return undefined
@@ -114,7 +116,9 @@ function useEmbedVisibility(reloadKey) {
   // Sin onLoad a tiempo: se suelta el turno y se reintenta.
   useEffect(() => {
     if (!allowed) return undefined
+    loadedRef.current = false
     const timer = setTimeout(() => {
+      if (loadedRef.current) return
       releaseRef.current?.()
       setRetry((n) => (n < MAX_RETRIES ? n + 1 : n))
     }, LOAD_TIMEOUT_MS)
@@ -122,7 +126,10 @@ function useEmbedVisibility(reloadKey) {
     return () => clearTimeout(timer)
   }, [allowed])
 
-  const onLoad = () => releaseRef.current?.()
+  const onLoad = () => {
+    loadedRef.current = true
+    releaseRef.current?.()
+  }
 
   // Un clic dentro del iframe quita el foco a la ventana y lo deja en el iframe.
   useEffect(() => {
@@ -140,6 +147,81 @@ function useEmbedVisibility(reloadKey) {
 }
 
 const EMBED_HEIGHT = 352
+const FRAME_STYLE = { border: 0, borderRadius: '12px' }
+
+/**
+ * Embed creado con la iFrame API de Spotify: avisa cuando empieza a sonar (para pausar
+ * lo demás, ver exclusivePlayback) y se puede pausar desde fuera. Si la API no carga,
+ * cae al iframe normal (suena, pero sin coordinarse con el resto).
+ */
+function SpotifyApiFrame({ trackId, frameRef, onLoad }) {
+  const hostRef = useRef(null)
+  const onLoadRef = useRef(onLoad)
+  onLoadRef.current = onLoad
+  const [apiFailed, setApiFailed] = useState(false)
+
+  useEffect(() => {
+    if (apiFailed) return undefined
+    const host = hostRef.current
+    if (!host) return undefined
+    let cancelled = false
+    let controller = null
+    let unregister = null
+    // La API reemplaza este nodo por el iframe: no es de React.
+    const target = document.createElement('div')
+    host.appendChild(target)
+    loadSpotifyIframeApi().then((api) => {
+      if (cancelled) return
+      api.createController(target, { uri: `spotify:track:${trackId}`, width: '100%', height: EMBED_HEIGHT }, (ctrl) => {
+        if (cancelled) {
+          ctrl.destroy?.()
+          return
+        }
+        controller = ctrl
+        const iframe = host.querySelector('iframe')
+        if (iframe) {
+          Object.assign(iframe.style, { ...FRAME_STYLE, display: 'block' })
+          iframe.title = 'Reproductor de Spotify'
+          frameRef.current = iframe
+        }
+        unregister = registerSpotifyController(ctrl)
+        ctrl.addListener('ready', () => onLoadRef.current?.())
+      })
+    }).catch(() => {
+      if (!cancelled) setApiFailed(true)
+    })
+    return () => {
+      cancelled = true
+      unregister?.()
+      try {
+        controller?.destroy?.()
+      } catch {
+        // ya destruido
+      }
+      host.replaceChildren()
+      frameRef.current = null
+    }
+  }, [trackId, apiFailed, frameRef])
+
+  if (apiFailed) {
+    return (
+      <iframe
+        ref={frameRef}
+        src={`https://open.spotify.com/embed/track/${trackId}?utm_source=generator`}
+        onLoad={onLoad}
+        title="Reproductor de Spotify"
+        width="100%"
+        height={EMBED_HEIGHT}
+        frameBorder="0"
+        allowFullScreen
+        className="block"
+        style={FRAME_STYLE}
+        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+      />
+    )
+  }
+  return <div ref={hostRef} className="h-full w-full" />
+}
 
 export default function SpotifyEmbed({
   trackId,
@@ -176,20 +258,7 @@ export default function SpotifyEmbed({
     <div className="flex items-center gap-1.5">
       <div ref={boxRef} className="min-w-0 flex-1" style={{ height: EMBED_HEIGHT }}>
       {show ? (
-      <iframe
-        ref={frameRef}
-        key={frameKey}
-        src={embedUrl}
-        onLoad={onLoad}
-        title="Reproductor de Spotify"
-        width="100%"
-        height={EMBED_HEIGHT}
-        frameBorder="0"
-        allowFullScreen
-        className="block"
-        style={{ border: 0, borderRadius: '12px' }}
-        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-      />
+        <SpotifyApiFrame key={frameKey} trackId={trackId} frameRef={frameRef} onLoad={onLoad} />
       ) : (
         <div className="h-full w-full rounded-xl bg-sunken" aria-hidden="true" />
       )}
