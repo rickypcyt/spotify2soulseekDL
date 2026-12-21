@@ -196,14 +196,15 @@ export default function TrackScrubber({ containerRef, tracks }) {
             return (
               <span key={item.indices[0]} className="flex min-h-0 flex-1 items-center justify-center">
                 <span
-                  className={`block h-[2px] shrink-0 rounded-full transition-all duration-100 ${
-                    active
-                      ? `relative z-10 w-5 ${item.downloaded ? 'rail-blink bg-emerald-400' : 'bg-accent'}`
-                      : hovered
-                        ? `relative z-10 w-4 ${item.downloaded ? 'rail-blink bg-emerald-300' : 'bg-fg'}`
-                        : item.downloaded
-                          ? 'rail-blink w-3.5 bg-emerald-400'
-                          : 'w-2.5 bg-dim/60 group-hover:w-3.5 group-hover:bg-muted'
+                  className={`block shrink-0 rounded-full transition-all duration-100 ${
+                    item.downloaded
+                      // Recién descargada: más gruesa y ancha, verde parpadeando, para encontrarla.
+                      ? `rail-blink relative z-10 h-1 ${active ? 'w-6 bg-emerald-300' : hovered ? 'w-6 bg-emerald-300' : 'w-5 bg-emerald-400'}`
+                      : active
+                        ? 'relative z-10 h-[2px] w-5 bg-accent'
+                        : hovered
+                          ? 'relative z-10 h-[2px] w-4 bg-fg'
+                          : 'h-[2px] w-2.5 bg-dim/60 group-hover:w-3.5 group-hover:bg-muted'
                   }`}
                 />
               </span>

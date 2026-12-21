@@ -107,7 +107,9 @@ export default function TrackList(props) {
       getTrackDownloads(i).forEach((download) => {
         next[download.id] = download.state
         const before = prev?.[download.id]
-        if (download.state === 'completado' && before && before !== 'completado') finished.push(trackIdentity(t))
+        // `prev` existe = no es la carga inicial. Una descarga que aparece ya completada
+        // (terminó entre dos sondeos) también cuenta como recién descargada.
+        if (download.state === 'completado' && prev && before !== 'completado') finished.push(trackIdentity(t))
       })
     })
     prevDownloadStates.current = next
