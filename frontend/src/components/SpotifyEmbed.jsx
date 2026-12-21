@@ -124,6 +124,8 @@ function useEmbedVisibility(reloadKey) {
   return { boxRef, frameRef, show: wanted && allowed, frameKey: `${reloadKey}-${retry}`, onLoad }
 }
 
+const EMBED_HEIGHT = 352
+
 export default function SpotifyEmbed({
   trackId,
   spotifyUrl,
@@ -147,11 +149,11 @@ export default function SpotifyEmbed({
 
   const reloadPlayer = () => setReloadKey((key) => key + 1)
 
-  // Embed de Spotify a 152 px: es la altura mínima que muestra la barra de
-  // tiempo para saltar dentro del track. El compacto de 80 px no la trae.
+  // Embed de Spotify a 352 px: el reproductor completo (portada grande, barra de
+  // tiempo para saltar dentro del track y, en álbumes/playlists, la lista entera).
   const embedFrame = (
     <div className="flex items-center gap-1.5">
-      <div ref={boxRef} className="min-w-0 flex-1" style={{ height: 152 }}>
+      <div ref={boxRef} className="min-w-0 flex-1" style={{ height: EMBED_HEIGHT }}>
       {show ? (
       <iframe
         ref={frameRef}
@@ -160,7 +162,7 @@ export default function SpotifyEmbed({
         onLoad={onLoad}
         title="Reproductor de Spotify"
         width="100%"
-        height="152"
+        height={EMBED_HEIGHT}
         frameBorder="0"
         allowFullScreen
         className="block"
