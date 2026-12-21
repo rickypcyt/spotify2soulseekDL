@@ -73,8 +73,26 @@ def _download_ytdlp() -> str | None:
     return None
 
 
+def _own_ytdlp() -> Path:
+    """El yt-dlp propio de la app (junto al .exe): lo podemos actualizar con -U."""
+    return _ytdlp_dir() / "yt-dlp.exe"
+
+
+def _prefers_own_ytdlp() -> bool:
+    # En el programa instalado no se usa un yt-dlp del sistema: suele estar viejo
+    # (YouTube responde 403) y en carpetas como C:\Windows no se puede actualizar.
+    return getattr(sys, "frozen", False) and sys.platform == "win32"
+
+
 def ensure_ytdlp() -> str:
-    """Localiza yt-dlp y, si no está, descarga el binario oficial una sola vez."""
+    """Localiza yt-dlp y, si no está, descarga el binario oficial una sola vez.
+
+    El programa instalado usa siempre el suyo (lo descarga si falta); el del
+    sistema solo si no se pudo descargar."""
+    if _prefers_own_ytdlp() and not _own_ytdlp().is_file():
+        downloaded = _download_ytdlp()
+        if downloaded:
+            return downloaded
     try:
         return _find_ytdlp()
     except YouTubeServiceError:
@@ -168,7 +186,10 @@ def _update_ytdlp(ytdlp: str) -> bool:
 def _download_error(result: subprocess.CompletedProcess[str]) -> str:
     details = (result.stderr or result.stdout).strip()
     if "HTTP Error 403" in details:
-        details += "\nYouTube rechazó la descarga (403). Probá actualizar yt-dlp con: yt-dlp -U"
+        details += (
+            "\nYouTube rechazó la descarga (403) incluso con yt-dlp actualizado. "
+            "Suele ser temporal: reintentá en unos minutos o probá otro video."
+        )
     return details or "Error desconocido al descargar YouTube"
 
 
@@ -475,10 +496,15 @@ def download_youtube_audio(
 
     result = run(build_command(ytdlp))
     # YouTube cambia seguido y un yt-dlp viejo falla con 403: actualizar
-    # y reintentar una vez antes de rendirse.
-    if result.returncode != 0 and _update_ytdlp(ytdlp):
-        ytdlp = _find_ytdlp()
-        result = run(build_command(ytdlp))
+    # y reintentar una vez antes de rendirse. Si el que falló no se puede
+    # actualizar (uno del sistema), se baja el último propio.
+    if result.returncode != 0:
+        if _update_ytdlp(ytdlp):
+            ytdlp = _find_ytdlp()
+            result = run(build_command(ytdlp))
+        elif Path(ytdlp) != _own_ytdlp() and (fresh := _download_ytdlp()):
+            ytdlp = fresh
+            result = run(build_command(ytdlp))
     if result.returncode != 0:
         raise YouTubeServiceError(_download_error(result))
 
