@@ -164,6 +164,26 @@ export function pickBest(results, mode = 'quality', formatPref = 'any', allowedF
   return rankResults(results, '', mode, formatPref, allowedFormats)[0] || null
 }
 
+/** Nivel de calidad: 2 sin pérdida, 1 con pérdida a 320 kbps o más, 0 el resto. */
+function qualityClass(result) {
+  if (LOSSLESS.includes(extOf(result))) return 2
+  return (Number(result.bitrate) || 0) >= 320 ? 1 : 0
+}
+
+/**
+ * «Rápida y top»: entre los usuarios no desconectados, los del mejor nivel de calidad
+ * disponible (sin pérdida > 320 kbps > resto) y, de ellos, el que se bajaría antes.
+ * Respeta los formatos permitidos y el preferido.
+ */
+export function pickFastTopQuality(results, presences = {}, formatPref = 'any', allowedFormats = null, observed = {}) {
+  if (!Array.isArray(results) || results.length === 0) return null
+  const online = results.filter((result) => presences[result.username] !== 'Offline')
+  const ranked = rankResults(online.length ? online : results, '', 'quality', formatPref, allowedFormats)
+  if (ranked.length === 0) return null
+  const top = Math.max(...ranked.map(qualityClass))
+  return pickFastest(ranked.filter((result) => qualityClass(result) === top), presences, formatPref, observed)
+}
+
 /** La de más calidad (sin pérdida, bitrate…) entre usuarios no desconectados, sea cual sea el modo de orden. */
 export function pickBestQuality(results, presences = {}, formatPref = 'any', allowedFormats = null) {
   if (!Array.isArray(results) || results.length === 0) return null

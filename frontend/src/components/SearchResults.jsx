@@ -12,7 +12,7 @@ import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
 import FormatBadge, { formatColor, formatTextColor } from './FormatBadge'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
-import { extOf, observedQueuesFrom, pickBest, pickBestQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
+import { extOf, observedQueuesFrom, pickBest, pickBestQuality, pickFastTopQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
 import { fileStem, formatEta, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
 
 // Vista de página (búsqueda directa en Soulseek): cuántas filas se pintan de una vez.
@@ -137,6 +137,11 @@ export default function SearchResults({
     () => pickFastest(allResults, presences, formatPref, observedQueues),
     [allResults, presences, formatPref, observedQueues],
   )
+  // La más rápida dentro del mejor nivel de calidad disponible.
+  const fastTopPick = useMemo(
+    () => pickFastTopQuality(allResults, presences, formatPref, rankFilters, observedQueues),
+    [allResults, presences, formatPref, rankFilters, observedQueues],
+  )
   // La de más calidad, independientemente del modo de orden elegido.
   const qualityPick = useMemo(
     () => pickBestQuality(allResults, presences, formatPref, rankFilters),
@@ -254,7 +259,7 @@ export default function SearchResults({
   const baseResults = page ? pageResults : allResults
   const pinned = page && pageSort !== 'relevance'
     ? []
-    : [bestPick, qualityPick, fastestPick].filter((res, index, list) => res && list.indexOf(res) === index && baseResults.includes(res))
+    : [bestPick, fastTopPick, qualityPick, fastestPick].filter((res, index, list) => res && list.indexOf(res) === index && baseResults.includes(res))
   const ordered = pinned.length ? [...pinned, ...baseResults.filter((res) => !pinned.includes(res))] : baseResults
   // Tarjeta: los CARD_VISIBLE primeros, más los que tengan algo en marcha o marcado
   // (descarga, preview, casilla), para que no desaparezcan al plegar.
@@ -300,8 +305,10 @@ export default function SearchResults({
         const ext = extOf(res)
         const quality = qualityTier(res)
         const isBest = res === bestPick
-        const isFastest = res === fastestPick
-        const isTopQuality = res === qualityPick
+        // «Rápida y top» ya dice las dos cosas: en su fila no se repiten las otras.
+        const isFastTop = res === fastTopPick
+        const isFastest = res === fastestPick && !isFastTop
+        const isTopQuality = res === qualityPick && !isFastTop
         const availability = sourceAvailability(res, presences[res.username], observedQueues)
         const pickKey = `${res.username}|${res.filename}`
         const isPicked = trackSelected && (pickedKeys ? pickedKeys.includes(pickKey) : isBest)
@@ -320,6 +327,8 @@ export default function SearchResults({
             ? 'border-l-2 border-l-emerald-400 bg-emerald-400/[0.07]'
             : isBest
             ? 'border-l-2 border-l-accent bg-accent/[0.04]'
+            : isFastTop
+            ? 'border-l-2 border-l-amber-300/80 bg-amber-300/[0.05]'
             : isTopQuality
             ? 'border-l-2 border-l-violet-400/70 bg-violet-400/[0.04]'
             : isFastest
@@ -364,6 +373,14 @@ export default function SearchResults({
                 {isBest && !inLibrary && (
                   <span className="shrink-0 pt-0.5 text-[10px] font-medium uppercase tracking-wider text-accent">
                     Recomendado
+                  </span>
+                )}
+                {isFastTop && !inLibrary && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-0.5 pt-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-200"
+                    title="La más rápida entre las de mejor calidad disponible (sin pérdida si hay; si no, 320 kbps)"
+                  >
+                    <Zap size={10} fill="currentColor" strokeWidth={0} /><Gem size={10} /> Rápida y top
                   </span>
                 )}
                 {isTopQuality && !inLibrary && (
