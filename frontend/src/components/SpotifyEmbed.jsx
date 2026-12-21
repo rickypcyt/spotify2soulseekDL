@@ -4,6 +4,7 @@ import { LogIn, RefreshCw } from 'lucide-react'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import { DEMO_MODE } from '../api/client'
 import { loadSpotifyIframeApi, registerSpotifyController } from '../player/exclusivePlayback'
+import { SPOTIFY_LOGIN_EVENT, canLoginToSpotify, loginToSpotify } from '../utils/spotifyLogin'
 
 // Cada embed de Spotify es una app web entera (JS, audio, animaciones). Con uno
 // por tarjeta y sin desmontarlos nunca, tras recorrer la playlist quedaban
@@ -23,20 +24,6 @@ const MAX_RETRIES = 2
 
 const loadQueue = { active: 0, waiting: [] }
 
-// Sin sesión de Spotify en la ventana de la app, el embed solo deja oír ~30 s. El login
-// del propio embed se abriría en el navegador del sistema (otra sesión): se hace en una
-// ventana de la app, que comparte cookies, y luego se recargan todos los embeds.
-const LOGIN_EVENT = 'spotify-embed-login'
-
-function spotifyLoginApi() {
-  return typeof window !== 'undefined' ? window.pywebview?.api?.open_spotify_login : undefined
-}
-
-async function loginToSpotify() {
-  const open = spotifyLoginApi()
-  if (!open) return
-  if (await open()) window.dispatchEvent(new Event(LOGIN_EVENT))
-}
 
 function pumpQueue() {
   while (loadQueue.active < MAX_CONCURRENT_LOADS && loadQueue.waiting.length > 0) {
@@ -240,8 +227,8 @@ export default function SpotifyEmbed({
   // Tras iniciar sesión, todos los embeds se recargan para mostrar la canción entera.
   useEffect(() => {
     const reload = () => setReloadKey((key) => key + 1)
-    window.addEventListener(LOGIN_EVENT, reload)
-    return () => window.removeEventListener(LOGIN_EVENT, reload)
+    window.addEventListener(SPOTIFY_LOGIN_EVENT, reload)
+    return () => window.removeEventListener(SPOTIFY_LOGIN_EVENT, reload)
   }, [])
   // En la demo las canciones son inventadas: el reproductor de Spotify no las encuentra.
   if (DEMO_MODE || (!trackId && !previewUrl)) return null
@@ -274,7 +261,7 @@ export default function SpotifyEmbed({
         >
           <RefreshCw size={11} />
         </button>
-        {spotifyLoginApi() && (
+        {canLoginToSpotify() && (
           <button
             type="button"
             onClick={loginToSpotify}

@@ -20,6 +20,7 @@ import ExternalDownloadPanel from './components/ExternalDownloadPanel'
 import CoverPickerModal from './components/CoverPickerModal'
 import MetadataReviewModal from './components/MetadataReviewModal'
 import WelcomeWizard from './components/WelcomeWizard'
+import SpotifyLoginPrompt from './components/SpotifyLoginPrompt'
 import { FONT_BODY, isCompletedTransfer, isLibraryFile } from './constants'
 import {
   loadHistory,
@@ -887,6 +888,8 @@ function App() {
               }}
             />
         )}
+        {/* Con el asistente abierto no: él mismo lo pregunta. */}
+        <SpotifyLoginPrompt ready={configLoaded && welcomeOpen !== null && !(welcomeOpen && !welcomeDismissed)} />
         <CoverPickerModal picker={coverPicker} onClose={closeCoverPicker} />
         <MetadataReviewModal review={metadataReview} onClose={closeMetadataReview} onAccept={applyMetadataReview} />
         <PlayerBar />

@@ -1,9 +1,12 @@
-import { useState } from 'react'
-import { Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, LoaderCircle, Music2, Plug, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Headphones, LoaderCircle, LogIn, Music2, Plug, X } from 'lucide-react'
+import { canLoginToSpotify, loginToSpotify, setSpotifyLoginState, spotifyLoginState, whenSpotifyLoginAvailable } from '../utils/spotifyLogin'
 
-const STEPS = [
+const ALL_STEPS = [
   { id: 'downloads', title: 'Carpeta de descargas', icon: Download },
   { id: 'soulseek', title: 'Cuenta de Soulseek', icon: Music2 },
+  // Solo en la app de escritorio: el login se abre en una ventana propia.
+  { id: 'listen', title: 'Escuchar en Spotify', icon: Headphones, desktopOnly: true },
   { id: 'spotify', title: 'Cuenta de Spotify', icon: CheckCircle2 },
 ]
 
@@ -27,8 +30,28 @@ export default function WelcomeWizard({
   onStartSpotifyAuth,
   onDone,
 }) {
+  const stepsFor = (desktop) => ALL_STEPS.filter((s) => !s.desktopOnly || desktop)
+  const [steps, setSteps] = useState(() => stepsFor(canLoginToSpotify()))
+  const STEPS = steps
   const [step, setStep] = useState(0)
+  const stepRef = useRef(step)
+  stepRef.current = step
+  // La API de la ventana llega un instante después: añadir el paso si aún no se pasó por ahí.
+  useEffect(() => {
+    let alive = true
+    whenSpotifyLoginAvailable().then((desktop) => {
+      // Solo si aún no pasó del paso 2: si no, los índices se correrían bajo sus pies.
+      if (alive && desktop && stepRef.current < 2) setSteps((current) => (current.length === ALL_STEPS.length ? current : stepsFor(true)))
+    })
+    return () => { alive = false }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const stepId = STEPS[step]?.id
   const [copied, setCopied] = useState(false)
+  const [listenLogin, setListenLogin] = useState(() => (spotifyLoginState() === 'done' ? 'done' : 'idle'))
+  const startListenLogin = async () => {
+    setListenLogin('waiting')
+    setListenLogin((await loginToSpotify()) ? 'done' : 'idle')
+  }
   const copyRedirect = async () => {
     try {
       await navigator.clipboard.writeText(REDIRECT_URI)
@@ -83,7 +106,7 @@ export default function WelcomeWizard({
 
         {/* body */}
         <div className="px-6 py-5">
-          {step === 0 && (
+          {stepId === 'downloads' && (
             <div>
               <h3 className="text-base font-medium text-fg">¿Dónde guardamos tu música?</h3>
               <p className="mt-1 text-sm leading-relaxed text-muted">
@@ -104,7 +127,7 @@ export default function WelcomeWizard({
             </div>
           )}
 
-          {step === 1 && (
+          {stepId === 'soulseek' && (
             <div>
               <h3 className="text-base font-medium text-fg">Tu cuenta de Soulseek</h3>
               <p className="mt-1 text-sm leading-relaxed text-muted">
@@ -137,7 +160,44 @@ export default function WelcomeWizard({
             </div>
           )}
 
-          {step === 2 && (
+          {stepId === 'listen' && (
+            <div>
+              <h3 className="text-base font-medium text-fg">Escuchar canciones completas</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
+                Cada canción trae un reproductor de Spotify para que la escuches antes de descargarla.
+                Sin iniciar sesión, Spotify solo deja oír unos <strong className="text-fg">30 segundos</strong>.
+                Con tu cuenta abierta aquí, suena <strong className="text-fg">la canción entera</strong> y puedes
+                saltar a cualquier parte (con Premium; con cuenta gratuita, Spotify puede limitarlo).
+              </p>
+              <p className="mt-2 text-xs text-muted">
+                Se abre la página oficial de Spotify en una ventana de la app; tus datos van solo a Spotify.
+                Es distinto de «Conectar Spotify» (siguiente paso), que sirve para cargar tus playlists.
+              </p>
+              {listenLogin === 'done' ? (
+                <p className="mt-4 flex items-center gap-1.5 text-sm text-accent">
+                  <CheckCircle2 size={16} /> Sesión iniciada en Spotify.
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startListenLogin}
+                  disabled={listenLogin === 'waiting'}
+                  className={`${primaryButton} mt-4 w-full`}
+                >
+                  {listenLogin === 'waiting'
+                    ? <><LoaderCircle size={15} className="animate-spin" /> Esperando a que inicies sesión…</>
+                    : <><LogIn size={15} /> Iniciar sesión en Spotify</>}
+                </button>
+              )}
+              {listenLogin !== 'done' && (
+                <p className="mt-2 text-xs text-dim">
+                  Puedes saltarlo y hacerlo más tarde con el botón de iniciar sesión junto a cada reproductor.
+                </p>
+              )}
+            </div>
+          )}
+
+          {stepId === 'spotify' && (
             <div>
               <h3 className="text-base font-medium text-fg">Conecta Spotify</h3>
               <p className="mt-1 text-sm leading-relaxed text-muted">
@@ -209,8 +269,15 @@ export default function WelcomeWizard({
                     <ChevronLeft size={16} /> Atrás
                   </button>
                 )}
-                <button type="button" onClick={() => setStep(step + 1)} className={primaryButton}>
-                  Siguiente <ChevronRight size={16} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (stepId === 'listen' && listenLogin !== 'done') setSpotifyLoginState('skip')
+                    setStep(step + 1)
+                  }}
+                  className={primaryButton}
+                >
+                  {stepId === 'listen' && listenLogin !== 'done' ? 'Ahora no' : 'Siguiente'} <ChevronRight size={16} />
                 </button>
               </>
             ) : (
