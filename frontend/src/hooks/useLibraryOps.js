@@ -225,7 +225,7 @@ export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
 
   const deleteLibraryFolder = useCallback(async (folderName, hasContent = false) => {
     const message = hasContent
-      ? `¿Eliminar la playlist «${folderName}» y todas las canciones y subcarpetas dentro? Esta acción no se puede deshacer.`
+      ? `¿Eliminar la playlist «${folderName}» y todas las canciones y subcarpetas dentro? Irán a la Papelera de reciclaje.`
       : `¿Eliminar la playlist vacía «${folderName}»?`
     if (!await confirm(message, { title: 'Eliminar playlist', confirmLabel: 'Eliminar' })) return
     try {

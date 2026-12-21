@@ -21,7 +21,7 @@ binaries = []
 hiddenimports = []
 
 # --- Third-party packages with dynamic imports / plugins ---
-for pkg in ("keyring", "spotipy", "mutagen", "requests", "curl_cffi"):
+for pkg in ("keyring", "spotipy", "mutagen", "requests", "curl_cffi", "send2trash"):
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

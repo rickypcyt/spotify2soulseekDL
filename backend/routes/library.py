@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import stat
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -13,7 +12,13 @@ import requests
 from flask import Blueprint, Response, jsonify, request
 
 from backend.audio_conversion import AudioConversionError, convert_to_flac
-from backend.fs_utils import move_file_with_retry, remove_file_with_retry, safe_dirname, safe_join
+from backend.fs_utils import (
+    move_file_with_retry,
+    remove_file_with_retry,
+    safe_dirname,
+    safe_join,
+    trash_with_retry,
+)
 from backend.audio_tags import is_audio_path, read_tag_details, read_tags
 from backend.database import list_track_sources, source_folders, source_for_path
 from backend.library_service import embed_cover, extract_embedded_cover, write_audio_metadata, write_bpm
@@ -21,12 +26,6 @@ from backend.rekordbox_export import export_rekordbox_xml
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
-
-
-def _force_remove(func, path, _exc_info):
-    """rmtree en Windows: quita el atributo de solo lectura (desktop.ini, etc.) y reintenta."""
-    os.chmod(path, stat.S_IWRITE)
-    func(path)
 
 
 def create_blueprint(state: RuntimeState) -> Blueprint:
@@ -561,7 +560,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                     "error": f"La carpeta tiene {len(audio_left)} canción(es): bórralas o muévelas primero",
                 }), 409
         try:
-            shutil.rmtree(folder, onerror=_force_remove)
+            trash_with_retry(folder)
             if recursive:
                 state.library.clear_downloaded_status(folder_name.replace("\\", "/"))
                 state.library.remove_paths(folder_name.replace("\\", "/"))
@@ -704,7 +703,10 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         try:
             if not os.path.exists(full):
                 return jsonify({"error": "El archivo ya no existe"}), 404
-            if os.path.isdir(full):
+            if dir_key == "downloads":
+                # Biblioteca: a la Papelera, para poder recuperarlo.
+                trash_with_retry(full)
+            elif os.path.isdir(full):
                 shutil.rmtree(full)
             else:
                 remove_file_with_retry(full)

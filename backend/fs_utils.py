@@ -62,6 +62,22 @@ def remove_file_with_retry(path: str) -> None:
             time.sleep(_RETRY_DELAY)
 
 
+def trash_with_retry(path: str) -> None:
+    """Manda un archivo o carpeta a la Papelera de reciclaje (recuperable).
+
+    Reintenta un momento por si el <audio> del navegador aún tiene el archivo abierto."""
+    from send2trash import send2trash
+
+    for attempt in range(_MOVE_RETRIES):
+        try:
+            send2trash(os.path.abspath(path))
+            return
+        except OSError:
+            if attempt == _MOVE_RETRIES - 1 or not os.path.exists(path):
+                raise
+            time.sleep(_RETRY_DELAY)
+
+
 _AUDIO_MIMETYPES = {
     ".mp3": "audio/mpeg",
     ".flac": "audio/flac",
