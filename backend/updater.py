@@ -306,59 +306,6 @@ def _message_box(text: str, title: str, flags: int) -> int:
     return ctypes.windll.user32.MessageBoxW(0, text, title, flags | MB_SETFOREGROUND)
 
 
-def ask_update_dialog(info: dict) -> bool:
-    """Ventana nativa de Windows preguntando si instalar la nueva versión.
-
-    Devuelve True solo si el usuario pulsa "Sí". Fuera de Windows devuelve
-    False (el aviso por consola sigue funcionando).
-    """
-    if os.name != "nt":
-        return False
-    try:
-        MB_YESNO, MB_ICONQUESTION, IDYES = 0x4, 0x20, 6
-        answer = _message_box(
-            f"Hay una nueva versión disponible: v{info['latest']} "
-            f"(actual: v{info['current']}).\n\n"
-            "¿Descargarla ahora? Se descarga en segundo plano mientras usas "
-            "el programa y te avisará cuando esté lista para instalar.",
-            "spotify2soulseek — Actualización disponible",
-            MB_YESNO | MB_ICONQUESTION,
-        )
-        return answer == IDYES
-    except Exception:
-        return False
-
-
-def ask_install_ready_dialog(version: str) -> bool:
-    """Ventana nativa: la descarga terminó; ¿instalar y reiniciar ya?"""
-    if os.name != "nt":
-        return False
-    try:
-        MB_YESNO, MB_ICONINFORMATION, IDYES = 0x4, 0x40, 6
-        answer = _message_box(
-            f"La versión v{version} está descargada y lista.\n\n"
-            "¿Instalar y reiniciar ahora? El programa se cerrará y volverá a "
-            "abrirse actualizado (las descargas en curso se interrumpen).\n\n"
-            "Si eliges «No», se instalará al cerrar el programa.",
-            "spotify2soulseek — Actualización lista",
-            MB_YESNO | MB_ICONINFORMATION,
-        )
-        return answer == IDYES
-    except Exception:
-        return False
-
-
-def show_update_dialog(title: str, text: str, error: bool = False) -> None:
-    """Ventana nativa informativa (resultado de la actualización)."""
-    if os.name != "nt":
-        return
-    try:
-        icon = 0x10 if error else 0x40  # ICONERROR / ICONINFORMATION
-        _message_box(text, title, 0x0 | icon)  # MB_OK
-    except Exception:
-        pass
-
-
 def _extract_release(zip_path: Path, dest: Path) -> Path | None:
     """Descomprime el zip y devuelve la carpeta que contiene el exe."""
     shutil.rmtree(dest, ignore_errors=True)

@@ -20,8 +20,6 @@ from backend.app import create_app
 from backend.bootstrap import ensure_slskd
 from backend.paths import data_dir, is_frozen
 from backend.updater import (
-    ask_install_ready_dialog,
-    ask_update_dialog,
     check_latest_release,
     cleanup_stale_files,
     cli_check_update,
@@ -105,35 +103,11 @@ from backend.fs_utils import safe_dirname as _safe_dirname  # noqa: F401
 app, state = create_app()
 
 
-# Versiones cuya descarga se aceptó en la ventana nativa del arranque: al terminar
-# se pregunta con otra ventana nativa (la interfaz avisa además con su propio aviso).
-_ASK_WHEN_READY: set[str] = set()
-
-
-def _on_update_ready(version: str) -> None:
-    if version not in _ASK_WHEN_READY:
-        return
-    _ASK_WHEN_READY.discard(version)
-    if not ask_install_ready_dialog(version):
-        return  # se instalará al cerrar, o desde el menú ⏻
-    if PENDING.install(relaunch_app=True):
-        try:
-            state.slskd.stop()
-        except Exception:
-            pass
-        os._exit(0)  # el script espera a que este proceso termine, copia y reabre
-
-
-PENDING.on_ready = _on_update_ready
-
-
 def _check_updates_background() -> None:
-    """Consulta GitHub en segundo plano y, si hay nueva versión, ofrece descargarla.
+    """Consulta GitHub en segundo plano y, si hay nueva versión, la descarga.
 
-    En el exe empaquetado muestra una ventana de Windows (Sí/No). Si el
-    usuario la rechaza, la versión queda registrada como ignorada y no se
-    vuelve a preguntar por ella. Si acepta, se descarga en segundo plano (la app
-    sigue funcionando) y, cuando está lista, se pregunta si instalar y reiniciar.
+    Sin ventanas nativas de Windows: la interfaz web avisa cuando está lista
+    («Instalar y reiniciar ahora»); si no, se instala al cerrar el programa.
     """
 
     def _run() -> None:
@@ -152,11 +126,8 @@ def _check_updates_background() -> None:
             return  # ya descargada (p. ej. de una sesión anterior): la interfaz la ofrece
         if state.config_store.get().get("skipped_update_version") == info["latest"]:
             return
-        if not ask_update_dialog(info):
-            state.config_store.update({"skipped_update_version": info["latest"]})
-            return
-        _ASK_WHEN_READY.add(info["latest"])
-        PENDING.start(info)
+        if PENDING.start(info):
+            console_print(f"[update] v{info['latest']} descargándose en segundo plano...")
 
     threading.Thread(target=_run, daemon=True).start()
 
