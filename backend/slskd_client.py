@@ -211,17 +211,23 @@ class SlskdClient:
             log_handle.flush()
         except OSError:
             log_handle = None
+        command = [
+            path,
+            "--headless",
+            "--downloads",
+            previews_dir,
+            "--incomplete",
+            incomplete_dir,
+            "--slsk-listen-port",
+            str(listen_port),
+        ]
+        # Carpeta que compartimos con Soulseek: muchos usuarios no dejan descargar
+        # a quien no comparte nada.
+        shared_dir = str(self.state.config_store.get().get("shared_dir") or "").strip()
+        if shared_dir and os.path.isdir(shared_dir):
+            command += ["--shared", shared_dir]
         self.process = subprocess.Popen(
-            [
-                path,
-                "--headless",
-                "--downloads",
-                previews_dir,
-                "--incomplete",
-                incomplete_dir,
-                "--slsk-listen-port",
-                str(listen_port),
-            ],
+            command,
             env=environment,
             stdout=log_handle if log_handle else subprocess.DEVNULL,
             stderr=subprocess.STDOUT if log_handle else subprocess.DEVNULL,

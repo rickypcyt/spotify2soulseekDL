@@ -205,6 +205,15 @@ export default function SettingsPanel({ config, onChange, onSave, saving }) {
             style={{ fontFamily: FONT_MONO }}
           />
         </Field>
+        <Field label="Carpeta compartida en Soulseek" wide hint="Cualquier usuario de Soulseek podrá verla y descargarla. Muchos no te dejan descargar si no compartes nada. Vacío = no compartir.">
+          <input
+            value={config.shared_dir || ''}
+            onChange={(event) => update('shared_dir', event.target.value)}
+            placeholder="C:\Users\...\Music\Soulseek Downloads\FGM"
+            className={INPUT}
+            style={{ fontFamily: FONT_MONO }}
+          />
+        </Field>
         <Field label="Descargas simultáneas" hint="Limita las transferencias que inicia la app; slskd puede mantener otras en cola.">
           <select
             value={config.download_concurrency || 4}

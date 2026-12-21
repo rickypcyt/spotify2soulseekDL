@@ -72,6 +72,7 @@ class LocalConfigStore:
             "soulseek_username": self._get_secret("soulseek_username") or public.get("soulseek_username", ""),
             "downloads_dir": public.get("downloads_dir", ""),
             "slskd_path": public.get("slskd_path", ""),
+            "shared_dir": public.get("shared_dir", ""),
             "download_concurrency": _as_concurrency(public.get("download_concurrency")),
             "slsk_listen_port": _as_port(public.get("slsk_listen_port")),
         }
@@ -92,6 +93,7 @@ class LocalConfigStore:
             "slskd_url",
             "downloads_dir",
             "slskd_path",
+            "shared_dir",
             "download_concurrency",
             "slsk_listen_port",
             "bpm_min",

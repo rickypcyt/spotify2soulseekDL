@@ -40,6 +40,9 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
                 os.makedirs(downloads_dir, exist_ok=True)
                 if not os.path.isdir(downloads_dir):
                     return jsonify({"error": "No es un directorio válido"}), 400
+            shared_dir = str(data.get("shared_dir") or "").strip()
+            if shared_dir and not os.path.isdir(shared_dir):
+                return jsonify({"error": "La carpeta compartida no existe"}), 400
             # Una ruta de slskd vacía significa «automática»: no debe borrar la que
             # la app detectó o descargó (la web puede haber cargado la config antes).
             if not str(data.get("slskd_path") or "").strip():
@@ -49,7 +52,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             saved = state.config_store.update(data)
             state.set_downloads_dir(saved.get("downloads_dir") or state.current_downloads_dir)
             state.slskd.refresh_config()
-            # slskd lee credenciales y carpeta de descargas solo al arrancar:
+            # slskd lee credenciales y carpetas (descargas y compartida) solo al arrancar:
             # si cambiaron, hay que reiniciar el proceso o seguiría con valores viejos.
             typed_password = str(data.get("soulseek_password") or "")
             credentials_changed = (
@@ -63,6 +66,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             slskd_needs_restart = (
                 (credentials_changed and not already_running)
                 or saved.get("slskd_path") != before.get("slskd_path")
+                or saved.get("shared_dir") != before.get("shared_dir")
                 or state.current_downloads_dir != before_downloads_dir
             )
             if slskd_needs_restart:
