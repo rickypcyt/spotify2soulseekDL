@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 SOURCES = ("youtube", "soundcloud")
 # Sin carpeta elegida, una canción suelta se queda en temporales y la card ofrece
-# dónde guardarla. Una playlist (varios archivos) sí va directa a la carpeta del origen.
+# dónde guardarla. Una playlist (varios archivos) va directa a una carpeta con su nombre.
 DEFAULT_FOLDERS = {"youtube": "YouTube", "soundcloud": "SoundCloud"}
 MAX_PARALLEL = 3
 MAX_FINISHED = 40
@@ -140,7 +140,8 @@ class ExternalJobManager:
                 if cancel.is_set():
                     raise DownloadCancelled("Descarga cancelada")
                 if not folder and not os.path.isfile(output):
-                    folder = DEFAULT_FOLDERS[source]
+                    # Una lista va a una carpeta con su nombre (la que creó yt-dlp).
+                    folder = Path(output).name or DEFAULT_FOLDERS[source]
                     self._update(job_id, folder=folder)
                 if folder:
                     self._update(job_id, stage="save", percent=99.0)

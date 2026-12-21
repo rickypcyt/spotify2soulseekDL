@@ -138,3 +138,64 @@ def test_app_mode_file(tmp_path, monkeypatch):
     assert not (tmp_path / "mode.txt").exists()
     (tmp_path / "mode.txt").write_text("cualquier-cosa", encoding="utf-8")
     assert desktop.app_mode() == "window"
+
+
+def test_soundcloud_collection_urls():
+    from backend.soundcloud_service import is_collection_url
+
+    for url in (
+        "https://soundcloud.com/artist/sets/mix",
+        "https://soundcloud.com/artist/sets/mix/s-SECRET",
+        "https://soundcloud.com/artist",
+        "https://soundcloud.com/artist/",
+        "https://soundcloud.com/artist/tracks",
+        "https://soundcloud.com/artist/albums",
+        "https://soundcloud.com/artist/likes",
+        "https://soundcloud.com/artist/reposts",
+        "https://soundcloud.com/artist/popular-tracks",
+        "https://soundcloud.com/artist/song/recommended",
+        "https://soundcloud.com/stations/track/artist/song",
+    ):
+        assert is_collection_url(url), url
+    for url in (
+        "https://soundcloud.com/artist/song",
+        "https://soundcloud.com/artist/song?in=artist/sets/mix",
+        "https://soundcloud.com/artist/song/s-SECRET",
+    ):
+        assert not is_collection_url(url), url
+
+
+def test_soundcloud_profile_downloads_as_playlist(tmp_path):
+    command = build_command("yt-dlp", "https://soundcloud.com/artist/likes", tmp_path, None)
+    assert "--yes-playlist" in command
+    assert "%(playlist_title)s" in command[command.index("-o") + 1]
+
+
+def test_soundcloud_search_includes_playlists(monkeypatch):
+    monkeypatch.setattr(soundcloud_service, "ytdlp_flat_search", lambda *a: [
+        {"id": 1, "title": "Tema", "webpage_url": "https://soundcloud.com/a/tema", "uploader": "A"},
+    ])
+    monkeypatch.setattr(soundcloud_service, "_api_get", lambda endpoint, params: {"collection": [
+        {
+            "id": 7, "title": "Mi set", "permalink_url": "https://soundcloud.com/a/sets/mi-set",
+            "track_count": 12, "duration": 3_600_000, "is_album": False,
+            "artwork_url": "https://i1.sndcdn.com/artworks-x-large.jpg", "user": {"username": "A"},
+        },
+        {"id": 8, "title": "Vacío", "permalink_url": "https://soundcloud.com/a/sets/vacio", "track_count": 0},
+    ]})
+    results = soundcloud_service.search_soundcloud("algo")
+    assert [r["kind"] for r in results] == ["track", "playlist"]
+    playlist = results[1]
+    assert playlist["track_count"] == 12
+    assert playlist["duration"] == 3600
+    assert playlist["thumbnail"].endswith("-t300x300.jpg")
+
+
+def test_soundcloud_search_survives_playlist_errors(monkeypatch):
+    monkeypatch.setattr(soundcloud_service, "ytdlp_flat_search", lambda *a: [])
+
+    def boom(*_a):
+        raise RuntimeError("sin red")
+
+    monkeypatch.setattr(soundcloud_service, "_api_get", boom)
+    assert soundcloud_service.search_soundcloud("algo") == []

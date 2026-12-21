@@ -1,4 +1,4 @@
-import { Check, Cloud, Disc, Download, ExternalLink, Folder, FolderInput, FolderOpen, Link2, LoaderCircle, Play, RefreshCw, Search, Trash2, X, Youtube } from 'lucide-react'
+import { Check, Cloud, Disc, Download, ExternalLink, Folder, FolderInput, FolderOpen, Link2, ListMusic, LoaderCircle, Play, RefreshCw, Search, Trash2, X, Youtube } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'react-toastify'
@@ -31,7 +31,7 @@ const SOURCES = {
   soundcloud: {
     icon: Cloud,
     title: 'SoundCloud · AIFF',
-    description: 'Pega un enlace (track o playlist pública) para descargarlo o escribe para buscar. AIFF 16 bits · 44,1 kHz.',
+    description: 'Pega un enlace (track, playlist, álbum o perfil) para descargarlo o escribe para buscar temas y playlists. AIFF 16 bits · 44,1 kHz.',
     placeholder: 'Enlace de SoundCloud, o artista - canción',
     folder: 'SoundCloud',
     searchEndpoint: '/api/soundcloud/search',
@@ -140,7 +140,14 @@ function ProgressBar({ job }) {
 function MediaCard({ item, config, playing, onTogglePlay, job, done, onDownload, onSave, onSaveElsewhere, onReveal, onDelete, onDismiss }) {
   const Icon = config.icon
   const inTemp = Boolean(done && !done.folder && done.rel)
-  const meta = [item.kind === 'album' ? 'álbum' : null, item.channel, formatViews(item.views, config.viewsLabel)].filter(Boolean).join(' · ')
+  const isList = item.kind === 'playlist' || (item.kind === 'album' && !config.searchOnly)
+  const countLabel = item.track_count ? `${item.track_count} ${item.track_count === 1 ? 'tema' : 'temas'}` : ''
+  const meta = [
+    item.kind === 'album' ? 'álbum' : item.kind === 'playlist' ? 'playlist' : null,
+    countLabel,
+    item.channel,
+    formatViews(item.views, config.viewsLabel),
+  ].filter(Boolean).join(' · ')
   const secondary = 'flex items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs text-fg transition-colors hover:bg-line'
   const primary = 'flex items-center justify-center gap-1.5 rounded-lg bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-surface transition-colors hover:bg-fg'
 
@@ -180,9 +187,13 @@ function MediaCard({ item, config, playing, onTogglePlay, job, done, onDownload,
             )}
           </button>
         )}
-        {done && (
+        {done ? (
           <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[11px] font-medium text-white">
             <Check size={12} /> Descargado
+          </span>
+        ) : isList && !playing && (
+          <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/80 px-2 py-0.5 text-[11px] font-medium text-white">
+            <ListMusic size={12} /> {item.kind === 'album' ? 'Álbum' : 'Playlist'}{countLabel ? ` · ${countLabel}` : ''}
           </span>
         )}
         {onDismiss && (
@@ -243,10 +254,10 @@ function MediaCard({ item, config, playing, onTogglePlay, job, done, onDownload,
             <button
               type="button"
               onClick={onDownload}
-              title="Descargar AIFF · al terminar eliges la carpeta"
+              title={isList ? 'Descargar todos los temas en AIFF · se guardan en una carpeta con el nombre de la lista' : 'Descargar AIFF · al terminar eliges la carpeta'}
               className={primary}
             >
-              <Download size={14} /> Descargar AIFF
+              <Download size={14} /> {isList ? `Descargar ${item.kind === 'album' ? 'álbum' : 'playlist'}${countLabel ? ` (${countLabel})` : ''}` : 'Descargar AIFF'}
             </button>
           )}
         </div>

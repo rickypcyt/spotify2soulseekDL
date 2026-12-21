@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 import threading
 import time
 from pathlib import Path
@@ -52,13 +54,29 @@ def _resolve_short_url(url: str) -> str:
     return url
 
 
-def _is_set_url(url: str) -> bool:
-    return "/sets/" in url.lower()
+# Páginas de un perfil que son listas de temas (soundcloud.com/<usuario>/<página>).
+_PROFILE_PAGES = {"tracks", "albums", "sets", "reposts", "likes", "spotlight", "popular-tracks"}
+
+
+def is_collection_url(url: str) -> bool:
+    """True si el enlace es una lista de temas: un set/álbum, un perfil o una de
+    sus páginas (tracks, likes…), una emisora o los relacionados de un tema.
+    Solo mira la ruta: «tema?in=usuario/sets/x» sigue siendo un tema suelto."""
+    path = urlsplit(url.strip()).path
+    parts = [part for part in path.split("/") if part]
+    if not parts:
+        return False
+    if parts[0].lower() == "stations" or len(parts) == 1:
+        return True
+    second = parts[1].lower()
+    if second in _PROFILE_PAGES:
+        return True
+    return len(parts) >= 3 and parts[2].lower() in ("albums", "sets", "recommended")
 
 
 def build_command(ytdlp: str, url: str, output_dir: Path, ffmpeg: str | None) -> list[str]:
-    """Comando de yt-dlp. Un set se guarda en una subcarpeta con el nombre de la lista."""
-    if _is_set_url(url):
+    """Comando de yt-dlp. Una lista se guarda en una subcarpeta con su nombre."""
+    if is_collection_url(url):
         template = str(output_dir / "%(playlist_title)s" / "%(playlist_index)02d - %(title)s.%(ext)s")
         playlist_flag = "--yes-playlist"
     else:
@@ -73,7 +91,7 @@ def build_command(ytdlp: str, url: str, output_dir: Path, ffmpeg: str | None) ->
         "bestaudio/best",
         playlist_flag,
         *PROGRESS_OPTIONS,
-        "--ignore-errors" if _is_set_url(url) else "--abort-on-error",
+        "--ignore-errors" if is_collection_url(url) else "--abort-on-error",
         "-x",
         "--embed-metadata",
         "--write-thumbnail",
@@ -119,7 +137,7 @@ def download_soundcloud(
     progress: ProgressCallback | None = None,
     cancel: threading.Event | None = None,
 ) -> str:
-    """Descarga un tema (devuelve el archivo) o un set (devuelve su carpeta), en AIFF."""
+    """Descarga un tema (devuelve el archivo) o una lista (devuelve su carpeta), en AIFF."""
     url = _resolve_short_url(url)
     if not _is_soundcloud_url(url):
         raise SoundCloudServiceError("La URL no parece ser de SoundCloud.")
@@ -132,7 +150,8 @@ def download_soundcloud(
     except YouTubeServiceError as exc:
         raise SoundCloudServiceError(str(exc)) from exc
     ffmpeg = _ffmpeg_location()
-    timeout = 1800 if _is_set_url(url) else 600
+    # Una lista puede tener cientos de temas: el límite solo corta descargas colgadas.
+    timeout = 4 * 3600 if is_collection_url(url) else 600
 
     command = build_command(ytdlp, url, output_dir, ffmpeg)
     try:
@@ -154,7 +173,7 @@ def download_soundcloud(
         if not files:
             raise SoundCloudServiceError("No se encontró el archivo descargado.")
     files = _to_aiff(files, progress)
-    if _is_set_url(url):
+    if is_collection_url(url):
         return str(files[0].parent)
     return str(max(files, key=lambda p: p.stat().st_mtime))
 
@@ -165,7 +184,15 @@ def _artwork(entry: dict) -> str | None:
     return by_id.get("t300x300") or by_id.get("crop") or (thumbnails[-1].get("url") if thumbnails else None)
 
 
-def search_soundcloud(query: str, limit: int = 12) -> list[dict]:
+def search_soundcloud(query: str, limit: int = 12, playlist_limit: int = 6) -> list[dict]:
+    """Busca temas y playlists. Si falla la de playlists, quedan los temas."""
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        playlists = pool.submit(_safe_playlist_search, query, playlist_limit)
+        tracks = search_soundcloud_tracks(query, limit)
+        return tracks + playlists.result()
+
+
+def search_soundcloud_tracks(query: str, limit: int = 12) -> list[dict]:
     """Busca temas en SoundCloud con ``scsearch`` de yt-dlp."""
     try:
         entries = ytdlp_flat_search("scsearch", query, limit)
@@ -184,5 +211,87 @@ def search_soundcloud(query: str, limit: int = 12) -> list[dict]:
             "views": entry.get("view_count"),
             "thumbnail": _artwork(entry),
             "url": url,
+            "kind": "track",
         })
     return results
+
+
+# yt-dlp solo busca temas («scsearch»): las playlists se buscan en la API web de
+# SoundCloud con el client_id público que usa su propia página, como hace yt-dlp.
+_API_V2 = "https://api-v2.soundcloud.com/"
+_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"}
+_client_id: str | None = None
+_client_id_lock = threading.Lock()
+
+
+def _fetch_client_id() -> str:
+    import requests
+
+    page = requests.get("https://soundcloud.com/", headers=_HEADERS, timeout=15).text
+    for src in reversed(re.findall(r'<script[^>]+src="([^"]+)"', page)):
+        try:
+            script = requests.get(src, headers=_HEADERS, timeout=15).text
+        except requests.RequestException:
+            continue
+        match = re.search(r'client_id\s*:\s*"([0-9a-zA-Z]{32})"', script)
+        if match:
+            return match.group(1)
+    raise SoundCloudServiceError("No se pudo obtener el client_id de SoundCloud.")
+
+
+def _api_get(endpoint: str, params: dict) -> dict:
+    import requests
+
+    global _client_id
+    for attempt in range(2):
+        with _client_id_lock:
+            if not _client_id:
+                _client_id = _fetch_client_id()
+            client_id = _client_id
+        response = requests.get(
+            _API_V2 + endpoint, params={**params, "client_id": client_id}, headers=_HEADERS, timeout=15
+        )
+        if response.status_code in (401, 403) and attempt == 0:
+            with _client_id_lock:
+                _client_id = None  # caducó: se vuelve a sacar de la web
+            continue
+        response.raise_for_status()
+        return response.json()
+    raise SoundCloudServiceError("SoundCloud rechazó la búsqueda.")
+
+
+def _artwork_300(url: str | None) -> str | None:
+    return url.replace("-large.", "-t300x300.") if url else None
+
+
+def search_soundcloud_playlists(query: str, limit: int = 6) -> list[dict]:
+    """Playlists y álbumes públicos que coinciden con la búsqueda."""
+    query = query.strip()
+    if not query:
+        return []
+    data = _api_get("search/playlists", {"q": query, "limit": max(1, min(int(limit), 30))})
+    results = []
+    for item in data.get("collection") or []:
+        url = item.get("permalink_url")
+        if not url or not item.get("track_count"):
+            continue
+        user = item.get("user") or {}
+        results.append({
+            "id": str(item.get("id") or url),
+            "title": item.get("title") or url,
+            "channel": user.get("username") or "",
+            "duration": (item.get("duration") or 0) / 1000 or None,
+            "views": None,
+            "thumbnail": _artwork_300(item.get("artwork_url") or user.get("avatar_url")),
+            "url": url,
+            "kind": "album" if item.get("is_album") else "playlist",
+            "track_count": item.get("track_count"),
+        })
+    return results
+
+
+def _safe_playlist_search(query: str, limit: int) -> list[dict]:
+    try:
+        return search_soundcloud_playlists(query, limit)
+    except Exception:  # noqa: BLE001 — sin playlists, la búsqueda de temas sigue valiendo
+        return []
