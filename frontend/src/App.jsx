@@ -37,7 +37,6 @@ import { useLibraryOps } from './hooks/useLibraryOps'
 import { useLogs } from './hooks/useLogs'
 import { useSpotifyAuth } from './hooks/useSpotifyAuth'
 import { useTabNavigation } from './hooks/useTabNavigation'
-import useToastPassThrough from './hooks/useToastPassThrough'
 
 const playlistTabKey = (provider, url) => `${provider || 'spotify'}::${url}`
 
@@ -70,7 +69,6 @@ const tabProvider = (tab) => (tab.provider === 'soulseek' ? 'soulseek' : 'spotif
 const isSpotifyLink = (text) => /(^spotify:)|(spotify\.com\/)|(spotify\.link\/)/i.test(text)
 
 function App() {
-  useToastPassThrough()
   const [bootstrapped, setBootstrapped] = useState(false)
   // Texto del buscador de cada sección con pestañas (Spotify / Soulseek).
   const [inputUrls, setInputUrls] = useState({ spotify: '', soulseek: '' })

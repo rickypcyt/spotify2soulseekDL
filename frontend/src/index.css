@@ -584,12 +584,7 @@ button.toast-action:hover {
 }
 .Toastify__toast {
   pointer-events: auto;
-  transition: opacity 150ms ease;
-}
-/* Ratón encima (ver useToastPassThrough): casi invisible y deja pasar clics. */
-.Toastify__toast.toast-ghost {
-  opacity: 0.08;
-  pointer-events: none;
+  cursor: pointer;
 }
 
 /* Tarjeta resaltada al llegar desde un toast. */
