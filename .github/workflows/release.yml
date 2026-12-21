@@ -97,20 +97,36 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
+        id: python
         with:
           python-version: "3.13"
-          cache: pip
-          cache-dependency-path: config/requirements.txt
 
+      # Node 22 ya viene en el runner (toolcache): con «lts/*» había que descargarlo.
       - uses: actions/setup-node@v4
         with:
-          node-version: "lts/*"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          node-version: "22"
+
+      # Caché del Python ya instalado (site-packages + scripts): si requirements.txt
+      # no cambió, no se ejecuta pip.
+      - name: Cache Python packages
+        id: pydeps
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.pythonLocation }}
+          key: pydeps-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('config/requirements.txt') }}
+
+      # Caché de node_modules: si package-lock.json no cambió, no se ejecuta npm ci.
+      - name: Cache node_modules
+        id: nodemodules
+        uses: actions/cache@v4
+        with:
+          path: frontend/node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('frontend/package-lock.json') }}
 
       # Solo lo que va dentro del exe + PyInstaller: pytest, ruff, imageio-ffmpeg,
       # pillow y yt-dlp son de desarrollo (el spec excluye yt_dlp e imageio_ffmpeg).
       - name: Install Python dependencies
+        if: steps.pydeps.outputs.cache-hit != 'true'
         shell: bash
         run: |
           grep -viE '^(pytest|ruff|imageio-ffmpeg|pillow|yt-dlp)\b' config/requirements.txt > "$RUNNER_TEMP/requirements-build.txt"
@@ -119,8 +135,11 @@ jobs:
       # La ventana del programa carga esta interfaz (va dentro del exe).
       - name: Build frontend
         working-directory: frontend
+        shell: bash
         run: |
-          npm ci --no-audit --no-fund
+          if [ "${{ steps.nodemodules.outputs.cache-hit }}" != "true" ]; then
+            npm ci --no-audit --no-fund
+          fi
           npm run build
 
       - name: Stamp version from tag
