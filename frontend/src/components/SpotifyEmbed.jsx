@@ -224,7 +224,7 @@ export default function SpotifyEmbed({
   const [saveMenuOpen, setSaveMenuOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const { boxRef, frameRef, show, frameKey, onLoad } = useEmbedVisibility(reloadKey)
-  // Tras iniciar sesión, todos los embeds se recargan para mostrar la canción entera.
+  // Tras iniciar sesión, los embeds se recargan (si la sesión les llega, cambian de vista previa a completa).
   useEffect(() => {
     const reload = () => setReloadKey((key) => key + 1)
     window.addEventListener(SPOTIFY_LOGIN_EVENT, reload)
@@ -265,7 +265,7 @@ export default function SpotifyEmbed({
           <button
             type="button"
             onClick={loginToSpotify}
-            title="Iniciar sesión en Spotify para escuchar la canción entera (no solo 30 s)"
+            title="Iniciar sesión en Spotify (se abre en Edge)"
             aria-label="Iniciar sesión en Spotify"
             className="rounded border border-line p-1.5 text-muted transition-colors hover:border-[#1DB954]/60 hover:text-[#1DB954]"
           >

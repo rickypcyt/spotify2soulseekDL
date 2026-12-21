@@ -7,7 +7,7 @@ const TOAST_ID = 'spotify-embed-login'
 function PromptToast({ closeToast }) {
   const login = async () => {
     closeToast?.()
-    if (await loginToSpotify()) toast.success('Sesión de Spotify iniciada: los reproductores ya muestran la canción entera.')
+    await loginToSpotify()
   }
   const never = () => {
     setSpotifyLoginState('skip')
@@ -17,8 +17,9 @@ function PromptToast({ closeToast }) {
     <div className="space-y-1.5 text-sm">
       <p className="font-semibold">Inicia sesión en Spotify</p>
       <p className="text-xs leading-relaxed opacity-80">
-        Sirve para escuchar la <strong>canción entera</strong> en los reproductores de Spotify de cada tarjeta
-        (sin sesión, solo 30 segundos). Se abre la página oficial de Spotify en una ventana de la app.
+        Se abre en <strong>Edge</strong>. Con la sesión abierta allí, «Abrir en Spotify» te lleva a tu cuenta
+        para escuchar la canción entera o guardarla. Los reproductores dentro de la app siguen siendo
+        vistas previas de 30 segundos.
       </p>
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <button type="button" onClick={login} className="btn-primary !px-3 !py-1 text-xs">

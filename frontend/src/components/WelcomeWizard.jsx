@@ -162,20 +162,18 @@ export default function WelcomeWizard({
 
           {stepId === 'listen' && (
             <div>
-              <h3 className="text-base font-medium text-fg">Escuchar canciones completas</h3>
+              <h3 className="text-base font-medium text-fg">Inicia sesión en Spotify</h3>
               <p className="mt-1 text-sm leading-relaxed text-muted">
-                Cada canción trae un reproductor de Spotify para que la escuches antes de descargarla.
-                Sin iniciar sesión, Spotify solo deja oír unos <strong className="text-fg">30 segundos</strong>.
-                Con tu cuenta abierta aquí, suena <strong className="text-fg">la canción entera</strong> y puedes
-                saltar a cualquier parte (con Premium; con cuenta gratuita, Spotify puede limitarlo).
+                Se abre la página oficial de Spotify en <strong className="text-fg">Edge</strong>. Con la sesión
+                abierta allí, «Abrir en Spotify» de cada canción te lleva a tu cuenta para escucharla entera
+                o guardarla. Los reproductores dentro de la app siguen siendo vistas previas de 30 segundos.
               </p>
               <p className="mt-2 text-xs text-muted">
-                Se abre la página oficial de Spotify en una ventana de la app; tus datos van solo a Spotify.
                 Es distinto de «Conectar Spotify» (siguiente paso), que sirve para cargar tus playlists.
               </p>
               {listenLogin === 'done' ? (
                 <p className="mt-4 flex items-center gap-1.5 text-sm text-accent">
-                  <CheckCircle2 size={16} /> Sesión iniciada en Spotify.
+                  <CheckCircle2 size={16} /> Abierto en Edge: inicia sesión allí y sigue aquí.
                 </p>
               ) : (
                 <button
@@ -185,8 +183,8 @@ export default function WelcomeWizard({
                   className={`${primaryButton} mt-4 w-full`}
                 >
                   {listenLogin === 'waiting'
-                    ? <><LoaderCircle size={15} className="animate-spin" /> Esperando a que inicies sesión…</>
-                    : <><LogIn size={15} /> Iniciar sesión en Spotify</>}
+                    ? <><LoaderCircle size={15} className="animate-spin" /> Abriendo Edge…</>
+                    : <><LogIn size={15} /> Iniciar sesión en Spotify (Edge)</>}
                 </button>
               )}
               {listenLogin !== 'done' && (

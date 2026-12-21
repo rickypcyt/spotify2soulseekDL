@@ -1,7 +1,7 @@
-// Sesión de Spotify dentro de la ventana de la app (WebView2). Sin ella, los embeds
-// solo dejan escuchar ~30 s de cada canción; con ella, la canción entera (según la
-// cuenta). El login se abre en una ventana de la app que comparte cookies con esta
-// (ver backend/desktop.py, open_spotify_login).
+// Login de Spotify en Microsoft Edge (ver backend/desktop.py, open_spotify_login).
+// Con la sesión abierta en Edge, «Abrir en Spotify» (que también va a Edge) te lleva a
+// tu cuenta: canción entera, guardarla, añadirla a playlists. Los embeds de la app no
+// la comparten (otra sesión): ahí siguen siendo vistas previas de 30 s.
 
 export const SPOTIFY_LOGIN_EVENT = 'spotify-embed-login'
 const STORAGE_KEY = 'spotify_embed_login' // 'done' · 'skip'

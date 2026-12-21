@@ -221,32 +221,12 @@ class _WindowApi:
             window.toggle_fullscreen()
 
     def open_spotify_login(self) -> bool:
-        """Login de Spotify en una ventana de la app (no en el navegador del sistema).
+        """Abre el login de Spotify en Microsoft Edge (como pidió el usuario).
 
-        Comparte cookies con la ventana principal (mismo perfil de WebView2), así los
-        embeds pasan de la vista previa de 30 s a la canción entera. Bloquea hasta que
-        el login llega a open.spotify.com (se cierra sola) o el usuario cierra la ventana;
-        devuelve True si se completó."""
-        import webview
-
-        login = webview.create_window(
-            "Iniciar sesión en Spotify",
-            _SPOTIFY_LOGIN_URL,
-            width=520,
-            height=760,
-            background_color="#121212",
-        )
-        closed = threading.Event()
-        login.events.closed += closed.set
-        while not closed.wait(0.5):
-            try:
-                url = login.get_current_url() or ""
-            except Exception:  # noqa: BLE001 - la ventana puede estar cerrándose
-                continue
-            if url.startswith("https://open.spotify.com"):
-                login.destroy()
-                return True
-        return False
+        Nota: Edge y la ventana de la app (WebView2) no comparten sesión, así que esto
+        no cambia los embeds de la app (siguen en vista previa de 30 s). Devuelve True
+        si se pudo abrir."""
+        return bool(webbrowser.open(_SPOTIFY_LOGIN_URL))
 
 
 def run_window(url: str, title: str, storage_dir: Path, minimized: bool = False) -> bool:
