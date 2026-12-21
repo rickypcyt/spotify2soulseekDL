@@ -554,14 +554,6 @@ export default function LibraryTrackList({
                 {files.length} {files.length === 1 ? 'resultado' : 'resultados'}{searchingAll ? ' en toda la biblioteca' : ''}
               </span>
             )}
-            {!readOnly && selection.size > 0 && (
-              <span className="flex items-center gap-1.5 rounded-full bg-accent/10 px-3 py-1.5 text-xs text-accent">
-                {selection.size} {selection.size === 1 ? 'seleccionada' : 'seleccionadas'}
-                <button type="button" onClick={() => onMoveRequest([...selection])} className="btn-icon !p-0 underline hover:text-fg">mover</button>
-                ·
-                <button type="button" onClick={() => onDeleteRequest([...selection])} className="btn-icon !p-0 underline hover:text-red-300">borrar</button>
-              </span>
-            )}
             {headerActions}
             {!readOnly && viewKey !== ALL_KEY && viewKey !== ROOT_KEY && !isTemp && files.length === 0 && childKeys.length === 0 && onDeleteFolder && (
               <button type="button" onClick={() => onDeleteFolder(viewKey)} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-muted hover:border-red-400/60 hover:text-red-300">
