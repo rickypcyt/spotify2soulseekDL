@@ -17,7 +17,9 @@ function topBarHeight() {
  * Lee las tarjetas del DOM (``[data-track-index]`` visibles dentro de ``containerRef``)
  * para respetar el orden real. Solo las pendientes (``[data-pending]``); una pista cuya
  * descarga acaba de completarse en vivo (``[data-just-downloaded]``) queda en verde parpadeando;
- * una cuya búsqueda terminó sin resultados (``[data-no-results]``), en rojo.
+ * una cuya búsqueda terminó sin resultados (``[data-no-results]``), en rojo; una con
+ * resultados (``[data-searched]``), en blanco: parpadeando hasta que pasas por ella.
+ * Sin buscar todavía (o buscando), gris.
  */
 export default function TrackScrubber({ containerRef, tracks }) {
   const [items, setItems] = useState([]) // filas: [{ indices, element }]
@@ -50,21 +52,23 @@ export default function TrackScrubber({ containerRef, tracks }) {
       const top = element.offsetTop
       const downloaded = element.dataset.justDownloaded === 'true'
       const noResults = element.dataset.noResults === 'true'
+      const searched = element.dataset.searched ? [element.dataset.searched] : []
       if (last && last.parent === element.parentElement && Math.abs(last.top - top) < 4) {
         last.indices.push(Number(element.dataset.trackIndex))
         last.downloaded = last.downloaded || downloaded
         last.noResults = last.noResults || noResults
+        last.searched = [...last.searched, ...searched]
       } else {
-        last = { parent: element.parentElement, top, element, downloaded, noResults, indices: [Number(element.dataset.trackIndex)] }
+        last = { parent: element.parentElement, top, element, downloaded, noResults, searched, indices: [Number(element.dataset.trackIndex)] }
         rows.push(last)
       }
     })
     // Una fila se marca si alguna de sus pistas acaba de descargarse.
-    const key = (row) => `${row.indices.join(',')}|${row.downloaded ? 1 : 0}|${row.noResults ? 1 : 0}`
+    const key = (row) => `${row.indices.join(',')}|${row.downloaded ? 1 : 0}|${row.noResults ? 1 : 0}|${row.searched.join(',')}`
     setItems((previous) => (
       previous.length === rows.length && previous.every((item, i) => item.element === rows[i].element && key(item) === key(rows[i]))
         ? previous
-        : rows.map(({ element, indices, downloaded, noResults }) => ({ element, indices, downloaded, noResults }))
+        : rows.map(({ element, indices, downloaded, noResults, searched }) => ({ element, indices, downloaded, noResults, searched }))
     ))
   }, [containerRef])
 
@@ -80,7 +84,7 @@ export default function TrackScrubber({ containerRef, tracks }) {
     collect()
     root.addEventListener('toggle', schedule, true)
     const observer = new MutationObserver(schedule)
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-pending', 'data-just-downloaded', 'data-no-results'] })
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-pending', 'data-just-downloaded', 'data-no-results', 'data-searched'] })
     // También al mostrarse la pestaña (pasa de oculta a visible: cambia de tamaño).
     const resize = new ResizeObserver(schedule)
     resize.observe(root)
@@ -120,6 +124,14 @@ export default function TrackScrubber({ containerRef, tracks }) {
       if (frame) cancelAnimationFrame(frame)
     }
   }, [items])
+
+  // Búsquedas ya vistas (la fila fue la actual): dejan de parpadear y quedan en blanco fijo.
+  const [seen, setSeen] = useState(() => new Set())
+  useEffect(() => {
+    const ids = items[current]?.searched || []
+    if (ids.length === 0) return
+    setSeen((previous) => (ids.every((id) => previous.has(id)) ? previous : new Set([...previous, ...ids])))
+  }, [current, items])
 
   const jumpTo = (position, smooth) => {
     const item = items[position]
@@ -196,6 +208,8 @@ export default function TrackScrubber({ containerRef, tracks }) {
           {items.map((item, position) => {
             const active = position === current
             const hovered = hover?.position === position
+            const searched = item.searched.length > 0
+            const unseen = searched && item.searched.some((id) => !seen.has(id))
             return (
               <span key={item.indices[0]} className="flex min-h-0 flex-1 items-center justify-center">
                 <span
@@ -206,10 +220,14 @@ export default function TrackScrubber({ containerRef, tracks }) {
                       : item.noResults
                         // Sin resultados: roja y fija (no parpadea), igual de visible.
                         ? `relative z-10 h-1 ${active || hovered ? 'w-6 bg-red-300' : 'w-5 bg-red-400'}`
+                      : searched && !active
+                        // Con resultados: blanca; parpadea hasta que pasas por la fila.
+                        ? `relative z-10 h-[2px] ${unseen ? 'rail-blink-white' : ''} ${hovered ? 'w-5 bg-fg' : 'w-3.5 bg-fg/90'}`
                       : active
                         ? 'relative z-10 h-[2px] w-5 bg-accent'
                         : hovered
-                          ? 'relative z-10 h-[2px] w-4 bg-fg'
+                          // Gris más claro (blanco ya significa «con resultados»).
+                          ? 'relative z-10 h-[2px] w-4 bg-muted'
                           : 'h-[2px] w-2.5 bg-dim/60 group-hover:w-3.5 group-hover:bg-muted'
                   }`}
                 />

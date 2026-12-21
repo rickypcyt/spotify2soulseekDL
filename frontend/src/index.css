@@ -820,8 +820,26 @@ select.text-xs {
   animation: railBlink 1s ease-in-out infinite;
 }
 
+/* Marca del riel: búsqueda en Soulseek recién terminada (con resultados), sin ver aún. */
+@keyframes railBlinkWhite {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.7);
+  }
+
+  50% {
+    opacity: 0.3;
+    box-shadow: none;
+  }
+}
+
+.rail-blink-white {
+  animation: railBlinkWhite 1s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rail-blink {
+  .rail-blink,
+  .rail-blink-white {
     animation: none;
   }
 

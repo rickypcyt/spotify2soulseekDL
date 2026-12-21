@@ -187,6 +187,13 @@ export default function TrackList(props) {
     return Boolean(raw?.isComplete && (raw.results || []).length === 0)
   }
 
+  // Id de la búsqueda si terminó con resultados (para el riel: blanco, parpadeando hasta verla).
+  const searchedId = (i) => {
+    const search = getTrackSearch(i)
+    const raw = search?.raw
+    return raw?.isComplete && (raw.results || []).length > 0 ? String(search.searchId || `track-${i}`) : ''
+  }
+
   const indexed = tracks.map((t, i) => {
     const downloaded = isDownloaded(t, i)
     const justDownloaded = downloaded && justDone.has(trackIdentity(t))
@@ -221,6 +228,8 @@ export default function TrackList(props) {
         data-pending={(!item.downloaded || item.pinned) && !item.ignored ? 'true' : undefined}
         data-just-downloaded={item.justDownloaded ? 'true' : undefined}
         data-no-results={item.noResults ? 'true' : undefined}
+        // Búsqueda en Soulseek terminada con resultados (el riel la marca en blanco).
+        data-searched={searchedId(i) || undefined}
         // Sin resultados va plegada: a todo el ancho es una fila fina y no deja un hueco
         // al lado de una tarjeta alta en el grid de dos columnas.
         className={`min-w-0 ${item.noResults && layout !== 'search' ? 'xl:col-span-2' : ''}`}
