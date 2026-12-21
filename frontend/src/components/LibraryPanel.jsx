@@ -1,4 +1,4 @@
-import { Check, ChevronDown, DownloadCloud, FolderOpen, FolderPlus, Info, LoaderCircle, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, DownloadCloud, FolderOpen, FolderPlus, Info, LoaderCircle, RefreshCw, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'react-toastify'
@@ -15,6 +15,7 @@ import TransfersPanel from './TransfersPanel'
 import { buildPlaylists } from '../player/buildPlaylists'
 import { normalizeSearchText } from '../utils/spotify'
 import { usePlayerState } from '../player/usePlayer'
+import { FOLDER_MOVED_EVENT } from '../player/fileMoves'
 import { FONT_MONO, buildFolderTree } from '../constants'
 import { ALL_KEY, ROOT_KEY, TEMP_KEY, TEMP_PLAYLIST, TEMP_SOURCE, childFolders, collectFiles, filesForKey, keyOfFile, labelForKey, nodeAt } from '../utils/libraryView'
 import { readSort, saveSort, sortFiles } from '../utils/libraryColumns'
@@ -209,6 +210,27 @@ export default function LibraryPanel({
     } catch {
       // solo dura esta sesión
     }
+  }, [])
+
+  // Si se renombra o mueve la playlist abierta (desde su cabecera o el lateral),
+  // la vista la sigue hasta su nuevo nombre en vez de volver a «Todas».
+  useEffect(() => {
+    const follow = (event) => {
+      const { from, to } = event.detail || {}
+      if (!from || !to) return
+      setViewKeyState((current) => {
+        if (current !== from && !current.startsWith(`${from}/`)) return current
+        const next = to + current.slice(from.length)
+        try {
+          window.localStorage.setItem(VIEW_KEY, next)
+        } catch {
+          // solo dura esta sesión
+        }
+        return next
+      })
+    }
+    window.addEventListener(FOLDER_MOVED_EVENT, follow)
+    return () => window.removeEventListener(FOLDER_MOVED_EVENT, follow)
   }, [])
 
   const normalizedSearch = normalizeSearchText(search)
@@ -604,30 +626,6 @@ export default function LibraryPanel({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {effectiveKey && effectiveKey !== ALL_KEY && effectiveKey !== ROOT_KEY && effectiveKey !== TEMP_KEY && (
-            <button
-              type="button"
-              onClick={async () => {
-                const oldName = labelForKey(effectiveKey)
-                const newName = prompt('Nuevo nombre:', oldName)
-                if (!newName || newName === oldName) return
-                try {
-                  await requestJson('/api/library/folder/rename', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ source: effectiveKey, name: newName }),
-                  })
-                  fetchLibrary()
-                } catch (err) {
-                  toast.error('No se pudo renombrar: ' + (err.message || 'Error'))
-                }
-              }}
-              title="Renombrar carpeta"
-              className="btn-icon flex h-9 w-9 items-center justify-center rounded-lg border border-line text-muted hover:text-fg"
-            >
-              <Pencil size={14} />
-            </button>
-          )}
           {(
             <button
               type="button"
@@ -815,6 +813,7 @@ export default function LibraryPanel({
                 onMoveRequest={requestMove}
                 onDeleteRequest={requestDelete}
                 onDeleteFolder={onDeleteFolder}
+                onRenameFolder={onRenameFolder && ![ALL_KEY, ROOT_KEY, TEMP_KEY].includes(effectiveKey) ? onRenameFolder : undefined}
               />
             </div>
           )}

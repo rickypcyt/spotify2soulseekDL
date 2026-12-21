@@ -1,4 +1,4 @@
-import { Activity, ChevronDown, ChevronUp, Columns3, FilePenLine, Folder, FolderInput, Info, ListMusic, LoaderCircle, Music, Pause, Play, Search, Tag, Trash2, Wand2, X } from 'lucide-react'
+import { Activity, ChevronDown, ChevronUp, Columns3, FilePenLine, Folder, FolderInput, Info, ListMusic, LoaderCircle, Music, Pause, Pencil, Play, Search, Tag, Trash2, Wand2, X } from 'lucide-react'
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FILE_DRAG_TYPE, FONT_MONO, formatSize, isPlayableFile } from '../constants'
@@ -212,6 +212,7 @@ export default function LibraryTrackList({
   onMoveRequest,
   onDeleteRequest,
   onDeleteFolder,
+  onRenameFolder,          // (ruta actual, ruta nueva): renombrar la playlist desde su título
   dir = 'downloads', // carpeta de origen de lo que se arrastra ('previews' en Temporales)
   playlistFor = playlistOf,
   headerActions = null,
@@ -241,6 +242,27 @@ export default function LibraryTrackList({
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [hasMoreRows, rowLimit])
+  // Arrastrar en el hueco bajo las filas mueve la tabla horizontalmente.
+  const startPan = (event) => {
+    const scroller = scrollRef.current
+    if (event.button !== 0 || !scroller) return
+    event.preventDefault()
+    const target = event.currentTarget
+    const startX = event.clientX
+    const startLeft = scroller.scrollLeft
+    target.setPointerCapture(event.pointerId)
+    const move = (moveEvent) => {
+      scroller.scrollLeft = startLeft - (moveEvent.clientX - startX)
+    }
+    const end = () => {
+      target.removeEventListener('pointermove', move)
+      target.removeEventListener('pointerup', end)
+      target.removeEventListener('pointercancel', end)
+    }
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', end)
+    target.addEventListener('pointercancel', end)
+  }
   const playable = files.filter(isPlayableFile)
   const totalSize = files.reduce((sum, file) => sum + (Number(file.size) || 0), 0)
   const totalDuration = files.reduce((sum, file) => sum + (Number(file.duration) || 0), 0)
@@ -250,6 +272,18 @@ export default function LibraryTrackList({
   const isTemp = viewKey === TEMP_KEY
   const kind = viewKey === ALL_KEY ? 'Biblioteca' : isTemp ? 'Sin guardar' : viewKey === ROOT_KEY ? 'Canciones sueltas' : childKeys.length ? 'Carpeta' : 'Playlist'
   const parentPath = viewKey !== ALL_KEY && viewKey !== ROOT_KEY && !isTemp && viewKey.includes('/') ? viewKey.slice(0, viewKey.lastIndexOf('/')) : ''
+
+  // Título editable: clic en el nombre (o el lápiz), Enter guarda, Escape cancela.
+  const [titleDraft, setTitleDraft] = useState(null)
+  if (titleDraft !== null && titleDraft.key !== viewKey) setTitleDraft(null)
+  const startTitleEdit = () => setTitleDraft({ key: viewKey, value: labelForKey(viewKey) })
+  const submitTitle = () => {
+    if (!titleDraft) return
+    const leaf = titleDraft.value.trim().replace(/[\\/]+/g, ' ')
+    setTitleDraft(null)
+    if (!leaf || leaf === labelForKey(viewKey)) return
+    onRenameFolder?.(viewKey, parentPath ? `${parentPath}/${leaf}` : leaf)
+  }
 
   const isPlayingFrom = (file) => player.now?.sourceId === sourceId && player.now?.path === file.path
   const playFile = (file) => {
@@ -438,7 +472,44 @@ export default function LibraryTrackList({
           <p className="text-xs font-medium uppercase tracking-wide text-muted">
             {kind}{parentPath && <span className="normal-case tracking-normal"> · {parentPath}</span>}
           </p>
-          <h2 className="mt-1 truncate text-2xl font-bold text-fg sm:text-3xl" title={labelForKey(viewKey)}>{labelForKey(viewKey)}</h2>
+          {titleDraft ? (
+            <h2 className="mt-1 text-2xl font-bold text-fg sm:text-3xl">
+            <input
+              autoFocus
+              value={titleDraft.value}
+              onChange={(event) => setTitleDraft((current) => ({ ...current, value: event.target.value }))}
+              onFocus={(event) => event.target.select()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  submitTitle()
+                } else if (event.key === 'Escape') {
+                  event.stopPropagation()
+                  setTitleDraft(null)
+                }
+              }}
+              onBlur={submitTitle}
+              aria-label="Nuevo nombre de la playlist"
+              className="w-full min-w-0 rounded-md px-2 py-0.5 outline-none"
+              style={{ font: 'inherit' }}
+            />
+            </h2>
+          ) : onRenameFolder ? (
+            <h2 className="mt-1 text-2xl font-bold text-fg sm:text-3xl">
+              <button
+                type="button"
+                onClick={startTitleEdit}
+                title={`${labelForKey(viewKey)} · clic para cambiar el nombre`}
+                className="group btn-icon flex max-w-full items-center gap-2 !p-0 text-left"
+                style={{ font: 'inherit' }}
+              >
+                <span className="truncate">{labelForKey(viewKey)}</span>
+                <Pencil size={16} className="shrink-0 text-dim opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+              </button>
+            </h2>
+          ) : (
+            <h2 className="mt-1 truncate text-2xl font-bold text-fg sm:text-3xl" title={labelForKey(viewKey)}>{labelForKey(viewKey)}</h2>
+          )}
           <p className="mt-1.5 text-xs text-muted" style={{ fontFamily: FONT_MONO }}>
             {playable.length} {playable.length === 1 ? 'canción' : 'canciones'}
             {totalDuration ? ` · ${formatTotalDuration(totalDuration)}` : ''} · {formatSize(totalSize)}
@@ -501,7 +572,7 @@ export default function LibraryTrackList({
         </div>
       </header>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-auto [&>*]:shrink-0">
         {/* Subplaylists de una carpeta */}
         {childKeys.length > 0 && (
           <div className="sticky left-0 flex w-full flex-wrap gap-2 border-b border-line p-4">
@@ -713,6 +784,14 @@ export default function LibraryTrackList({
             })}
             {hasMoreRows && <div ref={sentinelRef} className="h-px" aria-hidden="true" />}
           </div>
+        )}
+        {files.length > 0 && (
+          // Espacio libre bajo las filas: arrastrar aquí desplaza la tabla en horizontal.
+          <div
+            aria-hidden="true"
+            onPointerDown={startPan}
+            className="sticky left-0 min-h-12 w-full grow cursor-grab touch-none active:cursor-grabbing"
+          />
         )}
       </div>
       {columnMenu && (
