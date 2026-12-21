@@ -1,3 +1,4 @@
+import AudioPlayer from './AudioPlayer'
 import { Check, Cloud, Disc, Download, ExternalLink, Folder, FolderInput, FolderOpen, Link2, ListMusic, LoaderCircle, Play, RefreshCw, Search, Trash2, X, Youtube } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -137,7 +138,7 @@ function ProgressBar({ job }) {
  * título debajo y, debajo, los botones. Al terminar la descarga la misma card queda
  * marcada como descargada y ofrece guardarla en una carpeta o borrarla.
  */
-function MediaCard({ item, config, playing, onTogglePlay, job, done, onDownload, onSave, onSaveElsewhere, onReveal, onDelete, onDismiss }) {
+function MediaCard({ item, config, playing, onTogglePlay, job, done, audioSrc, onDownload, onSave, onSaveElsewhere, onReveal, onDelete, onDismiss }) {
   const Icon = config.icon
   const inTemp = Boolean(done && !done.folder && done.rel)
   const isList = item.kind === 'playlist' || (item.kind === 'album' && !config.searchOnly)
@@ -219,6 +220,8 @@ function MediaCard({ item, config, playing, onTogglePlay, job, done, onDownload,
             </p>
           )}
         </div>
+        {/* Escuchar lo descargado (el AIFF final), sin ir a la biblioteca. */}
+        {done && audioSrc && !job && <AudioPlayer size="sm" src={audioSrc} />}
 
         <div className="mt-auto flex flex-col gap-2">
           {config.searchOnly ? (
@@ -275,6 +278,7 @@ export default function ExternalDownloadPanel({
   onSaveTemp,
   onDeleteTemp,
   onRevealFile,
+  storedFileStreamUrl,
   searchRequest,  // { query, tick }: abre (o reutiliza) una pestaña con esa búsqueda
   tabSlot,        // elemento de la barra superior donde van las pestañas de búsqueda
 }) {
@@ -356,7 +360,12 @@ export default function ExternalDownloadPanel({
     if (job.source !== source) return
     if (job.status === 'done') {
       onCompletedRef.current?.()
-      markDone(job.url, { folder: job.folder || '', rel: job.folder ? null : job.rel || null })
+      markDone(job.url, {
+        folder: job.folder || '',
+        rel: job.folder ? null : job.rel || null,
+        // Guardado directo en una carpeta: ruta en la biblioteca (de una lista, el primer tema).
+        path: job.folder ? job.saved?.[0] || null : null,
+      })
       // Las cards de enlace pegado no saben el título hasta que termina.
       if (job.title) {
         setLinkItems((current) => current.map((item) => (item.url === job.url && !item.title ? { ...item, title: job.title } : item)))
@@ -489,8 +498,8 @@ export default function ExternalDownloadPanel({
   async function saveTemp(url, folder) {
     const info = doneByUrl[url]
     if (!info?.rel) return
-    const ok = await onSaveTemp?.(info.rel, folder)
-    if (ok !== false) markDone(url, { folder: folder || 'Biblioteca', rel: null })
+    const result = await onSaveTemp?.(info.rel, folder)
+    if (result !== false) markDone(url, { folder: folder || 'Biblioteca', rel: null, path: typeof result === 'string' ? result : null })
   }
 
   async function deleteTemp(url) {
@@ -536,6 +545,13 @@ export default function ExternalDownloadPanel({
   const renderCard = (item, { dismissible = false } = {}) => {
     const job = jobByUrl.get(item.url)
     const done = job ? null : doneByUrl[item.url]
+    const audioSrc = !storedFileStreamUrl || !done
+      ? null
+      : done.rel
+        ? storedFileStreamUrl('previews', done.rel)
+        : done.path
+          ? storedFileStreamUrl('downloads', done.path)
+          : null
     return (
       <MediaCard
         key={item.url}
@@ -545,6 +561,7 @@ export default function ExternalDownloadPanel({
         onTogglePlay={() => setPlayingUrl(playingUrl === item.url ? null : item.url)}
         job={job}
         done={done}
+        audioSrc={audioSrc}
         onDownload={() => downloadUrl(item.url, item.title)}
         onSave={(folder) => saveTemp(item.url, folder)}
         onSaveElsewhere={() => setSaveTarget(item.url)}

@@ -80,13 +80,14 @@ export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
       return false
     }
     try {
-      await requestJson('/api/preview/save', {
+      const data = await requestJson('/api/preview/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path, folder_name: targetFolder }),
       })
       await fetchDiagnostics()
-      return true
+      // Ruta en la biblioteca (truthy igual que antes; quien la necesita la usa).
+      return data?.path || true
     } catch (err) {
       toast.error('No se pudo mover a la biblioteca: ' + err.message)
       return false
