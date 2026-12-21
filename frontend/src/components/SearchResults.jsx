@@ -17,6 +17,8 @@ import { fileStem, formatEta, previewHint, previewStatusLabel, qualityTier, remo
 
 // Vista de página (búsqueda directa en Soulseek): cuántas filas se pintan de una vez.
 const PAGE_CHUNK = 150
+// En la tarjeta se ven los mejores; «Mostrar más» despliega el resto.
+const CARD_VISIBLE = 4
 
 const PAGE_SORTS = [
   { id: 'relevance', label: 'Relevancia' },
@@ -254,7 +256,19 @@ export default function SearchResults({
     ? []
     : [bestPick, qualityPick, fastestPick].filter((res, index, list) => res && list.indexOf(res) === index && baseResults.includes(res))
   const ordered = pinned.length ? [...pinned, ...baseResults.filter((res) => !pinned.includes(res))] : baseResults
-  const results = page ? ordered.slice(0, visibleCount) : ordered
+  // Tarjeta: los CARD_VISIBLE primeros, más los que tengan algo en marcha o marcado
+  // (descarga, preview, casilla), para que no desaparezcan al plegar.
+  const keepVisible = (res) => {
+    const key = `${res.username}|${res.filename}`
+    return Boolean(previews[key])
+      || trackDownloads.some((download) => download.username === res.username && download.filename === res.filename)
+      || Boolean(trackSelected && pickedKeys?.includes(key))
+  }
+  const cardResults = page || expanded
+    ? ordered
+    : ordered.filter((res, index) => index < CARD_VISIBLE || keepVisible(res))
+  const cardHidden = ordered.length - cardResults.length
+  const results = page ? ordered.slice(0, visibleCount) : cardResults
   // Si hay un preview transfiriéndose en este bloque no lo cerramos al
   // completarse la descarga: el reproductor no debe desaparecer mientras
   // se escucha. Un preview ya descargado no fuerza el bloque abierto.
@@ -790,6 +804,15 @@ export default function SearchResults({
       </summary>
       <div className="border-t border-line">
         {rows}
+        {(cardHidden > 0 || (expanded && ordered.length > CARD_VISIBLE)) && (
+          <button
+            type="button"
+            onClick={() => onToggleExpanded?.(s.searchId)}
+            className="w-full border-t border-line px-3 py-1.5 text-center text-[11px] text-muted transition-colors hover:bg-surface hover:text-fg"
+          >
+            {expanded ? 'Mostrar menos' : `Mostrar ${cardHidden} más`}
+          </button>
+        )}
       </div>
       {overlays}
     </details>
