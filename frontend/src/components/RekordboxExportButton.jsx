@@ -45,7 +45,7 @@ export default function RekordboxExportButton() {
     setBusy(true)
     try {
       const result = await requestJson('/api/library/rekordbox/export', { method: 'POST' })
-      toast.success(<ExportedToast result={result} />, { autoClose: 20000, closeOnClick: false })
+      toast.success(<ExportedToast result={result} />, { autoClose: 20000 })
     } catch (error) {
       toast.error(`No se pudo exportar a rekordbox: ${error.message}`)
     } finally {

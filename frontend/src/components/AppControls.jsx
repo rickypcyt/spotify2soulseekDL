@@ -176,7 +176,7 @@ export function useAppControls(onClose = () => {}) {
           </button>
         </div>
       ),
-      { autoClose: false, closeOnClick: false, toastId: `update-ready-${version}` },
+      { autoClose: false, toastId: `update-ready-${version}` },
     )
   }, [pending]) // eslint-disable-line react-hooks/exhaustive-deps
 
