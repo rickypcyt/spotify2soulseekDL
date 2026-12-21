@@ -55,6 +55,40 @@ def hide_child_consoles() -> None:
     subprocess.Popen.__init__ = patched_init  # type: ignore[method-assign]
 
 
+# --- enlaces de Spotify en Edge -----------------------------------------------
+
+# Hosts de los enlaces «Abrir en Spotify» y del login de Spotify (también el del embed).
+_SPOTIFY_LINK_HOSTS = ("open.spotify.com", "spotify.link", "accounts.spotify.com")
+
+
+def _is_spotify_link(url: str) -> bool:
+    from urllib.parse import urlparse
+
+    host = (urlparse(str(url)).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _SPOTIFY_LINK_HOSTS)
+
+
+def open_spotify_links_in_edge() -> None:
+    """Los enlaces de Spotify se abren en Microsoft Edge; el resto, en el navegador
+    predeterminado. La ventana (pywebview) abre los enlaces externos con
+    webbrowser.open, así que se intercepta ahí."""
+    if os.name != "nt" or getattr(webbrowser.open, "_s2s_patched", False):
+        return
+    original_open = webbrowser.open
+
+    def patched_open(url, new=0, autoraise=True):
+        if _is_spotify_link(url):
+            try:
+                os.startfile(f"microsoft-edge:{url}")  # type: ignore[attr-defined]
+                return True
+            except OSError:
+                pass  # sin Edge: navegador predeterminado
+        return original_open(url, new, autoraise)
+
+    patched_open._s2s_patched = True  # type: ignore[attr-defined]
+    webbrowser.open = patched_open
+
+
 # --- inicio con Windows -------------------------------------------------------
 
 def _autostart_command() -> str:
@@ -229,6 +263,7 @@ def run_window(url: str, title: str, storage_dir: Path, minimized: bool = False)
         return False
     webview.settings["ALLOW_DOWNLOADS"] = True  # exportar CSV, descargar archivos
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # GitHub, Spotify...
+    open_spotify_links_in_edge()
     try:
         _window = webview.create_window(
             title,
