@@ -1,10 +1,10 @@
 import AudioPlayer from './AudioPlayer'
 import { useEffect, useRef, useState } from 'react'
-import { LogIn, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import { DEMO_MODE } from '../api/client'
 import { loadSpotifyIframeApi, registerSpotifyController } from '../player/exclusivePlayback'
-import { SPOTIFY_LOGIN_EVENT, canLoginToSpotify, loginToSpotify } from '../utils/spotifyLogin'
+import { SPOTIFY_LOGIN_EVENT, canLoginToSpotify, loginToSpotify, spotifyLoginState } from '../utils/spotifyLogin'
 
 // Cada embed de Spotify es una app web entera (JS, audio, animaciones). Con uno
 // por tarjeta y sin desmontarlos nunca, tras recorrer la playlist quedaban
@@ -224,9 +224,14 @@ export default function SpotifyEmbed({
   const [saveMenuOpen, setSaveMenuOpen] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const { boxRef, frameRef, show, frameKey, onLoad } = useEmbedVisibility(reloadKey)
+  // Ya inició sesión alguna vez (botón, aviso o asistente): no se vuelve a ofrecer.
+  const [loginDone, setLoginDone] = useState(() => spotifyLoginState() === 'done')
   // Tras iniciar sesión, los embeds se recargan (si la sesión les llega, cambian de vista previa a completa).
   useEffect(() => {
-    const reload = () => setReloadKey((key) => key + 1)
+    const reload = () => {
+      setLoginDone(true)
+      setReloadKey((key) => key + 1)
+    }
     window.addEventListener(SPOTIFY_LOGIN_EVENT, reload)
     return () => window.removeEventListener(SPOTIFY_LOGIN_EVENT, reload)
   }, [])
@@ -242,39 +247,16 @@ export default function SpotifyEmbed({
   // Embed de Spotify a 352 px: el reproductor completo (portada grande, barra de
   // tiempo para saltar dentro del track y, en álbumes/playlists, la lista entera).
   const embedFrame = (
-    <div className="flex items-center gap-1.5">
-      <div ref={boxRef} className="min-w-0 flex-1" style={{ height: EMBED_HEIGHT }}>
+    <div ref={boxRef} className="min-w-0" style={{ height: EMBED_HEIGHT }}>
       {show ? (
         <SpotifyApiFrame key={frameKey} trackId={trackId} frameRef={frameRef} onLoad={onLoad} />
       ) : (
         <div className="h-full w-full rounded-xl bg-sunken" aria-hidden="true" />
       )}
-      </div>
-      {/* Fuera del iframe: dentro taparía el logo de Spotify de la esquina. */}
-      <div className="flex shrink-0 flex-col gap-1.5">
-        <button
-          type="button"
-          onClick={reloadPlayer}
-          title="Recargar reproductor"
-          aria-label="Recargar reproductor"
-          className="rounded border border-line p-1.5 text-muted transition-colors hover:border-[#FFFFFF]/40 hover:text-fg"
-        >
-          <RefreshCw size={11} />
-        </button>
-        {canLoginToSpotify() && (
-          <button
-            type="button"
-            onClick={loginToSpotify}
-            title="Iniciar sesión en Spotify (se abre en Edge)"
-            aria-label="Iniciar sesión en Spotify"
-            className="rounded border border-line p-1.5 text-muted transition-colors hover:border-[#1DB954]/60 hover:text-[#1DB954]"
-          >
-            <LogIn size={11} />
-          </button>
-        )}
-      </div>
     </div>
   )
+  const showingEmbed = Boolean(embedUrl && (open || !previewUrl))
+  const linkClass = 'text-[10px] text-muted underline-offset-2 hover:text-fg hover:underline'
 
   return (
     <div className="mt-3">
@@ -334,15 +316,31 @@ export default function SpotifyEmbed({
       ) : embedUrl ? (
         embedFrame
       ) : null}
-      {spotifyUrl && (
-        <a
-          href={spotifyUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-1 inline-block text-[10px] text-muted underline-offset-2 hover:text-fg hover:underline"
-        >
-          Abrir en Spotify
-        </a>
+      {/* Acciones en una línea discreta debajo (al lado del reproductor quedaban feas). */}
+      {(spotifyUrl || showingEmbed) && (
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px] text-dim">
+          {spotifyUrl && (
+            <a href={spotifyUrl} target="_blank" rel="noreferrer" className={linkClass}>
+              Abrir en Spotify
+            </a>
+          )}
+          {showingEmbed && (
+            <>
+              {spotifyUrl && <span aria-hidden="true">·</span>}
+              <button type="button" onClick={reloadPlayer} title="Recargar el reproductor si se queda en blanco" className={`btn-icon !p-0 ${linkClass}`}>
+                Recargar
+              </button>
+            </>
+          )}
+          {showingEmbed && !loginDone && canLoginToSpotify() && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button type="button" onClick={loginToSpotify} title="Se abre en Edge" className={`btn-icon !p-0 ${linkClass}`}>
+                Iniciar sesión en Spotify
+              </button>
+            </>
+          )}
+        </div>
       )}
     </div>
   )
