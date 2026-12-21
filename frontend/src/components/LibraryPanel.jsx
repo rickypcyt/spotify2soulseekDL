@@ -1,4 +1,4 @@
-import { Check, ChevronDown, DownloadCloud, FolderPlus, Info, LoaderCircle, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, DownloadCloud, FolderOpen, FolderPlus, Info, LoaderCircle, Pencil, RefreshCw, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'react-toastify'
@@ -351,6 +351,24 @@ export default function LibraryPanel({
     saveRoots(next)
   }
 
+  const [pickingFolder, setPickingFolder] = useState(false)
+  async function browseNewRoot() {
+    setPickingFolder(true)
+    setSwitchError('')
+    try {
+      const data = await requestJson('/api/system/pick-folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initial: rootDraft.trim() || currentRoot || '' }),
+      })
+      if (data?.path) setRootDraft(data.path)
+    } catch (err) {
+      setSwitchError(err.message || 'No se pudo abrir el selector de carpetas')
+    } finally {
+      setPickingFolder(false)
+    }
+  }
+
   function submitNewRoot(event) {
     event.preventDefault()
     switchRoot(rootDraft)
@@ -690,11 +708,20 @@ export default function LibraryPanel({
         <form onSubmit={submitNewRoot} className="rounded-xl border border-line bg-surface p-4">
           <label htmlFor="new-library-root" className="text-sm font-medium text-fg">Nueva biblioteca</label>
           <p className="mt-0.5 text-xs text-muted">
-            Pega la ruta completa de la carpeta (p. ej. <span style={{ fontFamily: FONT_MONO }}>D:\Música\DJ</span>). Se abre como una biblioteca normal:
+            Elige la carpeta con «Examinar…» o pega su ruta completa (p. ej. <span style={{ fontFamily: FONT_MONO }}>D:\Música\DJ</span>). Se abre como una biblioteca normal:
             sus subcarpetas son playlists y puedes mover, borrar, editar metadatos y descargar en ella. Si no existe, se crea.
             Puedes volver a la anterior desde el menú «Biblioteca».
           </p>
           <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={browseNewRoot}
+              disabled={switching || pickingFolder}
+              className="flex items-center justify-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-fg transition-colors hover:bg-line disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pickingFolder ? <LoaderCircle size={15} className="animate-spin" /> : <FolderOpen size={15} />}
+              Examinar…
+            </button>
             <input
               id="new-library-root"
               autoFocus

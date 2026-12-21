@@ -20,6 +20,17 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         data["downloads_dir"] = state.current_downloads_dir
         return jsonify(data)
 
+    @bp.route("/api/system/pick-folder", methods=["POST"])
+    def api_pick_folder():
+        from backend import desktop
+
+        data = request.get_json(silent=True) or {}
+        try:
+            path = desktop.pick_folder(str(data.get("initial") or "").strip())
+        except Exception as exc:  # noqa: BLE001 - se informa a la interfaz
+            return jsonify({"error": f"No se pudo abrir el selector: {exc}"}), 500
+        return jsonify({"path": path or ""})
+
     @bp.route("/api/config", methods=["POST"])
     def api_update_config():
         data = request.get_json() or {}

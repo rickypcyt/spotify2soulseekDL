@@ -237,5 +237,40 @@ def focus_window() -> bool:
         return False
 
 
+def pick_folder(initial: str = "") -> str | None:
+    """Abre el diálogo nativo «Seleccionar carpeta» y devuelve la ruta elegida
+    (None si se cancela). Con la ventana abierta usa la de pywebview; en modo
+    servidor (interfaz en el navegador) usa el diálogo de Windows vía PowerShell."""
+    start = initial if initial and os.path.isdir(initial) else ""
+    window = _window
+    if window is not None:
+        import webview
+
+        result = window.create_file_dialog(webview.FOLDER_DIALOG, directory=start)
+        if not result:
+            return None
+        return str(result[0] if isinstance(result, (list, tuple)) else result)
+    if os.name != "nt":
+        raise RuntimeError("El selector de carpetas solo está disponible en Windows")
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms;"
+        "$owner = New-Object System.Windows.Forms.Form -Property @{TopMost=$true};"
+        "$d = New-Object System.Windows.Forms.FolderBrowserDialog;"
+        "$d.Description = 'Elige la carpeta de la biblioteca';"
+        "$d.ShowNewFolderButton = $true;"
+        "if ($env:S2S_PICK_START) { $d.SelectedPath = $env:S2S_PICK_START };"
+        "if ($d.ShowDialog($owner) -eq 'OK') { [Console]::OutputEncoding = [Text.Encoding]::UTF8; $d.SelectedPath }"
+    )
+    env = {**os.environ, "S2S_PICK_START": start}
+    completed = subprocess.run(
+        ["powershell", "-NoProfile", "-STA", "-Command", script],
+        capture_output=True,
+        env=env,
+        timeout=600,
+    )
+    path = completed.stdout.decode("utf-8", errors="replace").strip()
+    return path or None
+
+
 def open_in_browser(url: str) -> None:
     threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
