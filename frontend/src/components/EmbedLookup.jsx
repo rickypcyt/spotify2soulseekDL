@@ -80,8 +80,9 @@ const SOURCES = {
       return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`
     },
     height: 'aspect-video',
-    // Centrado y con ancho máximo: a lo ancho de la card quedaba gigante.
-    frameWrap: 'mx-auto w-full max-w-[280px]',
+    // Centrado y con ancho máximo (560 px, tamaño estándar de YouTube): a todo el
+    // ancho de la card quedaba gigante y a 280 px, demasiado pequeño.
+    frameWrap: 'mx-auto w-full max-w-[560px]',
   },
   soundcloud: {
     label: 'SoundCloud',
