@@ -78,9 +78,21 @@ export default function SourceInput({
       </form>
 
       {isSpotify && !spotifyReady && (
-        <p className="mt-3 text-xs text-muted">
-          Para elegir entre tus playlists, conecta Spotify desde Configuración. Sin Spotify, usa «Importar lista» para pegar tus canciones o cargar un CSV.
-        </p>
+        <div className="mt-3 rounded-lg border border-line bg-bg px-3.5 py-3 text-sm text-muted">
+          <p className="font-medium text-fg">¿No tienes Spotify Premium?</p>
+          <p className="mt-1">
+            Spotify lo exige para conectar tus playlists y cargar enlaces. Sin Premium puedes:
+          </p>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5">
+            <li>
+              <button type="button" onClick={onImportList} className="text-accent underline underline-offset-2 hover:text-fg">Importar una lista</button>
+              {' '}pegando tus canciones o cargando un CSV.
+            </li>
+            <li>Escribir aquí arriba artista y canción para buscarla en Soulseek.</li>
+            <li>Buscar y descargar en YouTube y SoundCloud.</li>
+          </ul>
+          <p className="mt-2 text-xs">Si tienes Premium, conecta Spotify desde Configuración.</p>
+        </div>
       )}
 
       {recommendProps && <RecommendConfig {...recommendProps} />}

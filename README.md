@@ -282,7 +282,7 @@ Flask sirve el build de `frontend/dist` y registra los blueprints de la API. El 
 - PowerShell.
 - `winget` (App Installer) para que los scripts instalen automáticamente Python 3.13 y Node.js si faltan; también pueden instalarse manualmente.
 - `git` para clonar el repositorio (opcional: se puede descargar como ZIP).
-- Cuenta de Spotify Developer si se van a cargar playlists privadas o datos que requieran autorización.
+- Opcional: Spotify Premium y una app de Spotify Developer para cargar enlaces y playlists de Spotify (Spotify exige Premium al dueño de la app). Sin Premium puedes importar listas (texto o CSV), buscar en Soulseek y usar YouTube, SoundCloud y Bandcamp.
 - Cuenta de Soulseek para realizar búsquedas y descargas.
 
 ## Workflow técnico
