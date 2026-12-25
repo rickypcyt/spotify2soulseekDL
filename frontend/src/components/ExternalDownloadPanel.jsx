@@ -9,6 +9,7 @@ import { FONT_MONO } from '../constants'
 import { externalJobs, isExternalJobActive, useExternalJobs } from '../utils/externalJobs'
 import PlaylistSelectModal from './PlaylistSelectModal'
 import PlaylistTabBar from './PlaylistTabBar'
+import { parseExternalPlaylist } from '../utils/externalPlaylist'
 
 const youtubeIdOf = (url) => String(url || '').match(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/)?.[1] || ''
 
@@ -17,7 +18,7 @@ const SOURCES = {
   youtube: {
     icon: Youtube,
     title: 'YouTube · AIFF',
-    description: 'Pega un enlace para descargarlo o escribe para buscar. Mejor audio del video en AIFF 16 bits · 44,1 kHz.',
+    description: 'Pega el enlace de un video para descargarlo, el de una playlist para ver sus canciones, o escribe para buscar. Mejor audio del video en AIFF 16 bits · 44,1 kHz.',
     placeholder: 'Enlace de YouTube, o artista - canción',
     folder: 'YouTube',
     searchEndpoint: '/api/youtube/search',
@@ -32,7 +33,7 @@ const SOURCES = {
   soundcloud: {
     icon: Cloud,
     title: 'SoundCloud · AIFF',
-    description: 'Pega un enlace (track, playlist, álbum o perfil) para descargarlo o escribe para buscar temas y playlists. AIFF 16 bits · 44,1 kHz.',
+    description: 'Pega un enlace (track o perfil) para descargarlo, el de una playlist para ver sus canciones, o escribe para buscar temas y playlists. AIFF 16 bits · 44,1 kHz.',
     placeholder: 'Enlace de SoundCloud, o artista - canción',
     folder: 'SoundCloud',
     searchEndpoint: '/api/soundcloud/search',
@@ -138,7 +139,7 @@ function ProgressBar({ job }) {
  * título debajo y, debajo, los botones. Al terminar la descarga la misma card queda
  * marcada como descargada y ofrece guardarla en una carpeta o borrarla.
  */
-function MediaCard({ item, config, playing, onTogglePlay, job, done, audioSrc, onDownload, onSave, onSaveElsewhere, onReveal, onDelete, onDismiss }) {
+function MediaCard({ item, config, playing, onTogglePlay, job, done, audioSrc, onDownload, onSave, onSaveElsewhere, onReveal, onDelete, onDismiss, onOpenPlaylist }) {
   const Icon = config.icon
   const inTemp = Boolean(done && !done.folder && done.rel)
   const isList = item.kind === 'playlist' || (item.kind === 'album' && !config.searchOnly)
@@ -224,6 +225,11 @@ function MediaCard({ item, config, playing, onTogglePlay, job, done, audioSrc, o
         {done && audioSrc && !job && <AudioPlayer size="sm" src={audioSrc} />}
 
         <div className="mt-auto flex flex-col gap-2">
+          {onOpenPlaylist && (
+            <button type="button" onClick={onOpenPlaylist} title="Ver las canciones para buscarlas en Soulseek o bajarlas una a una" className={secondary}>
+              <ListMusic size={14} /> Ver canciones
+            </button>
+          )}
           {config.searchOnly ? (
             <a href={item.url} target="_blank" rel="noreferrer" title="Abrir en Bandcamp para escuchar o comprar" className={primary}>
               <ExternalLink size={14} /> Abrir en {config.title}
@@ -278,6 +284,7 @@ export default function ExternalDownloadPanel({
   onSaveTemp,
   onDeleteTemp,
   onRevealFile,
+  onOpenPlaylist,  // (url, nombre) => abre las canciones de esa playlist en una pestaña
   storedFileStreamUrl,
   searchRequest,  // { query, tick }: abre (o reutiliza) una pestaña con esa búsqueda
   tabSlot,        // elemento de la barra superior donde van las pestañas de búsqueda
@@ -317,6 +324,9 @@ export default function ExternalDownloadPanel({
   const searchError = activeTab?.error || ''
   const searching = Boolean(activeTab && searchingKeys.has(activeTab.key))
   const inputIsLink = canDownload && config.isLink(query.trim())
+  const inputPlaylist = inputIsLink ? parseExternalPlaylist(query) : null
+  // Un video abierto dentro de una playlist se descarga; la playlist se ofrece aparte.
+  const loadsPlaylist = Boolean(inputPlaylist && !inputPlaylist.single)
   const shownUrls = useMemo(
     () => new Set([...linkItems.map((item) => item.url), ...results.map((item) => item.url)]),
     [linkItems, results],
@@ -487,7 +497,10 @@ export default function ExternalDownloadPanel({
     event.preventDefault()
     const text = query.trim()
     if (!text) return
-    if (inputIsLink) {
+    if (loadsPlaylist) {
+      onOpenPlaylist?.(inputPlaylist.url)
+      setQuery('')
+    } else if (inputIsLink) {
       downloadLink(text)
       setQuery('')
     } else {
@@ -515,7 +528,10 @@ export default function ExternalDownloadPanel({
     event.stopPropagation()
     setIsDragging(false)
     const data = event.dataTransfer.getData('text/plain')
-    if (data && data.trim()) downloadLink(data)
+    if (!data?.trim()) return
+    const playlist = parseExternalPlaylist(data)
+    if (playlist && !playlist.single) onOpenPlaylist?.(playlist.url)
+    else downloadLink(data)
   }
 
   function handleDrag(event, dragging) {
@@ -567,6 +583,9 @@ export default function ExternalDownloadPanel({
         onSaveElsewhere={() => setSaveTarget(item.url)}
         onReveal={onRevealFile && done?.rel ? () => onRevealFile(done.rel) : undefined}
         onDelete={() => deleteTemp(item.url)}
+        onOpenPlaylist={canDownload && onOpenPlaylist && parseExternalPlaylist(item.url)?.single === false
+          ? () => onOpenPlaylist(parseExternalPlaylist(item.url).url, item.title)
+          : undefined}
         onDismiss={dismissible ? () => setLinkItems((current) => current.filter((entry) => entry.url !== item.url)) : undefined}
       />
     )
@@ -639,9 +658,28 @@ export default function ExternalDownloadPanel({
             disabled={!query.trim() || (!inputIsLink && searching)}
             className="flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#FFFFFF] px-6 py-3 text-sm font-medium text-surface transition-colors hover:bg-fg disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {inputIsLink ? <Download size={15} /> : <Search size={15} />}
-            {inputIsLink ? 'Descargar AIFF' : searching ? 'Buscando…' : 'Buscar'}
+            {loadsPlaylist ? <ListMusic size={15} /> : inputIsLink ? <Download size={15} /> : <Search size={15} />}
+            {loadsPlaylist ? 'Cargar canciones' : inputIsLink ? 'Descargar AIFF' : searching ? 'Buscando…' : 'Buscar'}
           </button>
+          {inputPlaylist?.single && (
+            <button
+              type="button"
+              onClick={() => { onOpenPlaylist?.(inputPlaylist.url); setQuery('') }}
+              className="flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line px-5 py-3 text-sm font-medium text-fg transition-colors hover:bg-line"
+            >
+              <ListMusic size={15} /> Cargar playlist
+            </button>
+          )}
+          {/* SoundCloud: la lista entera también se puede bajar de una vez. */}
+          {loadsPlaylist && inputPlaylist.source === 'soundcloud' && (
+            <button
+              type="button"
+              onClick={() => { downloadLink(query); setQuery('') }}
+              className="flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line px-5 py-3 text-sm font-medium text-fg transition-colors hover:bg-line"
+            >
+              <Download size={15} /> Descargar todo
+            </button>
+          )}
         </form>
         {message && (
           <div className="mt-3 flex items-start gap-2 text-sm">

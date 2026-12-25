@@ -11,6 +11,7 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 ### Buscar
 
 - **Spotify**: playlists, álbumes, artistas y canciones por enlace, o tus propias playlists iniciando sesión. Cada fuente se abre en su propia pestaña y conserva su progreso.
+- **Playlists de YouTube y SoundCloud**: pega el enlace y se abren como una playlist más, sin credenciales. Cada canción (o todas las seleccionadas) se busca en Soulseek o se baja directamente con `yt-dlp`.
 - **Importar lista (sin Spotify)**: pega una canción por línea (`Artista - Canción`) o carga un CSV exportado de otro servicio (Exportify, TuneMyMusic, Soundiiz…) con columnas de título y artista. Se abre como una playlist más y no necesita credenciales de Spotify.
 - **Soulseek directo**: búsqueda por texto sin pasar por Spotify; las pestañas se titulan con lo buscado.
 - **YouTube y SoundCloud**: para lo que no está en Soulseek: el mejor audio disponible, convertido a AIFF 16 bits · 44,1 kHz con tags y portada, listo para mixers y CDJ. La búsqueda en YouTube tarda 1-2 s (lee la página de resultados y solo recurre a `yt-dlp` si falla).
@@ -282,7 +283,7 @@ Flask sirve el build de `frontend/dist` y registra los blueprints de la API. El 
 - PowerShell.
 - `winget` (App Installer) para que los scripts instalen automáticamente Python 3.13 y Node.js si faltan; también pueden instalarse manualmente.
 - `git` para clonar el repositorio (opcional: se puede descargar como ZIP).
-- Opcional: Spotify Premium y una app de Spotify Developer para cargar enlaces y playlists de Spotify (Spotify exige Premium al dueño de la app). Sin Premium puedes importar listas (texto o CSV), buscar en Soulseek y usar YouTube, SoundCloud y Bandcamp.
+- Opcional: Spotify Premium y una app de Spotify Developer para cargar enlaces y playlists de Spotify (Spotify exige Premium al dueño de la app). Sin Premium puedes cargar playlists de YouTube y SoundCloud, importar listas (texto o CSV), buscar en Soulseek y usar YouTube, SoundCloud y Bandcamp.
 - Cuenta de Soulseek para realizar búsquedas y descargas.
 
 ## Workflow técnico
@@ -301,6 +302,7 @@ El backend distingue entre:
 - URL de álbum.
 - URL de artista.
 - URL de canción.
+- URL de playlist de YouTube o set de SoundCloud (`backend/external_playlist.py`).
 - Texto libre para buscar directamente en Soulseek.
 
 Para Spotify, el backend ejecuta `backend/spotify_to_csv.py` mediante `backend/spotify_service.py`. El resultado se normaliza como una lista de tracks con:

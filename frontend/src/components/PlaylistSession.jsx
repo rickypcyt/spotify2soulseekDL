@@ -11,6 +11,8 @@ import { fileStem } from '../utils/resultFormat'
 import { getSpotifyTrackId, matchesLibraryFile, trackIdentity } from '../utils/spotify'
 import { fetchSpotifyLinkName, loadPlaylistSnapshot, loadSearchCache, savePlaylistSnapshot } from '../utils/storage'
 import { isImportUrl } from '../utils/listImport'
+import { SOURCE_LABELS } from '../utils/externalPlaylist'
+import { externalJobs, isExternalJobActive, useExternalJobs } from '../utils/externalJobs'
 import { useDownloads } from '../hooks/useDownloads'
 import { usePreview } from '../hooks/usePreview'
 import { useSearches } from '../hooks/useSearches'
@@ -455,6 +457,52 @@ export default function PlaylistSession({
     if (notes) toast.info(`Se saltan ${notes}`)
   }
 
+  // ---- descarga directa con yt-dlp (playlists de YouTube y SoundCloud) ----
+  const allExternalJobs = useExternalJobs()
+  // Último trabajo de cada canción de esta playlist, por enlace.
+  const jobByUrl = useMemo(
+    () => new Map(allExternalJobs.filter((job) => job.track?.playlist_key === session.url).map((job) => [job.url, job])),
+    [allExternalJobs, session.url],
+  )
+  useEffect(() => externalJobs.onFinished((job) => {
+    if (job.status === 'done' && job.track?.playlist_key === session.url) markSavedToLibrary(job.track.track_key)
+  }), [session.url, markSavedToLibrary])
+  // Origen común de la lista, para el botón de descarga directa en bloque.
+  const directSource = SOURCE_LABELS[tracks.find((track) => track.source_url)?.source] || ''
+
+  const downloadDirect = async (indexes) => {
+    if (!downloadFolder) {
+      toast.error('Esta playlist no tiene nombre de carpeta: elige una antes de descargar')
+      return
+    }
+    for (const i of indexes) {
+      const track = tracks[i]
+      const job = jobByUrl.get(track?.source_url)
+      if (!track?.source_url || (job && isExternalJobActive(job))) continue
+      try {
+        await externalJobs.start(track.source, track.source_url, {
+          folder: downloadFolder,
+          title: [track.artists, track.track_name].filter(Boolean).join(' - '),
+          track: {
+            track_key: trackIdentity(track),
+            track_name: track.track_name,
+            artists: track.artists,
+            playlist_key: session.url,
+          },
+        })
+      } catch (err) {
+        toast.error(`No se pudo iniciar la descarga: ${err.message}`)
+        return
+      }
+    }
+  }
+
+  const downloadSelectedDirect = () => {
+    const indexes = [...selected].sort((a, b) => a - b).filter((i) => tracks[i] && !isTrackDone(tracks[i]))
+    if (indexes.length === 0) toast.info('Nada que descargar: las seleccionadas ya están descargadas o ignoradas')
+    else downloadDirect(indexes)
+  }
+
   // ---- revisión de descargas ----
   const reviewQueue = (() => {
     const pending = []
@@ -531,10 +579,10 @@ export default function PlaylistSession({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const libraryNames = useMemo(() => new Set(libraryStemList), [libraryStemKey])
 
-  // Clave en el índice de la biblioteca. Las listas importadas suelen venir sin enlace
-  // de Spotify: sus descargas se registran por artista y título.
+  // Clave en el índice de la biblioteca. Las listas importadas y las playlists de YouTube
+  // o SoundCloud vienen sin enlace de Spotify: se registran por artista y título.
   const libraryKey = (track) => getSpotifyTrackId(track.spotify_url)
-    || (isImportUrl(session.url) ? trackIdentity(track) : null)
+    || (session.provider !== 'soulseek' ? trackIdentity(track) : null)
 
   const isTrackDownloaded = (track) => {
     if (savedTrackKeys.has(trackIdentity(track))) return true
@@ -667,6 +715,10 @@ export default function PlaylistSession({
         onTogglePick={togglePick}
         onSelectAll={selectAll}
         onDownloadSelected={downloadSelected}
+        directSource={directSource}
+        jobByUrl={jobByUrl}
+        onDownloadSelectedDirect={downloadSelectedDirect}
+        onDownloadDirect={(i) => downloadDirect([i])}
         onAutoSearchAll={() => autoSearchAll(isTrackDone)}
         getTrackSearch={getTrackSearch}
         isTrackDownloaded={isTrackDownloaded}

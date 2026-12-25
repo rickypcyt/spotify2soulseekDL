@@ -1,11 +1,13 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Cloud, Copy, Disc, Eye, EyeOff, FolderOpen, RotateCcw, Search, Youtube } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, Cloud, Copy, Disc, Download, Eye, EyeOff, FolderOpen, RotateCcw, Search, Youtube } from 'lucide-react'
 import { Chip } from './ui'
 import SearchResults from './SearchResults'
 import SpotifyEmbed from './SpotifyEmbed'
 import AudioPlayer from './AudioPlayer'
 import FormatBadge from './FormatBadge'
 import { FONT_MONO, formatDuration } from '../constants'
+import { SOURCE_LABELS } from '../utils/externalPlaylist'
+import { externalJobs, isExternalJobActive } from '../utils/externalJobs'
 
 /** «A, B» → ["A", "B"]. Los CSV viejos (artistas unidos con espacio) quedan como uno solo. */
 function splitArtists(artists) {
@@ -127,6 +129,8 @@ function TrackCard({
   onToggleEmbed,
   onSearchSoulseek,
   onSearchExternal,  // ('youtube' | 'soundcloud' | 'bandcamp', texto) => abre la búsqueda en esa sección
+  externalJob,       // descarga con yt-dlp de esta canción, si la hay
+  onDownloadDirect,  // (índice) => bajarla de su origen (YouTube/SoundCloud) con yt-dlp
   layout = 'card',  // 'search': búsqueda directa en Soulseek, solo la búsqueda y la lista de resultados
 }) {
   const t = track
@@ -145,8 +149,9 @@ function TrackCard({
     })
   )
 
-  const hasDownloading = trackDownloads.some((download) => download.state === 'descargando')
-  const hasQueued = trackDownloads.some((download) => download.state === 'encolando')
+  const jobActive = Boolean(externalJob && isExternalJobActive(externalJob))
+  const hasDownloading = externalJob?.status === 'running' || trackDownloads.some((download) => download.state === 'descargando')
+  const hasQueued = externalJob?.status === 'queued' || trackDownloads.some((download) => download.state === 'encolando')
   const isSearching = Boolean(search && !search.raw?.isComplete)
   const hasNoResults = Boolean(search?.raw?.isComplete && (search?.raw?.results || []).length === 0)
 
@@ -322,6 +327,19 @@ function TrackCard({
         <span className="hidden sm:inline">Copiar</span>
       </button>
       {externalButtons(false)}
+      {t.source_url && !downloaded && (
+        <button
+          type="button"
+          onClick={() => onDownloadDirect(i)}
+          disabled={jobActive}
+          title={`Bajar de ${SOURCE_LABELS[t.source]} con yt-dlp, en AIFF`}
+          aria-label={`Bajar de ${SOURCE_LABELS[t.source]}`}
+          className="flex shrink-0 items-center gap-2 rounded-lg border border-line px-3.5 py-2.5 text-sm text-fg transition-colors hover:bg-line disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Download size={15} />
+          <span className="hidden 2xl:inline">{SOURCE_LABELS[t.source]}</span>
+        </button>
+      )}
       <button
         onClick={() => onSearchTrack(i, t.search_query)}
         className="flex shrink-0 items-center gap-2 rounded-lg bg-[#FFFFFF] px-4 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-fg"
@@ -365,6 +383,29 @@ function TrackCard({
           {download.state === 'error' && <Chip tone="coral">error · {download.error}</Chip>}
         </span>
       ))}
+    </div>
+  )
+
+  const jobChip = externalJob && !downloaded && (jobActive || externalJob.status === 'error') && (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {externalJob.status === 'error' ? (
+        <Chip tone="coral">error al bajar de {SOURCE_LABELS[externalJob.source]} · {String(externalJob.error).slice(0, 200)}</Chip>
+      ) : (
+        <>
+          <Chip tone={externalJob.status === 'queued' ? 'queued' : 'active'}>
+            {externalJob.status === 'queued'
+              ? `en cola · ${SOURCE_LABELS[externalJob.source]}`
+              : `bajando de ${SOURCE_LABELS[externalJob.source]} ${Math.round(externalJob.percent || 0)}%`}
+          </Chip>
+          <button
+            type="button"
+            onClick={() => externalJobs.cancel(externalJob.id)}
+            className="rounded border border-line px-2 py-1 text-[11px] text-muted transition-colors hover:text-fg"
+          >
+            cancelar
+          </button>
+        </>
+      )}
     </div>
   )
 
@@ -524,6 +565,7 @@ function TrackCard({
       )}
 
       {downloadChips}
+      {jobChip}
 
       {downloaded && !hasActivePreview && (
         <DownloadedFile

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { request } from '../api/client'
 import { activity } from './activity'
+import { SOURCE_LABELS } from './externalPlaylist'
 
 /**
  * Descargas de YouTube/SoundCloud: corren en el backend como trabajos en segundo
@@ -8,7 +9,6 @@ import { activity } from './activity'
  * sección y en el menú de actividad) aunque cambies de pestaña o recargues.
  */
 const POLL_MS = 1000
-const SOURCE_LABELS = { youtube: 'YouTube', soundcloud: 'SoundCloud' }
 
 let jobs = []
 let timer = null
@@ -64,11 +64,11 @@ async function refresh() {
 }
 
 export const externalJobs = {
-  async start(source, url, { folder = '', title = '' } = {}) {
+  async start(source, url, { folder = '', title = '', track } = {}) {
     const res = await request(`/api/${source}/download`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, folder, title }),
+      body: JSON.stringify({ url, folder, title, track }),
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok || !data.job) throw new Error(data.error || `Error ${res.status}`)

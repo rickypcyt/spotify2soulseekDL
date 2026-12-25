@@ -12,6 +12,7 @@ from flask import Blueprint, abort, jsonify, request
 
 from backend.audio_conversion import AudioConversionError
 from backend.audio_stream import serve_audio
+from backend.external_playlist import load_external_playlist, playlist_source
 from backend.fs_utils import safe_dirname, safe_join
 from backend.library_save import save_preview_file
 from backend.spotify_service import read_tracks, run_conversion
@@ -50,6 +51,13 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             state.logs.add("[web] Error: falta URL o texto")
             return jsonify({"error": "Pegá un link de Spotify o texto para buscar en Soulseek."}), 400
         try:
+            if provider == "spotify" and playlist_source(url):
+                state.logs.add(f"[web] Leyendo playlist: {url}")
+                playlist = load_external_playlist(url)
+                state.logs.add(f"[{playlist['source']}] {len(playlist['tracks'])} canción(es) cargadas")
+                return jsonify({
+                    "tracks": playlist["tracks"], "playlist_name": playlist["name"], "source": playlist["source"],
+                })
             try:
                 parse_spotify_id(url)
                 is_spotify_link = True

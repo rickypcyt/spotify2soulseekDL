@@ -33,6 +33,7 @@ import {
   saveSearchPreferences,
 } from './utils/storage'
 import { createImportUrl, isImportUrl } from './utils/listImport'
+import { isSoundcloudShortLink, parseExternalPlaylist } from './utils/externalPlaylist'
 import { useConfig } from './hooks/useConfig'
 import { useDiagnostics } from './hooks/useDiagnostics'
 import { useLibraryIndex } from './hooks/useLibraryIndex'
@@ -233,6 +234,13 @@ function App() {
     setImportOpen(false)
   }, [openPlaylist])
 
+  // Playlist pedida desde las secciones YouTube/SoundCloud: sus canciones se abren en una
+  // pestaña de playlist, donde cada una se busca en Soulseek o se baja con yt-dlp.
+  const openExternalPlaylist = useCallback((url, name = '') => {
+    openPlaylist(url, 'spotify', { name })
+    navigate(TAB_PATHS.spotify)
+  }, [openPlaylist, navigate])
+
   // Botones de artista/álbum en las tarjetas: abre una búsqueda en la sección Soulseek.
   const searchInSoulseek = useCallback((query) => {
     const text = String(query || '').trim()
@@ -380,6 +388,14 @@ function App() {
     event.preventDefault()
     if (!sessionProvider) return
     const text = (inputUrls[sessionProvider] || '').trim()
+    // Playlist de YouTube o SoundCloud: se carga como una de Spotify.
+    if (sessionProvider === 'spotify') {
+      const external = parseExternalPlaylist(text)
+      if (external || isSoundcloudShortLink(text)) {
+        openPlaylist(external?.url || text, 'spotify')
+        return
+      }
+    }
     // Spotify: un enlace carga la playlist; cualquier otro texto se busca en Soulseek.
     if (sessionProvider === 'spotify' && text && !isSpotifyLink(text)) {
       setInputFor('spotify', '')
@@ -740,6 +756,7 @@ function App() {
               source={source}
               active={activeTab === source}
               searchRequest={externalSearch[source]}
+              onOpenPlaylist={openExternalPlaylist}
               tabSlot={topTabSlot}
               onDownloadCompleted={fetchDiagnostics}
               localPlaylists={localPlaylists}

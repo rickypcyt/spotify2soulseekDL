@@ -46,7 +46,9 @@ class ExternalJobManager:
 
     # --- API pública -----------------------------------------------------
 
-    def start(self, source: str, url: str, folder: str = "", title: str = "") -> dict:
+    def start(self, source: str, url: str, folder: str = "", title: str = "", track: dict[str, str] | None = None) -> dict:
+        """``track``: datos de la canción si viene de una playlist abierta (track_key,
+        track_name, artists, playlist_key), para marcarla como descargada allí."""
         if source not in SOURCES:
             raise ValueError("Origen desconocido")
         job_id = uuid.uuid4().hex[:12]
@@ -56,6 +58,7 @@ class ExternalJobManager:
             "url": url,
             "title": title or url,
             "folder": folder.strip(),
+            "track": track or {},
             "status": "queued",  # queued | running | done | error | cancelled
             "stage": "queued",  # queued | download | convert | save
             "percent": 0.0,
@@ -145,7 +148,9 @@ class ExternalJobManager:
                     self._update(job_id, folder=folder)
                 if folder:
                     self._update(job_id, stage="save", percent=99.0)
-                    saved = [self._save(path, folder) for path in files]
+                    # Los datos de la canción solo valen para un tema suelto, no para una lista entera.
+                    track = job["track"] if len(files) == 1 else {}
+                    saved = [self._save(path, folder, track) for path in files]
                     if not os.path.isfile(output):
                         _remove_empty_dir(output)
                     self._finish(job_id, status="done", saved=saved)
@@ -167,9 +172,9 @@ class ExternalJobManager:
                 self._finish(job_id, status="error", error=str(exc) or exc.__class__.__name__)
                 self._state.logs.add(f"[{source}] error inesperado al descargar {url}: {exc}")
 
-    def _save(self, path: str, folder: str) -> str:
+    def _save(self, path: str, folder: str, track: dict[str, str]) -> str:
         # Igual que «guardar» desde la tarjeta temporal: los metadatos que dejó yt-dlp se conservan.
-        return save_preview_file(self._state, path, folder)
+        return save_preview_file(self._state, path, folder, **track)
 
     def _finish(self, job_id: str, **changes) -> None:
         if changes.get("status") == "done":

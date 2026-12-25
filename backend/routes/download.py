@@ -147,7 +147,12 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         folder = str(data.get("folder", "")).strip()
         if folder.replace("\\", "/").split("/")[0].lower() in ("temp", ".incomplete") or ".." in folder:
             return jsonify({"error": "Carpeta de destino no válida"}), 400
-        job = external_jobs.start(source, url, folder=folder, title=str(data.get("title", "")).strip())
+        raw_track = data.get("track")
+        track = {
+            key: str(raw_track.get(key) or "").strip()
+            for key in ("track_key", "track_name", "artists", "playlist_key")
+        } if isinstance(raw_track, dict) else None
+        job = external_jobs.start(source, url, folder=folder, title=str(data.get("title", "")).strip(), track=track)
         return jsonify({"ok": True, "job": job})
 
     @bp.route("/api/external/jobs")

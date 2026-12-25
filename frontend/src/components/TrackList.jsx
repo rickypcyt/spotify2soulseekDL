@@ -46,7 +46,7 @@ const CARD_HANDLERS = [
   'onToggleCollapsedSearch', 'onUpdateQuery', 'onCopy', 'onSearchTrack', 'onStartPreview',
   'onSavePreview', 'onQuickSavePreview', 'onDiscardPreview', 'onCancelPreview', 'onSaveSpotifyPreview',
   'storedFileStreamUrl', 'storedFileUrl', 'onCancelDownload', 'onEmbedCover', 'onRefreshSearch', 'onCancelSearch',
-  'onSearchSoulseek', 'onSearchExternal', 'onRevealFile',
+  'onSearchSoulseek', 'onSearchExternal', 'onRevealFile', 'onDownloadDirect',
 ]
 
 function useStableHandlers(props) {
@@ -74,6 +74,9 @@ export default function TrackList(props) {
   picks,
   onSelectAll,
   onDownloadSelected,
+  directSource = '',  // 'YouTube' | 'SoundCloud': la lista viene de ahí y se puede bajar con yt-dlp
+  jobByUrl,           // Map enlace -> descarga con yt-dlp
+  onDownloadSelectedDirect,
   onAutoSearchAll,
   getTrackSearch,
   isTrackDownloaded,
@@ -282,6 +285,8 @@ export default function TrackList(props) {
         onCancelSearch={handlers.onCancelSearch}
         onSearchSoulseek={props.onSearchSoulseek ? handlers.onSearchSoulseek : undefined}
         onSearchExternal={props.onSearchExternal ? handlers.onSearchExternal : undefined}
+        externalJob={t.source_url ? jobByUrl?.get(t.source_url) : undefined}
+        onDownloadDirect={handlers.onDownloadDirect}
         embedOpen={activeEmbedIndex === i}
         layout={layout}
         onToggleEmbed={toggleEmbed}
@@ -337,13 +342,23 @@ export default function TrackList(props) {
             disabled={selected.size === 0}
             className="rounded bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-surface transition-colors hover:bg-[#f0b25c] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            descargar seleccionadas
+            {directSource ? 'descargar de Soulseek' : 'descargar seleccionadas'}
           </button>
+          {directSource && (
+            <button
+              onClick={onDownloadSelectedDirect}
+              disabled={selected.size === 0}
+              title={`Bajar las seleccionadas de ${directSource} con yt-dlp, en AIFF`}
+              className="rounded bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-surface transition-colors hover:bg-[#f0b25c] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              descargar de {directSource}
+            </button>
+          )}
           <button
             onClick={onAutoSearchAll}
             className="rounded border border-[#FFFFFF]/40 bg-[#FFFFFF]/10 px-2.5 py-1 text-xs text-[#FFFFFF] transition-colors hover:bg-[#FFFFFF]/20"
           >
-            buscar todas
+            {directSource ? 'buscar todas en Soulseek' : 'buscar todas'}
           </button>
           <a href={apiUrl('/api/download/csv')}>
             <button className="rounded border border-line px-2.5 py-1 text-xs text-muted transition-colors hover:border-line-strong hover:text-fg">

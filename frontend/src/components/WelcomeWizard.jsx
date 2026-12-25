@@ -200,8 +200,8 @@ export default function WelcomeWizard({
               <h3 className="text-base font-medium text-fg">Conecta Spotify</h3>
               <p className="mt-3 rounded-lg border border-line bg-sunken px-3 py-2.5 text-xs leading-relaxed text-muted">
                 <strong className="text-fg">¿No tienes Spotify Premium?</strong> Spotify lo exige para crear la app.
-                Deja esto vacío y pulsa «Guardar y terminar»: podrás importar listas (texto o CSV), buscar en
-                Soulseek y descargar de YouTube y SoundCloud.
+                Deja esto vacío y pulsa «Guardar y terminar»: podrás cargar playlists de YouTube y SoundCloud,
+                importar listas (texto o CSV) y buscar en Soulseek.
               </p>
               <p className="mt-1 text-sm leading-relaxed text-muted">
                 Necesario para cargar tus playlists. Crea una app en el panel de desarrolladores de Spotify
