@@ -11,6 +11,7 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 ### Buscar
 
 - **Spotify**: playlists, álbumes, artistas y canciones por enlace, o tus propias playlists iniciando sesión. Cada fuente se abre en su propia pestaña y conserva su progreso.
+- **Importar lista (sin Spotify)**: pega una canción por línea (`Artista - Canción`) o carga un CSV exportado de otro servicio (Exportify, TuneMyMusic, Soundiiz…) con columnas de título y artista. Se abre como una playlist más y no necesita credenciales de Spotify.
 - **Soulseek directo**: búsqueda por texto sin pasar por Spotify; las pestañas se titulan con lo buscado.
 - **YouTube y SoundCloud**: para lo que no está en Soulseek: el mejor audio disponible, convertido a AIFF 16 bits · 44,1 kHz con tags y portada, listo para mixers y CDJ. La búsqueda en YouTube tarda 1-2 s (lee la página de resultados y solo recurre a `yt-dlp` si falla).
 - **Bandcamp**: busca temas y álbumes, escúchalos con el reproductor oficial de Bandcamp y ábrelos allí para comprarlos en calidad completa. Solo búsqueda y escucha: Bandcamp no permite la descarga automática.

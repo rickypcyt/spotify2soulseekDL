@@ -16,6 +16,7 @@ import { usePlayerState } from './player/usePlayer'
 import SettingsPanel from './components/SettingsPanel'
 import SoulseekAccountForm from './components/SoulseekAccountForm'
 import SourceInput from './components/SourceInput'
+import ImportListModal from './components/ImportListModal'
 import ExternalDownloadPanel from './components/ExternalDownloadPanel'
 import CoverPickerModal from './components/CoverPickerModal'
 import MetadataReviewModal from './components/MetadataReviewModal'
@@ -31,6 +32,7 @@ import {
   deletePlaylistSnapshot,
   saveSearchPreferences,
 } from './utils/storage'
+import { createImportUrl, isImportUrl } from './utils/listImport'
 import { useConfig } from './hooks/useConfig'
 import { useDiagnostics } from './hooks/useDiagnostics'
 import { useLibraryIndex } from './hooks/useLibraryIndex'
@@ -73,8 +75,10 @@ function App() {
   const [bootstrapped, setBootstrapped] = useState(false)
   // Texto del buscador de cada sección con pestañas (Spotify / Soulseek).
   const [inputUrls, setInputUrls] = useState({ spotify: '', soulseek: '' })
-  const setInputFor = useCallback((provider, value) => {
+  const setInputFor = useCallback((provider, rawValue) => {
     if (!provider) return
+    // El id interno de una lista importada no es algo que se pueda buscar: no se muestra.
+    const value = isImportUrl(rawValue) ? '' : rawValue
     setInputUrls((prev) => (prev[provider] === value ? prev : { ...prev, [provider]: value }))
   }, [])
   const [coverPicker, setCoverPicker] = useState(null)
@@ -122,7 +126,9 @@ function App() {
   }, [])
   const [tabRefreshTicks, setTabRefreshTicks] = useState({})
   const [sessionMeta, setSessionMeta] = useState({})
-  const [seededSnapshots] = useState({})
+  const [seededSnapshots, setSeededSnapshots] = useState({})
+  const [importOpen, setImportOpen] = useState(false)
+  const closeImport = useCallback(() => setImportOpen(false), [])
   const sessionHandlers = useRef({})
 
   // Cargar estado inicial desde SQLite (vía API) al montar
@@ -218,6 +224,14 @@ function App() {
     setActiveKeyFor(section, key)
     setInputFor(section, existing ? existing.url : target)
   }, [playlistTabs, setActiveKeyFor, setInputFor])
+
+  // Lista pegada o CSV: se abre como una playlist más, con las canciones ya puestas.
+  const importList = useCallback(({ name, tracks }) => {
+    const url = createImportUrl()
+    setSeededSnapshots((prev) => ({ ...prev, [playlistTabKey('spotify', url)]: { tracks, playlist_name: name } }))
+    openPlaylist(url, 'spotify', { name })
+    setImportOpen(false)
+  }, [openPlaylist])
 
   // Botones de artista/álbum en las tarjetas: abre una búsqueda en la sección Soulseek.
   const searchInSoulseek = useCallback((query) => {
@@ -691,6 +705,7 @@ function App() {
             loading={false}
             onSubmit={preview}
             onLoadSpotifyPlaylists={loadSpotifyPlaylists}
+            onImportList={() => setImportOpen(true)}
             spotifyAuthStatus={spotifyAuth.status}
             recommendProps={{
               pickMode,
@@ -702,6 +717,7 @@ function App() {
             }}
           />
         )}
+        {importOpen && <ImportListModal onClose={closeImport} onImport={importList} />}
         <PlaylistPicker
           open={playlistPickerOpen}
           playlists={spotifyPlaylists}

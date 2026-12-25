@@ -10,6 +10,7 @@ import { pickBest, rankResults } from '../utils/resultPicker'
 import { fileStem } from '../utils/resultFormat'
 import { getSpotifyTrackId, matchesLibraryFile, trackIdentity } from '../utils/spotify'
 import { fetchSpotifyLinkName, loadPlaylistSnapshot, loadSearchCache, savePlaylistSnapshot } from '../utils/storage'
+import { isImportUrl } from '../utils/listImport'
 import { useDownloads } from '../hooks/useDownloads'
 import { usePreview } from '../hooks/usePreview'
 import { useSearches } from '../hooks/useSearches'
@@ -114,6 +115,10 @@ export default function PlaylistSession({
   // ---- carga de la playlist desde el origen (Spotify / texto) ----
   const fetchPlaylist = useCallback(async () => {
     if (loading) return
+    if (isImportUrl(session.url)) {
+      setError('No se encontraron las canciones de esta lista importada. Cierra la pestaña y vuelve a importarla.')
+      return
+    }
     resetSearches()
     resetDownloads()
     setLoading(true)
@@ -526,9 +531,14 @@ export default function PlaylistSession({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const libraryNames = useMemo(() => new Set(libraryStemList), [libraryStemKey])
 
+  // Clave en el índice de la biblioteca. Las listas importadas suelen venir sin enlace
+  // de Spotify: sus descargas se registran por artista y título.
+  const libraryKey = (track) => getSpotifyTrackId(track.spotify_url)
+    || (isImportUrl(session.url) ? trackIdentity(track) : null)
+
   const isTrackDownloaded = (track) => {
     if (savedTrackKeys.has(trackIdentity(track))) return true
-    const trackKey = getSpotifyTrackId(track.spotify_url)
+    const trackKey = libraryKey(track)
     if (!trackKey) return false
     if (libraryIndex?.[trackKey]) return true
     if (diagnostics?.library_index?.[trackKey]) return true
@@ -545,7 +555,7 @@ export default function PlaylistSession({
     [diagnostics],
   )
   const getDownloadedFile = (track) => {
-    const trackKey = getSpotifyTrackId(track.spotify_url)
+    const trackKey = libraryKey(track)
     const indexed = trackKey && (libraryIndex?.[trackKey]?.path || diagnostics?.library_index?.[trackKey]?.path)
     if (indexed && (libraryPaths.size === 0 || libraryPaths.has(indexed))) return indexed
     return (diagnostics?.downloads || [])

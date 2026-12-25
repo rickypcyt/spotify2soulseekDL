@@ -1,4 +1,4 @@
-import { ListMusic, Search } from 'lucide-react'
+import { FileUp, ListMusic, Search } from 'lucide-react'
 import { FONT_MONO } from '../constants'
 import RecommendConfig from './RecommendConfig'
 
@@ -11,6 +11,7 @@ export default function SourceInput({
   loading,
   onSubmit,
   onLoadSpotifyPlaylists,
+  onImportList,
   spotifyAuthStatus,
   recommendProps,
 }) {
@@ -50,6 +51,17 @@ export default function SourceInput({
             Mis playlists
           </button>
         )}
+        {isSpotify && (
+          <button
+            type="button"
+            onClick={onImportList}
+            title="Pegar una lista de canciones o cargar un CSV, sin Spotify"
+            className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line px-5 py-3 text-sm font-medium text-fg transition-colors hover:bg-line"
+          >
+            <FileUp size={16} />
+            Importar lista
+          </button>
+        )}
         <input
           type="text"
           value={url}
@@ -67,7 +79,7 @@ export default function SourceInput({
 
       {isSpotify && !spotifyReady && (
         <p className="mt-3 text-xs text-muted">
-          Para elegir entre tus playlists, conecta Spotify desde Configuración. También puedes pegar el enlace de cualquier playlist.
+          Para elegir entre tus playlists, conecta Spotify desde Configuración. Sin Spotify, usa «Importar lista» para pegar tus canciones o cargar un CSV.
         </p>
       )}
 

@@ -25,6 +25,9 @@ export function matchesLibraryFile(track, file) {
 }
 
 export function trackIdentity(track) {
+  // Títulos sin letras latinas (japonés, cirílico…) quedan vacíos al normalizar: se usa el
+  // texto original para que no compartan todos la misma clave.
+  const part = (value) => normalizeSearchText(value) || String(value || '').trim().toLowerCase()
   return getSpotifyTrackId(track.spotify_url)
-    || `${normalizeSearchText(track.artists)}:${normalizeSearchText(track.track_name)}`
+    || `${part(track.artists)}:${part(track.track_name)}`
 }

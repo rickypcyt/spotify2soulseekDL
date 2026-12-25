@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useConfirm } from './ConfirmDialog.jsx'
 import HScroll from './HScroll'
+import { isImportUrl } from '../utils/listImport'
 import { LoaderCircle, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 
 const FONT_MONO = "'IBM Plex Mono', 'SFMono-Regular', Menlo, monospace"
@@ -80,7 +81,7 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
               event.stopPropagation()
               onClose(tab.key)
             }}
-            title={tab.url}
+            title={isImportUrl(tab.url) ? label : tab.url}
           >
             {busy
               ? <LoaderCircle size={15} className="shrink-0 animate-spin text-accent" />
@@ -95,18 +96,21 @@ export default function PlaylistTabBar({ tabs, activeKey, meta = {}, onSelect, o
                 {info.trackCount}
               </span>
             )}
-            <button
-              type="button"
-              title="Refrescar playlist"
-              aria-label={`Refrescar ${label}`}
-              onClick={(event) => {
-                event.stopPropagation()
-                onRefresh(tab.key)
-              }}
-              className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-line-strong hover:text-[#FFFFFF]"
-            >
-              <RefreshCw size={14} />
-            </button>
+            {/* Una lista importada no tiene origen desde el que refrescarse. */}
+            {!isImportUrl(tab.url) && (
+              <button
+                type="button"
+                title="Refrescar playlist"
+                aria-label={`Refrescar ${label}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onRefresh(tab.key)
+                }}
+                className="btn-icon flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-line-strong hover:text-[#FFFFFF]"
+              >
+                <RefreshCw size={14} />
+              </button>
+            )}
             <button
               type="button"
               title="Cerrar pestaña"
