@@ -198,14 +198,14 @@ export default function WelcomeWizard({
           {stepId === 'spotify' && (
             <div>
               <h3 className="text-base font-medium text-fg">Conecta Spotify</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted">
-                Necesario para cargar tus playlists. Crea una app en el panel de desarrolladores de Spotify
-                y registra esta Redirect URI:
-              </p>
               <p className="mt-3 rounded-lg border border-line bg-sunken px-3 py-2.5 text-xs leading-relaxed text-muted">
                 <strong className="text-fg">¿No tienes Spotify Premium?</strong> Spotify lo exige para crear la app.
                 Deja esto vacío y pulsa «Guardar y terminar»: podrás importar listas (texto o CSV), buscar en
                 Soulseek y descargar de YouTube y SoundCloud.
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
+                Necesario para cargar tus playlists. Crea una app en el panel de desarrolladores de Spotify
+                y registra esta Redirect URI:
               </p>
               <div className="mt-3 flex items-stretch gap-2">
                 <code className="flex min-w-0 flex-1 items-center truncate rounded-lg border border-line bg-sunken px-3 text-xs text-fg">
