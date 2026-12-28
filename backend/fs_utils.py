@@ -26,6 +26,12 @@ def safe_dirname(name: str) -> str:
     return name.strip(" .") or "sin_nombre"
 
 
+def safe_folder_path(path: str) -> str:
+    """Carpeta de la biblioteca, quizá dentro de otra («House/Deep»): sanea cada nivel."""
+    parts = [part.strip(" .") for part in re.split(r"[\\/]+", path or "")]
+    return "/".join(safe_dirname(part) for part in parts if part) or "sin_nombre"
+
+
 def safe_join(base: str, relative: str) -> str:
     """Resolve ``relative`` under ``base`` and reject paths escaping ``base``."""
     base_path = os.path.abspath(base)

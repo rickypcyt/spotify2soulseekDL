@@ -34,7 +34,7 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 
 ### Biblioteca para DJs
 
-- **Playlists como carpetas**: crear, renombrar, reordenar, borrar y mover pistas; los archivos siguen siendo archivos normales.
+- **Playlists como carpetas**, también unas dentro de otras: crear, renombrar, reordenar, borrar y mover pistas; los archivos siguen siendo archivos normales.
 - **Reproductor integrado**: barra estilo Spotify con shuffle; play directo desde la portada de cada playlist. Si mueves o renombras la canción que suena, sigue sonando sin cortes.
 - **Onda con colores por frecuencia**: encima del reproductor, a todo el ancho, al estilo RGB de los programas de DJ (rojo graves, verde medios, azul agudos). Clic o arrastre para saltar. Se analiza en segundo plano (FFT en un Web Worker) sin cortar la música, y se guarda en la base de datos: cada canción se analiza una sola vez.
 - **Mixer de dos decks**: carga pistas desde la biblioteca en dos decks con EQ de 3 bandas, volumen, crossfader, cue, sincronía de BPM y ondas completa y con zoom.

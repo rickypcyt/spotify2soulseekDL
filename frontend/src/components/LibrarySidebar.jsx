@@ -1,4 +1,4 @@
-import { ChevronRight, Clock3, Folder, FolderPlus, Inbox, Library, ListMusic, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { Check, ChevronRight, Clock3, Folder, FolderPlus, Inbox, Library, ListMusic, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { FONT_MONO, getFolderStats, isLibraryFileDrag, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
@@ -30,14 +30,15 @@ function firstPlayable(node) {
   return null
 }
 
-function Thumb({ srcs, icon: Icon, accent }) {
+function Thumb({ srcs, icon: Icon, accent, small = false }) {
+  const size = small ? 'h-7 w-7' : 'h-10 w-10'
   return (
     <FallbackImage
       srcs={srcs}
-      className="h-10 w-10 shrink-0 rounded-md object-cover"
+      className={`${size} shrink-0 rounded-md object-cover`}
       fallback={(
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-line ${accent ? 'text-accent' : 'text-muted'}`} aria-hidden="true">
-          <Icon size={18} strokeWidth={1.8} />
+        <span className={`flex ${size} shrink-0 items-center justify-center rounded-md bg-line ${accent ? 'text-accent' : 'text-muted'}`} aria-hidden="true">
+          <Icon size={small ? 15 : 18} strokeWidth={1.8} />
         </span>
       )}
     />
@@ -51,9 +52,7 @@ export default function LibrarySidebar({
   coverFor,
   readOnly = false,
   onDropFiles,
-  newFolderName,
-  onNewFolderNameChange,
-  onCreateFolder,
+  onCreateFolder, // (ruta) => Promise<bool>
   onRenameFolder,
   onDeleteFolder,
   tempCount = null, // null = sin playlist de temporales (vista de solo lectura)
@@ -63,7 +62,7 @@ export default function LibrarySidebar({
   const player = usePlayerState()
   const [expanded, setExpanded] = useState(readExpanded)
   const [dragOverKey, setDragOverKey] = useState(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(null) // { parent: '' | ruta de la carpeta madre, name }
   const [editing, setEditing] = useState(null) // { path, value }
   const navRef = useRef(null)
   useKeepScroll(navRef)
@@ -82,14 +81,14 @@ export default function LibrarySidebar({
   const toggle = (key) => setExpandedPersist((set) => (set.has(key) ? (set.delete(key), set) : set.add(key)))
 
   const startCreate = (parent = '') => {
-    onNewFolderNameChange(parent ? `${parent}/` : '')
-    setCreating(true)
+    setCreating({ parent, name: '' })
     if (parent) setExpandedPersist((set) => set.add(parent))
   }
-  const submitCreate = () => {
-    if (!newFolderName.trim()) return
-    onCreateFolder()
-    setCreating(false)
+  const submitCreate = async () => {
+    const name = creating.name.trim()
+    if (!name) return
+    // Si falla se queda abierto, con el nombre escrito.
+    if (await onCreateFolder(creating.parent ? `${creating.parent}/${name}` : name)) setCreating(null)
   }
 
   const startRename = (path) => setEditing({ path, value: path.split('/').pop() })
@@ -143,12 +142,42 @@ export default function LibrarySidebar({
     }`
   }
 
+  const createForm = creating && (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        submitCreate()
+      }}
+      className="flex items-center gap-2 p-1.5"
+    >
+      <input
+        autoFocus
+        value={creating.name}
+        onChange={(event) => setCreating((current) => ({ ...current, name: event.target.value }))}
+        onKeyDown={(event) => event.key === 'Escape' && setCreating(null)}
+        placeholder={creating.parent ? `Dentro de ${creating.parent.split('/').pop()}` : 'Nombre de la playlist o carpeta'}
+        aria-label={creating.parent ? `Nombre de la nueva carpeta dentro de ${creating.parent}` : 'Nombre de la nueva playlist o carpeta'}
+        className="min-w-0 flex-1 rounded-md border border-line bg-sunken px-2.5 py-1.5 text-sm text-fg placeholder-dim outline-none focus:border-accent/70"
+      />
+      <button
+        type="submit"
+        disabled={!creating.name.trim()}
+        aria-label="Crear"
+        title="Crear"
+        className="btn-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-md !p-0 text-accent hover:bg-line disabled:opacity-40"
+      >
+        <Check size={16} />
+      </button>
+    </form>
+  )
+
   const renderFolder = (path, depth) => {
     const node = nodeAt(tree, path)
     if (!node) return null
     const name = path.split('/').pop()
     const children = Object.keys(node.folders).sort((a, b) => a.localeCompare(b))
     const hasChildren = children.length > 0
+    const indent = `${0.375 + depth * 0.7}rem`
     const isOpen = expanded.has(path)
     const stats = getFolderStats(node)
     const coverSrcs = playlistCoverCandidates(node, coverFor)
@@ -166,7 +195,7 @@ export default function LibrarySidebar({
         <div
           {...dropProps(path)}
           className={itemClass(path)}
-          style={depth ? { paddingLeft: `${0.375 + depth * 0.9}rem` } : undefined}
+          style={{ paddingLeft: indent }}
         >
           {editing?.path === path ? (
             <input
@@ -188,7 +217,7 @@ export default function LibrarySidebar({
           ) : (
             <>
             <span className="relative shrink-0">
-              <Thumb srcs={coverSrcs} icon={hasChildren ? Folder : ListMusic} accent />
+              <Thumb srcs={coverSrcs} icon={hasChildren ? Folder : ListMusic} accent small={depth > 0} />
               {first && (
                 <button
                   type="button"
@@ -200,12 +229,16 @@ export default function LibrarySidebar({
                   }`}
                 >
                   {playingHere
-                    ? <Pause size={18} fill="currentColor" strokeWidth={0} />
-                    : <Play size={18} fill="currentColor" strokeWidth={0} className="translate-x-px" />}
+                    ? <Pause size={depth ? 14 : 18} fill="currentColor" strokeWidth={0} />
+                    : <Play size={depth ? 14 : 18} fill="currentColor" strokeWidth={0} className="translate-x-px" />}
                 </button>
               )}
             </span>
-            <button type="button" onClick={() => onSelect(path)} className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
+            <button type="button" onClick={() => {
+                onSelect(path)
+                if (hasChildren) setExpandedPersist((set) => set.add(path))
+              }}
+              className="btn-icon flex min-w-0 flex-1 items-center gap-2.5 !p-0 text-left">
               <span className="min-w-0 flex-1">
                 <span className={`block truncate text-sm ${selectedKey === path ? 'font-semibold text-accent' : 'text-fg'}`} title={path}>{name}</span>
                 <span className="block truncate text-[11px] text-muted" style={{ fontFamily: FONT_MONO }}>
@@ -225,22 +258,37 @@ export default function LibrarySidebar({
               <ChevronRight size={15} className={`transition-transform ${isOpen ? 'rotate-90' : ''}`} />
             </button>
           )}
-          {!readOnly && !editing && (
-            <span className="flex shrink-0 items-center">
-              {onDeleteFolder && (
-                <button
-                  type="button"
-                  onClick={() => onDeleteFolder(path, !isEmpty)}
-                  title={isEmpty ? 'Eliminar playlist vacía' : 'Eliminar playlist y todo su contenido'}
-                  aria-label={`Eliminar la playlist ${name}`}
-                  className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-red-300"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </span>
-          )}
         </div>
+        {/* Acciones de la carpeta abierta: debajo, para no robarle sitio al nombre. */}
+        {selectedKey === path && !readOnly && !editing && (
+          <div className="flex items-center justify-end gap-1 py-1">
+            {onCreateFolder && (
+              <button
+                type="button"
+                onClick={() => startCreate(path)}
+                title={`Nueva carpeta dentro de ${name}`}
+                aria-label={`Nueva carpeta dentro de ${name}`}
+                className="btn-icon flex h-7 items-center gap-1.5 rounded-md !px-1.5 !py-0 text-xs text-muted hover:text-fg"
+              >
+                <FolderPlus size={14} /> Nueva dentro
+              </button>
+            )}
+            {onDeleteFolder && (
+              <button
+                type="button"
+                onClick={() => onDeleteFolder(path, !isEmpty)}
+                title={isEmpty ? 'Eliminar playlist vacía' : 'Eliminar playlist y todo su contenido'}
+                aria-label={`Eliminar la playlist ${name}`}
+                className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-red-300"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
+          </div>
+        )}
+        {creating?.parent === path && (
+          createForm
+        )}
         {hasChildren && isOpen && (
           <ul className="mt-0.5 space-y-0.5">
             {children.map((child) => renderFolder(`${path}/${child}`, depth + 1))}
@@ -262,7 +310,7 @@ export default function LibrarySidebar({
         {!readOnly && (
           <button
             type="button"
-            onClick={() => (creating ? setCreating(false) : startCreate(''))}
+            onClick={() => (creating?.parent === '' ? setCreating(null) : startCreate(''))}
             title="Nueva playlist"
             aria-label="Nueva playlist"
             className="btn-icon flex h-8 w-8 items-center justify-center rounded-full !p-0 text-muted transition-colors hover:bg-line hover:text-fg"
@@ -272,32 +320,7 @@ export default function LibrarySidebar({
         )}
       </div>
 
-      {creating && !readOnly && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            submitCreate()
-          }}
-          className="flex items-center gap-2 border-b border-line p-2.5"
-        >
-          <input
-            autoFocus
-            value={newFolderName}
-            onChange={(event) => onNewFolderNameChange(event.target.value)}
-            onKeyDown={(event) => event.key === 'Escape' && setCreating(false)}
-            placeholder="Nombre de la playlist"
-            aria-label="Nombre de la nueva playlist (usa / para anidar)"
-            className="min-w-0 flex-1 rounded-md border border-line bg-sunken px-2.5 py-1.5 text-sm text-fg placeholder-dim outline-none focus:border-accent/70"
-          />
-          <button
-            type="submit"
-            disabled={!newFolderName.trim()}
-            className="rounded-md bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-surface disabled:opacity-50"
-          >
-            Crear
-          </button>
-        </form>
-      )}
+      {creating?.parent === '' && !readOnly && <div className="border-b border-line px-1">{createForm}</div>}
 
       <nav ref={navRef} className="min-h-0 flex-1 overflow-y-auto p-1.5" aria-label="Playlists y carpetas">
         <ul className="space-y-0.5">

@@ -245,7 +245,8 @@ export default function PlaylistSession({
 
   // ---- guardado rápido: carpeta destino de esta playlist ----
   const quickSaveFolder = currentPlaylistName
-    ? (folderOverrides[currentPlaylistName] || currentPlaylistName)
+    ? // En una ruta «/» separa carpetas; en el nombre de una playlist, no.
+      (folderOverrides[currentPlaylistName] || currentPlaylistName.replace(/[\\/]/g, '_'))
     : ''
   // Si ya hay en la biblioteca una playlist con ese nombre (sin distinguir
   // mayúsculas), las descargas van ahí en vez de crear una carpeta nueva.

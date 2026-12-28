@@ -13,7 +13,6 @@ const movedPath = (path, folder) => {
 
 export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
   const confirm = useConfirm()
-  const [newLibraryFolderName, setNewLibraryFolderName] = useState('')
   const [dragOverLibraryFolder, setDragOverLibraryFolder] = useState(null)
 
   // Borrado optimista: los archivos salen de la lista al instante; el servidor
@@ -192,21 +191,21 @@ export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
   // Borrado múltiple: una confirmación, un refresco.
   const deleteLibraryFiles = deletePaths
 
-  const createLibraryFolder = useCallback(async () => {
-    const folderName = newLibraryFolderName.trim()
-    if (!folderName) return
+  /** ``folderName`` puede ser una ruta («House/Deep»): se crea dentro de la otra. Devuelve si se creó. */
+  const createLibraryFolder = useCallback(async (folderName) => {
     try {
       await requestJson('/api/library/folder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ folder_name: folderName }),
       })
-      setNewLibraryFolderName('')
       await fetchDiagnostics()
+      return true
     } catch (err) {
       toast.error('No se pudo crear la carpeta: ' + err.message)
+      return false
     }
-  }, [newLibraryFolderName, fetchDiagnostics])
+  }, [fetchDiagnostics])
 
   const renameLibraryFolder = useCallback(async (folderName, newName) => {
     const name = newName.trim()
@@ -242,8 +241,6 @@ export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
   }, [fetchDiagnostics])
 
   return {
-    newLibraryFolderName,
-    setNewLibraryFolderName,
     dragOverLibraryFolder,
     setDragOverLibraryFolder,
     deleteItem,

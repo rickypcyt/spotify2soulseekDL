@@ -6,7 +6,7 @@ import os
 from typing import TYPE_CHECKING
 
 from backend.database import record_completed_download
-from backend.fs_utils import move_file_with_retry, remove_file_with_retry, safe_dirname
+from backend.fs_utils import move_file_with_retry, remove_file_with_retry, safe_dirname, safe_folder_path
 
 if TYPE_CHECKING:
     from backend.runtime import RuntimeState
@@ -24,9 +24,10 @@ def save_preview_file(
     playlist_key: str = "",
     source: dict | None = None,
 ) -> str:
-    """Mueve ``preview_file`` a ``<biblioteca>/<folder_name>/``, lo registra y lo
+    """Mueve ``preview_file`` a ``<biblioteca>/<folder_name>/`` (admite subcarpetas), lo registra y lo
     etiqueta. Devuelve la ruta relativa a la biblioteca."""
-    folder = safe_dirname(folder_name or state.library.playlist_name())
+    # El nombre de una playlist es un solo nivel: su «/» no crea subcarpetas.
+    folder = safe_folder_path(folder_name or safe_dirname(state.library.playlist_name()))
     target_dir = os.path.join(state.current_downloads_dir, folder)
     os.makedirs(target_dir, exist_ok=True)
     destination = os.path.join(target_dir, os.path.basename(preview_file))

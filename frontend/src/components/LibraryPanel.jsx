@@ -77,8 +77,6 @@ function allFolderPaths(node, prefix = '') {
 }
 
 export default function LibraryPanel({
-  newLibraryFolderName,
-  onNewFolderNameChange,
   onCreateFolder,
   onRenameFolder,
   onDeleteFolder,
@@ -759,8 +757,6 @@ export default function LibraryPanel({
                 onSelect={openView}
                 coverFor={coverFor}
                 onDropFiles={dropFiles}
-                newFolderName={newLibraryFolderName}
-                onNewFolderNameChange={onNewFolderNameChange}
                 onCreateFolder={onCreateFolder}
                 onRenameFolder={onRenameFolder}
                 onDeleteFolder={onDeleteFolder}

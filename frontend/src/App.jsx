@@ -200,7 +200,6 @@ function App() {
   const { spotifyAuth, startSpotifyAuth } = useSpotifyAuth()
 
   const {
-    newLibraryFolderName, setNewLibraryFolderName,
     deleteItem, cleanupAll, cancelTransfer, saveTemporaryPreviewToLibrary, moveLibraryFile, moveLibraryFiles, deleteLibraryFiles, renameLibraryFile, createLibraryFolder, renameLibraryFolder, deleteLibraryFolder,
   } = useLibraryOps({ fetchDiagnostics, patchDiagnostics })
 
@@ -610,10 +609,11 @@ function App() {
   // Nombres (sin extensión) de la biblioteca: marcan en las carpetas lo ya descargado.
   const libraryStemKey = libraryFiles.map((file) => fileStem(file.path)).filter(Boolean).join('|')
   const libraryNames = useMemo(() => new Set(libraryStemKey ? libraryStemKey.split('|') : []), [libraryStemKey])
+  // Todas las carpetas de la biblioteca, también las que están dentro de otras («House/Deep»).
   const localPlaylistNames = [...new Set([
     ...libraryFolders,
-    ...libraryFiles.map((file) => file.path),
-  ].map((path) => String(path).split('/').filter(Boolean)[0]).filter((name) => name && !['temp', '.incomplete'].includes(name.toLowerCase())))].sort((a, b) => a.localeCompare(b))
+    ...libraryFiles.map((file) => file.path.split('/').slice(0, -1).join('/')),
+  ].filter((path) => path && !['temp', '.incomplete'].includes(path.split('/')[0].toLowerCase())))].sort((a, b) => a.localeCompare(b))
   // Misma referencia mientras no cambien los nombres: el diagnóstico se refresca a menudo
   // y un array nuevo obligaría a repintar todas las tarjetas de canciones.
   const localPlaylistsKey = localPlaylistNames.join('\n')
@@ -858,8 +858,6 @@ function App() {
           <div className={activeTab !== 'library' ? 'hidden' : fixedView ? 'flex min-h-0 flex-1 flex-col' : 'min-w-0 grid grid-cols-1 gap-4'}>
             <div className={activeTab === 'library' ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'hidden'}>
               <LibraryPanel
-                newLibraryFolderName={newLibraryFolderName}
-                onNewFolderNameChange={setNewLibraryFolderName}
                 onCreateFolder={createLibraryFolder}
                 onRenameFolder={renameLibraryFolder}
                 onDeleteFolder={deleteLibraryFolder}

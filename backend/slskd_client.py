@@ -22,7 +22,7 @@ from urllib.parse import quote
 import requests
 
 from backend.database import record_completed_download
-from backend.fs_utils import safe_dirname
+from backend.fs_utils import safe_dirname, safe_folder_path
 from backend.paths import data_dir
 
 if TYPE_CHECKING:
@@ -1014,13 +1014,13 @@ class SlskdClient:
         latest_abs = os.path.abspath(latest)
         previews_abs = os.path.abspath(self.state.previews_dir)
         pending_folder = self.pending_folders.get(download_key)
-        folder_name = requested_folder or pending_folder or playlist_name or DEFAULT_DOWNLOAD_FOLDER
+        folder_name = requested_folder or pending_folder or (playlist_name and safe_dirname(playlist_name)) or DEFAULT_DOWNLOAD_FOLDER
         try:
             is_in_previews = os.path.commonpath([latest_abs, previews_abs]) == previews_abs
         except ValueError:
             is_in_previews = False
         if is_in_previews and folder_name:
-            target_dir = os.path.join(self.state.current_downloads_dir, safe_dirname(folder_name))
+            target_dir = os.path.join(self.state.current_downloads_dir, safe_folder_path(folder_name))
             self.state.logs.add(f"[library] destino de descarga: {target_dir}")
             os.makedirs(target_dir, exist_ok=True)
             dest = os.path.join(target_dir, base)

@@ -169,7 +169,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
     def api_save_preview():
         data = request.get_json() or {}
         rel = str(data.get("path", "")).strip()
-        folder_name = str(data.get("folder_name", "")).strip() or state.library.playlist_name()
+        folder_name = str(data.get("folder_name", "")).strip() or safe_dirname(state.library.playlist_name())
         playlist_key = str(data.get("playlist_key", "")).strip()
         track_key = str(data.get("track_key", "")).strip()
         track_name = str(data.get("track_name", "")).strip()
@@ -206,7 +206,7 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
             )
             if saved_path:
                 state.moved.record_file("previews", rel, saved_path)
-            return jsonify({"ok": True, "path": saved_path, "folder": safe_dirname(folder_name)})
+            return jsonify({"ok": True, "path": saved_path, "folder": os.path.dirname(saved_path)})
         except Exception as exc:
             state.logs.add(f"[library] error al guardar preview: {exc}")
             return jsonify({"error": str(exc)}), 500

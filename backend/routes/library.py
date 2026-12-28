@@ -16,6 +16,7 @@ from backend.fs_utils import (
     move_file_with_retry,
     remove_file_with_retry,
     safe_dirname,
+    safe_folder_path,
     safe_join,
     trash_with_retry,
 )
@@ -481,13 +482,15 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         if not folder_name:
             return jsonify({"error": "Falta el nombre de la carpeta"}), 400
         try:
-            folder = safe_join(state.current_downloads_dir, folder_name)
+            safe_join(state.current_downloads_dir, folder_name)
         except ValueError:
             return jsonify({"error": "Nombre de carpeta inválido"}), 400
+        folder_name = safe_folder_path(folder_name)
+        folder = safe_join(state.current_downloads_dir, folder_name)
         try:
             os.makedirs(folder, exist_ok=True)
             state.logs.add(f"[library] carpeta creada: {folder_name}")
-            return jsonify({"ok": True, "folder": folder_name.replace("\\", "/")})
+            return jsonify({"ok": True, "folder": folder_name})
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
 

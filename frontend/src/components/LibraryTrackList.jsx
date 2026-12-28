@@ -470,7 +470,14 @@ export default function LibraryTrackList({
         <Cover srcs={headerCovers} size={112} className="shadow-[0_10px_30px_rgba(0,0,0,0.45)]" />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium uppercase tracking-wide text-muted">
-            {kind}{parentPath && <span className="normal-case tracking-normal"> · {parentPath}</span>}
+            {kind}{parentPath && (
+              <span className="normal-case tracking-normal">
+                {' · '}
+                <button type="button" onClick={() => onOpenChild(parentPath)} title={`Volver a ${parentPath}`} className="btn-icon !p-0 hover:text-fg hover:underline">
+                  {parentPath}
+                </button>
+              </span>
+            )}
           </p>
           {titleDraft ? (
             <h2 className="mt-1 text-2xl font-bold text-fg sm:text-3xl">
@@ -565,7 +572,7 @@ export default function LibraryTrackList({
       </header>
 
       <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-auto [&>*]:shrink-0">
-        {/* Subplaylists de una carpeta */}
+        {/* Carpetas dentro de esta */}
         {childKeys.length > 0 && (
           <div className="sticky left-0 flex w-full flex-wrap gap-2 border-b border-line p-4">
             {childKeys.map((key) => (
@@ -584,7 +591,7 @@ export default function LibraryTrackList({
         {files.length === 0 ? (
           <div className="sticky left-0 flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-muted">
             <ListMusic size={28} className="text-dim" />
-            {search ? 'Nada coincide con la búsqueda.' : isTemp ? 'No hay archivos temporales. Aquí aparecen las previews y descargas que aún no has guardado en una playlist.' : readOnly ? 'No hay audio aquí.' : 'Esta lista está vacía. Arrastra canciones a su nombre en el panel izquierdo.'}
+            {search ? 'Nada coincide con la búsqueda.' : isTemp ? 'No hay archivos temporales. Aquí aparecen las previews y descargas que aún no has guardado en una playlist.' : readOnly ? 'No hay audio aquí.' : childKeys.length ? 'No hay canciones sueltas en esta carpeta: abre una de las de arriba.' : 'Esta lista está vacía. Arrastra canciones a su nombre en el panel izquierdo.'}
           </div>
         ) : (
           <div role="grid" aria-label={`Canciones de ${labelForKey(viewKey)}`} aria-multiselectable="true" style={{ minWidth: tableWidth, fontSize: density.font }}>

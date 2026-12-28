@@ -84,7 +84,7 @@ export default function PlaylistSelectModal({
               autoFocus
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder={allowCreate ? 'Buscar o escribir una carpeta nueva…' : 'Buscar carpeta…'}
+              placeholder={allowCreate ? 'Buscar o crear (usa / para una dentro de otra)…' : 'Buscar carpeta…'}
               className="input-bare min-w-0 flex-1 bg-transparent text-sm text-fg placeholder-dim outline-none"
             />
             {search && (
