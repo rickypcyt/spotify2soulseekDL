@@ -207,6 +207,7 @@ export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
     }
   }, [fetchDiagnostics])
 
+  /** Renombra o mueve: ``newName`` es la ruta completa («Deep» → «House/Deep»). */
   const renameLibraryFolder = useCallback(async (folderName, newName) => {
     const name = newName.trim()
     if (!name || name === folderName) return
@@ -219,7 +220,7 @@ export function useLibraryOps({ fetchDiagnostics, patchDiagnostics }) {
       emitFolderMoved(cleanFolder(folderName.replace(/\\/g, '/')), data?.folder || cleanFolder(name.replace(/\\/g, '/')))
       await fetchDiagnostics()
     } catch (err) {
-      toast.error('No se pudo renombrar la playlist: ' + err.message)
+      toast.error('No se pudo mover o renombrar la carpeta: ' + err.message)
     }
   }, [fetchDiagnostics])
 

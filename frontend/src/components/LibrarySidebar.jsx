@@ -1,9 +1,10 @@
-import { Check, ChevronRight, Clock3, Folder, FolderPlus, Inbox, Library, ListMusic, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { FONT_MONO, getFolderStats, isLibraryFileDrag, isPlayableFile } from '../constants'
+import { Check, ChevronRight, Clock3, Folder, FolderInput, FolderPlus, Inbox, Library, ListMusic, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { FOLDER_DRAG_TYPE, FONT_MONO, getFolderStats, isLibraryFileDrag, isPlayableFile } from '../constants'
 import { usePlayerState } from '../player/usePlayer'
+import { FOLDER_MOVED_EVENT } from '../player/fileMoves'
 import { useKeepScroll } from '../hooks/useKeepScroll'
-import { ALL_KEY, ROOT_KEY, TEMP_KEY, dropTargetForKey, keyOfFile, nodeAt, playlistCoverCandidates, playlistOf, readDraggedFiles } from '../utils/libraryView'
+import { ALL_KEY, ROOT_KEY, TEMP_KEY, canMoveFolder, dropTargetForKey, keyOfFile, nodeAt, playlistCoverCandidates, playlistOf, readDraggedFiles } from '../utils/libraryView'
 import FallbackImage from './FallbackImage'
 
 const EXPANDED_KEY = 'soulseek.library.expanded'
@@ -54,6 +55,8 @@ export default function LibrarySidebar({
   onDropFiles,
   onCreateFolder, // (ruta) => Promise<bool>
   onRenameFolder,
+  onMoveFolder, // (ruta, carpeta destino; '' = fuera de cualquier carpeta)
+  onMoveFolderRequest, // (ruta) => abre el selector de destino
   onDeleteFolder,
   tempCount = null, // null = sin playlist de temporales (vista de solo lectura)
   onCleanupTemp,
@@ -62,6 +65,8 @@ export default function LibrarySidebar({
   const player = usePlayerState()
   const [expanded, setExpanded] = useState(readExpanded)
   const [dragOverKey, setDragOverKey] = useState(null)
+  // Carpeta que se arrastra: durante el arrastre el navegador no deja leer sus datos.
+  const [draggedFolder, setDraggedFolder] = useState(null)
   const [creating, setCreating] = useState(null) // { parent: '' | ruta de la carpeta madre, name }
   const [editing, setEditing] = useState(null) // { path, value }
   const navRef = useRef(null)
@@ -78,6 +83,17 @@ export default function LibrarySidebar({
       return next
     })
   }
+  // Una carpeta movida o renombrada sigue abierta, y se ve dónde ha ido a parar.
+  useEffect(() => {
+    const follow = ({ detail: { from, to } }) => setExpandedPersist((set) => {
+      const next = new Set([...set].map((key) => (key === from || key.startsWith(`${from}/`) ? to + key.slice(from.length) : key)))
+      const parts = to.split('/').slice(0, -1)
+      parts.forEach((_, index) => next.add(parts.slice(0, index + 1).join('/')))
+      return next
+    })
+    window.addEventListener(FOLDER_MOVED_EVENT, follow)
+    return () => window.removeEventListener(FOLDER_MOVED_EVENT, follow)
+  }, [])
   const toggle = (key) => setExpandedPersist((set) => (set.has(key) ? (set.delete(key), set) : set.add(key)))
 
   const startCreate = (parent = '') => {
@@ -105,14 +121,15 @@ export default function LibrarySidebar({
   const dropProps = (key) => {
     const target = dropTargetForKey(key)
     if (readOnly || target === null) return {}
+    const accepts = (event) => (draggedFolder ? canMoveFolder(draggedFolder, target) : isLibraryFileDrag(event))
     return {
       onDragEnter: (event) => {
-        if (!isLibraryFileDrag(event)) return
+        if (!accepts(event)) return
         event.preventDefault()
         setDragOverKey(key)
       },
       onDragOver: (event) => {
-        if (!isLibraryFileDrag(event)) return
+        if (!accepts(event)) return
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
         if (dragOverKey !== key) setDragOverKey(key)
@@ -123,6 +140,11 @@ export default function LibrarySidebar({
       onDrop: (event) => {
         event.preventDefault()
         setDragOverKey(null)
+        if (draggedFolder) {
+          setDraggedFolder(null)
+          if (accepts(event)) onMoveFolder(draggedFolder, target)
+          return
+        }
         // Se ignoran las canciones de la biblioteca que ya están en esa playlist.
         const files = readDraggedFiles(event).filter((file) => file.dir !== 'downloads' || keyOfFile(file.path) !== key)
         if (files.length) onDropFiles(files, target)
@@ -194,7 +216,17 @@ export default function LibrarySidebar({
       <li key={path}>
         <div
           {...dropProps(path)}
-          className={itemClass(path)}
+          draggable={Boolean(onMoveFolder) && !readOnly && !editing}
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData(FOLDER_DRAG_TYPE, path)
+            setDraggedFolder(path)
+          }}
+          onDragEnd={() => {
+            setDraggedFolder(null)
+            setDragOverKey(null)
+          }}
+          className={`${itemClass(path)} ${draggedFolder === path ? 'opacity-50' : ''}`}
           style={{ paddingLeft: indent }}
         >
           {editing?.path === path ? (
@@ -270,7 +302,18 @@ export default function LibrarySidebar({
                 aria-label={`Nueva carpeta dentro de ${name}`}
                 className="btn-icon flex h-7 items-center gap-1.5 rounded-md !px-1.5 !py-0 text-xs text-muted hover:text-fg"
               >
-                <FolderPlus size={14} /> Nueva dentro
+                <FolderPlus size={14} /> Nueva
+              </button>
+            )}
+            {onMoveFolderRequest && (
+              <button
+                type="button"
+                onClick={() => onMoveFolderRequest(path)}
+                title={`Mover ${name} a otra carpeta o sacarla de la suya`}
+                aria-label={`Mover la carpeta ${name}`}
+                className="btn-icon flex h-7 w-7 items-center justify-center rounded-md !p-0 text-muted hover:text-fg"
+              >
+                <FolderInput size={14} />
               </button>
             )}
             {onDeleteFolder && (
@@ -303,9 +346,15 @@ export default function LibrarySidebar({
 
   return (
     <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
+      {/* Soltar aquí deja la carpeta o las canciones fuera de cualquier carpeta. */}
+      <div
+        {...dropProps(ROOT_KEY)}
+        className={`flex items-center justify-between gap-2 border-b border-line px-3 py-2.5 transition-colors ${
+          dragOverKey === ROOT_KEY ? 'bg-accent/15 ring-2 ring-inset ring-accent/60' : draggedFolder?.includes('/') ? 'bg-accent/5' : ''
+        }`}
+      >
         <span className="flex items-center gap-2 text-sm font-semibold text-fg">
-          <Library size={17} className="text-muted" /> Tu biblioteca
+          <Library size={17} className="shrink-0 text-muted" /> {draggedFolder?.includes('/') ? 'Sacar aquí' : 'Tu biblioteca'}
         </span>
         {!readOnly && (
           <button

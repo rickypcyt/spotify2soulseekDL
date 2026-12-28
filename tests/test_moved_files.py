@@ -28,3 +28,12 @@ def test_move_back_does_not_loop():
     moved.record_file("downloads", "A/x.mp3", "B/x.mp3")
     moved.record_file("downloads", "B/x.mp3", "A/x.mp3")
     assert moved.resolve("downloads", "A/x.mp3") in {"A/x.mp3", "B/x.mp3"}
+
+
+def test_folder_moved_in_and_out_is_still_found():
+    moved = MovedFiles()
+    moved.record_folder("Deep", "House/Deep")
+    moved.record_folder("House/Deep", "Techno/Deep")
+    moved.record_folder("Techno/Deep", "Deep")
+    assert moved.resolve("downloads", "House/Deep/a.mp3") == "Deep/a.mp3"
+    assert moved.resolve("downloads", "Techno/Deep/a.mp3") == "Deep/a.mp3"

@@ -34,6 +34,7 @@ import {
 } from './utils/storage'
 import { createImportUrl, isImportUrl } from './utils/listImport'
 import { isSoundcloudShortLink, parseExternalPlaylist } from './utils/externalPlaylist'
+import { FOLDER_MOVED_EVENT } from './player/fileMoves'
 import { useConfig } from './hooks/useConfig'
 import { useDiagnostics } from './hooks/useDiagnostics'
 import { useLibraryIndex } from './hooks/useLibraryIndex'
@@ -591,6 +592,21 @@ function App() {
     fetchDiagnostics()
     return data
   }, [fetchDiagnostics])
+
+  // Al mover o renombrar una carpeta, las playlists que descargaban en ella siguen haciéndolo.
+  useEffect(() => {
+    const follow = ({ detail: { from, to } }) => setFolderOverrides((current) => {
+      const next = Object.fromEntries(Object.entries(current).map(([name, folder]) => [
+        name, folder === from || folder.startsWith(`${from}/`) ? to + folder.slice(from.length) : folder,
+      ]))
+      // Sin carpeta elegida a mano, una playlist usa la que tiene su nombre.
+      if (!from.includes('/') && !next[from]) next[from] = to
+      try { localStorage.setItem('playlist_folder_overrides', JSON.stringify(next)) } catch {}
+      return next
+    })
+    window.addEventListener(FOLDER_MOVED_EVENT, follow)
+    return () => window.removeEventListener(FOLDER_MOVED_EVENT, follow)
+  }, [])
 
   const rememberFolderOverride = (playlistName, folder) => {
     setFolderOverrides((current) => {

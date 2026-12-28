@@ -47,6 +47,14 @@ class MovedFiles:
         if not old or not new or old.lower() == new.lower():
             return
         with self._lock:
+            # Si vuelve a un sitio donde ya estuvo, aquel aviso caduca: seguirlo sería dar vueltas.
+            place, seen = new.lower(), set()
+            while place in self._folders and place not in seen:
+                seen.add(place)
+                place = self._folders[place].lower()
+                if place == old.lower():
+                    self._folders.pop(new.lower())
+                    break
             self._folders.pop(old.lower(), None)
             self._folders[old.lower()] = new
             while len(self._folders) > _LIMIT:

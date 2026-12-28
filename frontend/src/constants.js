@@ -8,6 +8,8 @@ export const PREVIEW_PAGE_SIZE = 12
 
 // ---- drag & drop ---------------------------------------------------------
 export const FILE_DRAG_TYPE = 'application/x-soulseek-file'
+// Una carpeta de la biblioteca arrastrada desde el lateral.
+export const FOLDER_DRAG_TYPE = 'application/x-soulseek-folder'
 export const MIXER_DRAG_TYPE = 'application/x-mixer-track'
 
 export function isLibraryFileDrag(event) {

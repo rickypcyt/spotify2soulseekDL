@@ -44,3 +44,29 @@ def test_save_into_nested_folder_but_playlist_name_is_one_level(tmp_path, monkey
         preview.write_bytes(b"x")
         assert save_preview_file(state, str(preview), folder) == expected
         assert (tmp_path / "lib" / expected).is_file()
+
+
+def test_move_folder_into_another_and_back_out(tmp_path, monkeypatch):
+    (tmp_path / "data").mkdir()
+    app, state = create_app(RuntimeState(BackendSettings.from_environment(script_dir=tmp_path)))
+    library = tmp_path / "lib"
+    (library / "Deep" / "sub").mkdir(parents=True)
+    (library / "Deep" / "sub" / "a.mp3").write_bytes(b"x")
+    (library / "House").mkdir()
+    monkeypatch.setattr(state, "current_downloads_dir", str(library))
+    moves = []
+    monkeypatch.setattr(state.library, "move_path", lambda old, new: moves.append((old, new)))
+    client = app.test_client()
+
+    def move(source, target):
+        return client.post("/api/library/folder/rename", json={"folder_name": source, "new_name": target})
+
+    assert move("Deep", "House/Deep").get_json() == {"ok": True, "folder": "House/Deep"}
+    assert (library / "House" / "Deep" / "sub" / "a.mp3").is_file()
+    assert move("House", "House/Deep/House").status_code == 400
+    assert move("House/Deep", "Deep").get_json() == {"ok": True, "folder": "Deep"}
+    assert (library / "Deep" / "sub" / "a.mp3").is_file()
+    assert moves == [("Deep", "House/Deep"), ("House/Deep", "Deep")]
+    # Nunca se mezcla con otra carpeta del mismo nombre.
+    (library / "House" / "Deep").mkdir()
+    assert move("Deep", "House/Deep").status_code == 409

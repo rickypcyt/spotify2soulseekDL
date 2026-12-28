@@ -81,6 +81,13 @@ export function labelForKey(key) {
   return key.split('/').pop()
 }
 
+/** ¿Se puede meter la carpeta ``path`` en ``target`` ('' = fuera de cualquier carpeta)?
+ *  No en sí misma, ni en una de las suyas, ni donde ya está. */
+export function canMoveFolder(path, target) {
+  const parent = path.split('/').slice(0, -1).join('/')
+  return target !== parent && target !== path && !target.startsWith(`${path}/`)
+}
+
 /** Destino de carpeta al soltar sobre un elemento ('' = sin playlist; null = no admite). */
 export function dropTargetForKey(key) {
   if (key === ALL_KEY || key === TEMP_KEY) return null

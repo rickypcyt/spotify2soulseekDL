@@ -17,7 +17,7 @@ import { normalizeSearchText } from '../utils/spotify'
 import { usePlayerState } from '../player/usePlayer'
 import { FOLDER_MOVED_EVENT } from '../player/fileMoves'
 import { FONT_MONO, buildFolderTree } from '../constants'
-import { ALL_KEY, ROOT_KEY, TEMP_KEY, TEMP_PLAYLIST, TEMP_SOURCE, childFolders, collectFiles, filesForKey, keyOfFile, labelForKey, nodeAt } from '../utils/libraryView'
+import { ALL_KEY, ROOT_KEY, TEMP_KEY, TEMP_PLAYLIST, TEMP_SOURCE, canMoveFolder, childFolders, collectFiles, filesForKey, keyOfFile, labelForKey, nodeAt } from '../utils/libraryView'
 import { readSort, saveSort, sortFiles } from '../utils/libraryColumns'
 
 const VIEW_KEY = 'soulseek.library.view'
@@ -138,6 +138,7 @@ export default function LibraryPanel({
   const [activePath, setActivePath] = useState(null)
   // Detalles de la canción: modal que se abre con el botón «Detalles».
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [folderToMove, setFolderToMove] = useState(null) // ruta de la carpeta que se va a mover
   const [moveRequest, setMoveRequest] = useState(null) // { dir, paths }
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
   const sidebarWidthRef = useRef(sidebarWidth)
@@ -544,6 +545,12 @@ export default function LibraryPanel({
     />
   )
 
+  // Mover una carpeta entera: a otra carpeta o, con target vacío, fuera de la suya.
+  const moveFolder = (path, target) => {
+    const name = path.split('/').pop()
+    onRenameFolder(path, target ? `${target}/${name}` : name)
+  }
+
   const movePaths = moveRequest?.paths || null
   const moveCandidates = !moveRequest
     ? []
@@ -759,6 +766,8 @@ export default function LibraryPanel({
                 onDropFiles={dropFiles}
                 onCreateFolder={onCreateFolder}
                 onRenameFolder={onRenameFolder}
+                onMoveFolder={moveFolder}
+                onMoveFolderRequest={setFolderToMove}
                 onDeleteFolder={onDeleteFolder}
                 tempCount={hasTemp ? tempFiles.length : null}
                 onCleanupTemp={temporalesProps?.onCleanupAll}
@@ -836,6 +845,21 @@ export default function LibraryPanel({
         document.body,
       )}
 
+      <PlaylistSelectModal
+        open={Boolean(folderToMove)}
+        playlists={folderToMove ? folderPaths.filter((path) => canMoveFolder(folderToMove, path)) : []}
+        title="Mover carpeta"
+        subtitle={folderToMove || ''}
+        allowCreate
+        allowEmpty={Boolean(folderToMove?.includes('/'))}
+        emptyLabel="Sacar de su carpeta"
+        onClose={() => setFolderToMove(null)}
+        onSelect={(target) => {
+          setFolderToMove(null)
+          if (canMoveFolder(folderToMove, target || '')) moveFolder(folderToMove, target || '')
+          else toast.error('No se puede mover una carpeta dentro de sí misma')
+        }}
+      />
       <PlaylistSelectModal
         open={Boolean(moveRequest)}
         playlists={moveCandidates}
