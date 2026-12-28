@@ -200,6 +200,9 @@ def test_search_prefs_defaults_and_roundtrip(path):
         "pickMode": "quality",
         "formatPref": "any",
         "formatFilters": ["mp3", "wav", "aiff", "flac"],
+        "minBitrate": 0,
     }
-    db.save_search_prefs("speed", "flac", ["flac"], path)
-    assert db.load_search_prefs(path) == {"pickMode": "speed", "formatPref": "flac", "formatFilters": ["flac"]}
+    db.save_search_prefs("speed", "flac", ["flac"], path, min_bitrate=256)
+    assert db.load_search_prefs(path) == {
+        "pickMode": "speed", "formatPref": "flac", "formatFilters": ["flac"], "minBitrate": 256,
+    }

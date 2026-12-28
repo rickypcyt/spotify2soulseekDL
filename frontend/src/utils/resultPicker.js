@@ -1,4 +1,4 @@
-const LOSSLESS = ['flac', 'wav', 'alac', 'aiff', 'ape']
+const LOSSLESS = ['flac', 'wav', 'alac', 'aiff', 'aif', 'ape', 'wv']
 
 function normalizeText(value) {
   return String(value || '')
@@ -14,6 +14,20 @@ export function extOf(result) {
   if (extension) return extension
   const match = (result.filename || '').toLowerCase().match(/\.([a-z0-9]+)$/)
   return match ? match[1] : ''
+}
+
+/** kbps del archivo: los que declara o, si no los da, los que salen de tamaño y duración. null: no se sabe. */
+export function kbpsOf(result) {
+  const declared = Number(result.bitrate) || 0
+  if (declared > 0) return Math.round(declared / 1000)
+  const size = Number(result.size) || 0
+  const seconds = Number(result.length) || 0
+  return size > 0 && seconds > 0 ? Math.round((size * 8) / seconds / 1000) : null
+}
+
+/** ¿Llega al mínimo de kbps? Sin pérdida siempre; con kbps desconocidos, no se puede asegurar: no. */
+export function meetsMinBitrate(result, minKbps) {
+  return !minKbps || LOSSLESS.includes(extOf(result)) || (kbpsOf(result) || 0) >= minKbps
 }
 
 /**
@@ -93,7 +107,7 @@ export function pickFastest(results, presences = {}, formatPref = 'any', observe
 }
 
 function preferenceComparator(results, mode = 'quality') {
-  const bitrate = (result) => Number(result.bitrate) || 0
+  const bitrate = (result) => kbpsOf(result) || 0
   const speed = (result) => Number(result.speed) || 0
   const length = (result) => Number(result.length) || 0
   const size = (result) => Number(result.size) || 0
@@ -114,15 +128,14 @@ function preferenceComparator(results, mode = 'quality') {
   return comparators[mode] || comparators.quality
 }
 
-export function rankResults(results, query = '', mode = 'quality', formatPref = 'any', allowedFormats = null) {
+export function rankResults(results, query = '', mode = 'quality', formatPref = 'any', allowedFormats = null, minKbps = 0) {
   if (!Array.isArray(results)) return []
 
   const normalizedFormats = Array.isArray(allowedFormats)
     ? new Set(allowedFormats.map((format) => String(format).toLowerCase()))
     : null
-  const formatResults = normalizedFormats && normalizedFormats.size > 0
-    ? results.filter((result) => normalizedFormats.has(extOf(result)))
-    : results
+  const formatResults = results.filter((result) =>
+    (!normalizedFormats?.size || normalizedFormats.has(extOf(result))) && meetsMinBitrate(result, minKbps))
   const queryText = normalizeText(query)
   const queryTokens = queryText.split(' ').filter((token) => token.length > 1)
   const unique = new Map()
@@ -167,7 +180,7 @@ export function pickBest(results, mode = 'quality', formatPref = 'any', allowedF
 /** Nivel de calidad: 2 sin pérdida, 1 con pérdida a 320 kbps o más, 0 el resto. */
 function qualityClass(result) {
   if (LOSSLESS.includes(extOf(result))) return 2
-  return (Number(result.bitrate) || 0) >= 320 ? 1 : 0
+  return (kbpsOf(result) || 0) >= 320 ? 1 : 0
 }
 
 /**

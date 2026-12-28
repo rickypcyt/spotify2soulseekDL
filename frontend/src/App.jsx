@@ -113,6 +113,7 @@ function App() {
   const [completedTransfersOpen, setCompletedTransfersOpen] = useState(false)
   const [pickMode, setPickMode] = useState('quality')
   const [formatPref, setFormatPref] = useState('any')
+  const [minBitrate, setMinBitrate] = useState(0) // kbps; 0 = sin mínimo
   const [formatFilters, setFormatFilters] = useState(['mp3', 'wav', 'aiff', 'flac'])
   const [welcomeDismissed, setWelcomeDismissed] = useState(
     () => localStorage.getItem('welcome_dismissed') === '1'
@@ -169,6 +170,7 @@ function App() {
       setPickMode(prefs.pickMode)
       setFormatPref(prefs.formatPref)
       setFormatFilters(prefs.formatFilters)
+      setMinBitrate(prefs.minBitrate)
       setBootstrapped(true)
     })()
     return () => { cancelled = true }
@@ -380,8 +382,8 @@ function App() {
   // ---- effects ----
   useEffect(() => {
     if (!bootstrapped) return
-    saveSearchPreferences(pickMode, formatPref, formatFilters)
-  }, [bootstrapped, pickMode, formatPref, formatFilters])
+    saveSearchPreferences(pickMode, formatPref, formatFilters, minBitrate)
+  }, [bootstrapped, pickMode, formatPref, formatFilters, minBitrate])
 
   // ---- playlist loading / picking ----
   const preview = (event) => {
@@ -730,6 +732,8 @@ function App() {
               onFormatPrefChange: setFormatPref,
               formatFilters,
               onFormatFiltersChange: setFormatFilters,
+              minBitrate,
+              onMinBitrateChange: setMinBitrate,
             }}
           />
         )}
@@ -838,6 +842,7 @@ function App() {
                 pickMode={pickMode}
                 formatPref={formatPref}
                 formatFilters={formatFilters}
+                minBitrate={minBitrate}
                 saveTemporaryPreviewToLibrary={saveTemporaryPreviewToLibrary}
                 embedCoverInFile={embedCoverInFile}
                 storedFileUrl={storedFileUrl}

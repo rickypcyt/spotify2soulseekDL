@@ -68,6 +68,7 @@ export default function TrackList(props) {
   layout = 'card',  // 'search': búsqueda directa en Soulseek (una sola «pista», lista completa)
   localPlaylists,
   formatFilters,
+  minBitrate,
   libraryNames,
   loading,
   selected,
@@ -243,6 +244,7 @@ export default function TrackList(props) {
         index={i}
         localPlaylists={localPlaylists}
         formatFilters={formatFilters}
+        minBitrate={minBitrate}
         libraryNames={libraryNames}
         selected={selected.has(i)}
         onToggleSelect={handlers.onToggleSelect}

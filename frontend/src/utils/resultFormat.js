@@ -1,5 +1,5 @@
 import { formatSpeed } from '../constants'
-import { extOf } from './resultPicker'
+import { extOf, kbpsOf } from './resultPicker'
 
 /** «45s», «3m 20s», «1h 5m»: tiempo restante estimado (null si no se sabe). */
 export function formatEta(seconds) {
@@ -64,7 +64,7 @@ export function spotifyGuessFor(fullName) {
 
 export function qualityTier(res) {
   const ext = extOf(res)
-  const kbps = res.bitrate ? Math.round(res.bitrate / 1000) : null
+  const kbps = kbpsOf(res)
   if (LOSSLESS_EXTS.has(ext)) {
     const depth = res.bitDepth || res.bit_depth
     const rate = res.sampleRate || res.sample_rate

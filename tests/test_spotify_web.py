@@ -38,6 +38,24 @@ def test_completed_search_uses_is_complete_flag():
     assert result["status"] == "completed"
 
 
+def test_search_results_carry_audio_quality():
+    from backend.slskd_client import SlskdClient
+
+    # Campos tal como los da slskd: bitRate en kbps, y solo en formatos con pérdida.
+    results = SlskdClient.normalize_search({
+        "id": "search-1",
+        "isComplete": True,
+        "responses": [{"username": "u", "files": [
+            {"filename": "a.mp3", "size": 1, "bitRate": 128, "length": 200},
+            {"filename": "b.flac", "size": 1, "bitDepth": 16, "sampleRate": 44100, "length": 200},
+        ]}],
+    })["results"]
+
+    assert results[0]["bitrate"] == 128000
+    assert results[1]["bitrate"] is None
+    assert (results[1]["bitDepth"], results[1]["sampleRate"]) == (16, 44100)
+
+
 def test_transfer_error_detects_offline_user():
     from backend.slskd_client import SlskdClient
 

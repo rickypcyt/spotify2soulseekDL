@@ -185,7 +185,13 @@ def create_blueprint(state: RuntimeState) -> Blueprint:
         pick_mode = data.get("pickMode", "quality")
         format_pref = data.get("formatPref", "any")
         format_filters = data.get("formatFilters")
-        save_search_prefs(pick_mode, format_pref, format_filters if isinstance(format_filters, list) else None)
+        min_bitrate = data.get("minBitrate")
+        save_search_prefs(
+            pick_mode,
+            format_pref,
+            format_filters if isinstance(format_filters, list) else None,
+            min_bitrate=min_bitrate if isinstance(min_bitrate, int) and 0 <= min_bitrate <= 320 else 0,
+        )
         return jsonify({"ok": True})
 
     return bp

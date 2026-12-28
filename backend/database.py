@@ -250,6 +250,11 @@ def _migration_5_waveforms(connection: sqlite3.Connection) -> None:
     connection.execute("CREATE INDEX IF NOT EXISTS idx_waveforms_used_at ON waveforms(used_at)")
 
 
+def _migration_6_min_bitrate(connection: sqlite3.Connection) -> None:
+    # Mínimo de kbps para los resultados de Soulseek (0 = sin mínimo).
+    _add_column(connection, "search_preferences", "min_bitrate", "INTEGER NOT NULL DEFAULT 0")
+
+
 # Para cambiar el esquema, añade una función al final; nunca edites ni reordenes las existentes.
 _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migration_1_baseline,
@@ -257,6 +262,7 @@ _MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _migration_3_drop_last_playlist,
     _migration_4_track_sources,
     _migration_5_waveforms,
+    _migration_6_min_bitrate,
 ]
 SCHEMA_VERSION = len(_MIGRATIONS)
 
@@ -976,9 +982,11 @@ DEFAULT_FORMAT_FILTERS = ["mp3", "wav", "aiff", "flac"]
 
 def load_search_prefs(db_path: Path = DB_PATH) -> dict[str, Any]:
     with _connect(db_path) as connection:
-        row = connection.execute("SELECT pick_mode, format_pref, format_filters FROM search_preferences WHERE id = 1").fetchone()
+        row = connection.execute(
+            "SELECT pick_mode, format_pref, format_filters, min_bitrate FROM search_preferences WHERE id = 1"
+        ).fetchone()
     if not row:
-        return {"pickMode": "quality", "formatPref": "any", "formatFilters": list(DEFAULT_FORMAT_FILTERS)}
+        return {"pickMode": "quality", "formatPref": "any", "formatFilters": list(DEFAULT_FORMAT_FILTERS), "minBitrate": 0}
     try:
         format_filters = json.loads(row["format_filters"] or "[]")
     except (TypeError, json.JSONDecodeError):
@@ -987,6 +995,7 @@ def load_search_prefs(db_path: Path = DB_PATH) -> dict[str, Any]:
         "pickMode": row["pick_mode"],
         "formatPref": row["format_pref"],
         "formatFilters": format_filters,
+        "minBitrate": row["min_bitrate"],
     }
 
 
@@ -995,11 +1004,13 @@ def save_search_prefs(
     format_pref: str,
     format_filters: list[str] | None = None,
     db_path: Path = DB_PATH,
+    *,
+    min_bitrate: int = 0,
 ) -> None:
     filters = format_filters if format_filters is not None else DEFAULT_FORMAT_FILTERS
     with _connect(db_path) as connection:
         connection.execute(
-            "INSERT INTO search_preferences(id, pick_mode, format_pref, format_filters, updated_at) VALUES (1, ?, ?, ?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET pick_mode=excluded.pick_mode, format_pref=excluded.format_pref, format_filters=excluded.format_filters, updated_at=excluded.updated_at",
-            (pick_mode, format_pref, json.dumps(filters), _now()),
+            "INSERT INTO search_preferences(id, pick_mode, format_pref, format_filters, min_bitrate, updated_at) VALUES (1, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET pick_mode=excluded.pick_mode, format_pref=excluded.format_pref, format_filters=excluded.format_filters, min_bitrate=excluded.min_bitrate, updated_at=excluded.updated_at",
+            (pick_mode, format_pref, json.dumps(filters), min_bitrate, _now()),
         )

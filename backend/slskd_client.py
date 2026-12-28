@@ -562,7 +562,10 @@ class SlskdClient:
                     "username": username,
                     "filename": f.get("filename") or f.get("name") or f.get("path"),
                     "size": f.get("size"),
-                    "bitrate": f.get("bitrate"),
+                    # slskd da kbps (bitRate); la interfaz espera bps. Sin pérdida no trae bitRate.
+                    "bitrate": (f.get("bitRate") or 0) * 1000 or None,
+                    "bitDepth": f.get("bitDepth"),
+                    "sampleRate": f.get("sampleRate"),
                     "length": f.get("length"),
                     "extension": f.get("extension"),
                     "speed": upload_speed,

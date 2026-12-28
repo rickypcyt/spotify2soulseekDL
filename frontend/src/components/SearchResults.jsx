@@ -12,7 +12,7 @@ import SearchActions from './SearchActions'
 import FolderBrowserModal from './FolderBrowserModal'
 import FormatBadge, { formatColor, formatTextColor } from './FormatBadge'
 import { FONT_MONO, RESULTS_PER_TRACK, formatResultDuration, formatSize, formatSpeed } from '../constants'
-import { extOf, observedQueuesFrom, pickBest, pickBestQuality, pickFastTopQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
+import { extOf, kbpsOf, meetsMinBitrate, observedQueuesFrom, pickBest, pickBestQuality, pickFastTopQuality, pickFastest, rankResults, sourceAvailability } from '../utils/resultPicker'
 import { fileStem, formatEta, previewHint, previewStatusLabel, qualityTier, remoteDirectoryOf, splitPath } from '../utils/resultFormat'
 
 // Vista de página (búsqueda directa en Soulseek): cuántas filas se pintan de una vez.
@@ -30,7 +30,7 @@ const PAGE_SORTS = [
 ]
 
 const PAGE_COMPARATORS = {
-  quality: (a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0) || (Number(b.size) || 0) - (Number(a.size) || 0),
+  quality: (a, b) => (kbpsOf(b) || 0) - (kbpsOf(a) || 0) || (Number(b.size) || 0) - (Number(a.size) || 0),
   size: (a, b) => (Number(b.size) || 0) - (Number(a.size) || 0),
   speed: (a, b) => (Number(b.speed) || 0) - (Number(a.speed) || 0),
   user: (a, b) => String(a.username || '').localeCompare(String(b.username || ''), undefined, { sensitivity: 'base' }),
@@ -53,6 +53,7 @@ export default function SearchResults({
   onTogglePick,      // (key, bestKey) => marca/desmarca un resultado para la descarga
   localPlaylists = [],
   formatFilters = [],
+  minBitrate = 0,    // kbps; los resultados con pérdida por debajo no se muestran
   libraryNames,
   previews = {},
   onStartPreview,
@@ -75,9 +76,16 @@ export default function SearchResults({
   const rankFilters = page ? null : formatFilters
   // Ordenar miles de resultados es caro: solo cuando cambian ellos o las preferencias.
   const allResults = useMemo(
-    () => rankResults(rawResults || [], s.query, pickMode, formatPref, rankFilters),
-    [rawResults, s.query, pickMode, formatPref, rankFilters],
+    () => rankResults(rawResults || [], s.query, pickMode, formatPref, rankFilters, minBitrate),
+    [rawResults, s.query, pickMode, formatPref, rankFilters, minBitrate],
   )
+  const lowBitrateCount = useMemo(
+    () => (minBitrate ? (rawResults || []).filter((res) => !meetsMinBitrate(res, minBitrate)).length : 0),
+    [rawResults, minBitrate],
+  )
+  const lowBitrateNote = lowBitrateCount > 0
+    ? `${lowBitrateCount} oculto${lowBitrateCount === 1 ? '' : 's'} por no llegar a ${minBitrate} kbps`
+    : ''
   const [pageText, setPageText] = useState('')
   const [pageFormat, setPageFormat] = useState('all')
   const [pageSort, setPageSort] = useState('relevance')
@@ -249,7 +257,7 @@ export default function SearchResults({
       </div>
     ) : (
       <p className="py-2 text-xs text-muted">
-        sin resultados
+        sin resultados{lowBitrateNote && ` · ${lowBitrateNote}`}
       </p>
     )
   }
@@ -778,6 +786,7 @@ export default function SearchResults({
               {stillSearching && <span className="mr-2 text-amber-300">buscando…</span>}
               {baseResults.length === total ? `${total} resultados` : `${baseResults.length} de ${total}`}
               {inLibraryCount > 0 && <span className="ml-2 text-emerald-400">· {inLibraryCount} en tu biblioteca</span>}
+              {lowBitrateNote && <span className="ml-2 text-dim">· {lowBitrateNote}</span>}
             </span>
           </div>
         </div>
@@ -816,6 +825,7 @@ export default function SearchResults({
           {inLibraryCount > 0 && (
             <span className="ml-2 text-emerald-400">· {inLibraryCount} ya en tu biblioteca</span>
           )}
+          {lowBitrateNote && <span className="ml-2 text-dim">· {lowBitrateNote}</span>}
         </span>
         <ChevronDown size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-180" />
       </summary>

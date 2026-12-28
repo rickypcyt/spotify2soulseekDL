@@ -43,6 +43,7 @@ export default function PlaylistSession({
   pickMode,
   formatPref,
   formatFilters,
+  minBitrate,
   saveTemporaryPreviewToLibrary,
   embedCoverInFile,
   storedFileUrl,
@@ -408,7 +409,7 @@ export default function PlaylistSession({
         return
       }
       const s = getTrackSearch(i)
-      const ranked = rankResults(s?.raw?.results || [], s?.query, pickMode, formatPref, formatFilters)
+      const ranked = rankResults(s?.raw?.results || [], s?.query, pickMode, formatPref, formatFilters, minBitrate)
       const best = pickBest(ranked, pickMode, formatPref, formatFilters)
       const chosenKeys = picks[i]
       // Lo marcado a mano vale aunque su formato quede fuera de los filtros
@@ -447,7 +448,9 @@ export default function PlaylistSession({
     })
     const notes = [
       skipped ? `${skipped} ya descargada(s)` : '',
-      noResults ? `${noResults} sin resultados (búscalas primero)` : '',
+      noResults ? minBitrate
+        ? `${noResults} sin resultados de ${minBitrate} kbps o más (o sin buscar)`
+        : `${noResults} sin resultados (búscalas primero)` : '',
     ].filter(Boolean).join(' · ')
     if (items.length === 0) {
       toast.info(notes ? `Nada que descargar: ${notes}` : 'Nada que descargar')
@@ -708,6 +711,7 @@ export default function PlaylistSession({
         layout={session.provider === 'soulseek' && tracks.length === 1 && !tracks[0].spotify_url ? 'search' : 'card'}
         localPlaylists={localPlaylists}
         formatFilters={formatFilters}
+        minBitrate={minBitrate}
         libraryNames={libraryNames}
         loading={loading}
         selected={selected}

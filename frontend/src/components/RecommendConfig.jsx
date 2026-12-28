@@ -1,3 +1,5 @@
+import { MIN_BITRATES } from '../utils/storage'
+
 const PICK_MODES = [
   ['quality', 'Calidad', 'El resultado con mejor calidad de audio.'],
   ['speed', 'Velocidad', 'El que se descargará más rápido.'],
@@ -73,6 +75,8 @@ export default function RecommendConfig({
   onFormatPrefChange,
   formatFilters,
   onFormatFiltersChange,
+  minBitrate,
+  onMinBitrateChange,
 }) {
   const toggleFormat = (format) => {
     if (formatFilters.includes(format)) {
@@ -103,6 +107,21 @@ export default function RecommendConfig({
           {FORMAT_PREFS.map(([value, label, desc]) => (
             <Option key={value} active={formatPref === value} onClick={() => onFormatPrefChange(value)} title={desc}>
               {label}
+            </Option>
+          ))}
+        </Row>
+
+        <Row label="Calidad mínima">
+          {MIN_BITRATES.map((kbps) => (
+            <Option
+              key={kbps}
+              active={minBitrate === kbps}
+              onClick={() => onMinBitrateChange(kbps)}
+              title={kbps
+                ? `No mostrar ni descargar de Soulseek archivos de menos de ${kbps} kbps o sin kbps conocidos. WAV, AIFF y FLAC siempre valen.`
+                : 'Sin mínimo de kbps.'}
+            >
+              {kbps ? `${kbps} kbps` : 'Cualquiera'}
             </Option>
           ))}
         </Row>

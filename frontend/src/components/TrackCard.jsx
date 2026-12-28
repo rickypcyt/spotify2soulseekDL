@@ -85,6 +85,7 @@ function TrackCard({
   index,
   localPlaylists,
   formatFilters,
+  minBitrate,
   libraryNames,
   selected,
   onToggleSelect,
@@ -286,6 +287,7 @@ function TrackCard({
     previews,
     localPlaylists,
     formatFilters,
+    minBitrate,
     libraryNames,
     onStartPreview: (res, folderName, { asTrack = true } = {}) =>
       // Otros archivos de la carpeta (no esta canción): sin los datos de la pista.

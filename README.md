@@ -21,6 +21,7 @@ El proyecto está diseñado para ejecutarse en el equipo del usuario. El backend
 ### Elegir el archivo correcto
 
 - **Mejor resultado automático**: sin duplicados, comprobando duración y título, con ranking por calidad, velocidad o equilibrado, y las mejores fuentes destacadas.
+- **Calidad mínima**: 128, 192, 256 o 320 kbps; lo que no llegue no se muestra ni se descarga de Soulseek (WAV, AIFF y FLAC siempre valen).
 - **Filtros de formato**: MP3, WAV, AIFF y FLAC, cada uno con su color.
 - **Preview antes de guardar**: varios a la vez, con estado en vivo (en cola, conectando, descargando, usuario offline…).
 - **Comprobar en Spotify**: un botón busca el archivo en Spotify por artista y título y abre el embed para comparar.

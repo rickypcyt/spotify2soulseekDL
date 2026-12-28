@@ -6,6 +6,7 @@ let searchCacheSaveQueue = Promise.resolve()
 
 const PICK_MODES = ['quality', 'speed', 'longest', 'balanced']
 const FORMAT_PREFS = ['any', 'mp3', 'wav', 'aiff', 'flac']
+export const MIN_BITRATES = [0, 128, 192, 256, 320]
 const FORMAT_FILTERS = ['mp3', 'wav', 'aiff', 'flac']
 
 // ---- history ---------------------------------------------------------------
@@ -68,18 +69,19 @@ export async function loadSearchPreferences() {
       pickMode: PICK_MODES.includes(saved?.pickMode) ? saved.pickMode : 'quality',
       formatPref: FORMAT_PREFS.includes(saved?.formatPref) ? saved.formatPref : 'any',
       formatFilters: formatFilters.length > 0 ? formatFilters : FORMAT_FILTERS,
+      minBitrate: MIN_BITRATES.includes(saved?.minBitrate) ? saved.minBitrate : 0,
     }
   } catch {
-    return { pickMode: 'quality', formatPref: 'any', formatFilters: FORMAT_FILTERS }
+    return { pickMode: 'quality', formatPref: 'any', formatFilters: FORMAT_FILTERS, minBitrate: 0 }
   }
 }
 
-export async function saveSearchPreferences(pickMode, formatPref, formatFilters) {
+export async function saveSearchPreferences(pickMode, formatPref, formatFilters, minBitrate) {
   try {
     await request('/api/storage/search-preferences', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pickMode, formatPref, formatFilters }),
+      body: JSON.stringify({ pickMode, formatPref, formatFilters, minBitrate }),
     })
   } catch {}
 }
